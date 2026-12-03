@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: smartattendance_v2_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-smart_attendance_v2}
+      POSTGRES_USER: ${POSTGRES_USER:-sa_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_local_only}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sa_app} -d ${POSTGRES_DB:-smart_attendance_v2}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: smartattendance_v2_redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+
+  adminer:
+    image: adminer:4
+    container_name: smartattendance_v2_adminer
+    restart: unless-stopped
+    ports:
+      - "${ADMINER_PORT:-8081}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Đóng gói Backend Spring Boot bằng Docker (dùng profile "app" hoặc chạy mặc định khi demo đồ án)
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: smartattendance_v2_backend
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: ${BACKEND_PROFILE:-dev-stub}
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-smart_attendance_v2}
+      DB_USERNAME: ${POSTGRES_USER:-sa_app}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-change_me_local_only}
+      JWT_SECRET: ${JWT_SECRET:-replace_with_256bit_random_secret_in_production}
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Đóng gói Web Admin Next.js bằng Docker cho Chủ quán / HR demo đồ án
+  web-admin:
+    build:
+      context: ../web-admin
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:${SERVER_PORT:-8080}/api/v1
+    container_name: smartattendance_v2_web_admin
+    restart: unless-stopped
+    ports:
+      - "${WEB_ADMIN_PORT:-3000}:3000"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:

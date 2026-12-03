@@ -1,0 +1,53 @@
+# DATABASE ERD & SCHEMA DESIGN — SmartAttendance v2 (PostgreSQL 16+)
+
+> **Engine:** PostgreSQL 16+ · **Migration Tool:** Flyway (`backend/src/main/resources/db/migration/`)  
+> **Multi-Tenant Strategy:** Shared Database, Shared Schema với bắt buộc cột `tenant_id UUID NOT NULL` + Composite Index `(tenant_id, ...)` trên mọi bảng nghiệp vụ.
+
+---
+
+## 1. Entity Relationship Diagram (Mermaid)
+
+```mermaid
+erDiagram
+    ORGANIZATIONS ||--o{ BRANCHES : "has"
+    ORGANIZATIONS ||--o{ USERS : "employs"
+    ORGANIZATIONS ||--o{ SHIFT_TEMPLATES : "defines"
+    ORGANIZATIONS ||--o{ PAY_POLICIES : "configures"
+    BRANCHES ||--o{ BRANCH_WIFI_APS : "allows"
+    BRANCHES ||--o{ WORK_SHIFTS : "hosts"
+    USERS ||--o{ USER_DEVICES : "binds"
+    USERS ||--o| FACE_PROFILES : "enrolls"
+    USERS ||--o{ WORK_SHIFTS : "assigned_to"
+    SHIFT_TEMPLATES ||--o{ WORK_SHIFTS : "instantiates"
+    WORK_SHIFTS ||--o| ATTENDANCE_SESSIONS : "tracked_by"
+    ATTENDANCE_SESSIONS ||--o{ ATTENDANCE_EVENTS : "records"
+    ATTENDANCE_SESSIONS ||--o{ ATTENDANCE_CORRECTIONS : "corrected_by"
+    USERS ||--o{ HR_REQUESTS : "submits"
+    HR_REQUESTS ||--o{ APPROVAL_LOGS : "audited_by"
+    ORGANIZATIONS ||--o{ PAYROLL_RUNS : "executes"
+    PAYROLL_RUNS ||--o{ PAYSLIPS : "generates"
+    USERS ||--o{ PAYSLIPS : "receives"
+```
+
+---
+
+## 2. Quy Ước Thiết Kế Bảng Chuẩn (`database-architect` & `00-CORE`)
+1. **Primary Key:** `UUID` (UUIDv7 sinh từ tầng Application để thân thiện B-Tree index và hỗ trợ offline `clientSessionId` / `eventId`).
+2. **Timestamps:** Toàn bộ dùng `TIMESTAMPTZ` (UTC trên DB, quy đổi theo `organizations.timezone`, mặc định `Asia/Ho_Chi_Minh`) → giải quyết triệt để **ca đêm qua 00:00**.
+3. **Concurrency Control:** Các bảng có tranh chấp cập nhật (`work_shifts`, `attendance_sessions`, `hr_requests`, `payroll_runs`) bắt buộc có cột `version BIGINT NOT NULL DEFAULT 0` (Optimistic Locking).
+4. **Idempotency:** Bảng `attendance_events` có ràng buộc `UNIQUE (tenant_id, event_id)` để chống double-insert khi `SyncWorker` retry.
+5. **Immutable Audit Trail:** Bảng `audit_logs` chỉ cho phép `INSERT` (không có cột `updated_at`, thu hồi quyền `UPDATE`/`DELETE` ở DB role ứng dụng).
+6. **Zero-Downtime Migrations:** Mọi migration Flyway chỉ dùng thao tác additive (Expand-and-Contract); thêm index lớn phải dùng `CREATE INDEX CONCURRENTLY`.
+
+---
+
+## 3. Danh Sách Bảng Cốt Lõi Theo 7 Modules
+* **`identity_tenant`:** `organizations` (`org_type`: `OFFICE` | `CAFE` | `HYBRID`), `branches` (`latitude`, `longitude`, `geofence_radius_meters`, `emergency_gps_only_mode`), `branch_wifi_aps` (`bssid`, `ssid`), `users` (`role`, `employment_type`: `MONTHLY_FIXED` | `HOURLY_SHIFT`, `default_branch_id`), `user_devices` (`device_id`, `status`: `ACTIVE` | `REVOKED`), `refresh_tokens`.
+* **`biometrics`:** `face_profiles` (`user_id`, `encrypted_embedding BYTEA`, `model_version`, `status`).
+* **`scheduling`:** `shift_templates` (`start_time`, `end_time`, `crosses_midnight`, `break_policy`: `NONE` | `FIXED_WINDOW` | `FLEXIBLE_DURATION`, `break_start_time`, `break_end_time`, `max_break_minutes`, `heartbeat_enabled`, `heartbeat_interval_minutes`), `work_shifts` (`scheduled_start_at`, `scheduled_end_at`, `status`, `version`), `shift_swaps`.
+* **`attendance`:** `attendance_sessions` (`id`, `client_session_id`, `work_shift_id`, `branch_id`, `status`, `check_in_at`, `check_out_at`, `worked_minutes`, `late_minutes`, `early_leave_minutes`, `version`), `attendance_events` (`event_id`, `event_type`, `client_timestamp`, `server_received_at`, `clock_skew_seconds`, `location_json`, `wifi_json`, `face_score`), `attendance_corrections`.
+* **`requests_approvals`:** `hr_requests` (`request_type`: `LEAVE` | `OVERTIME` | `SHIFT_SWAP` | `CORRECTION`, `status`, `version`), `approval_logs`.
+* **`payroll`:** `pay_policies` (`employment_type`, `base_salary_or_hourly_rate`, `night_shift_multiplier`, `ot_multiplier`, `grace_late_minutes`), `payroll_runs` (`period_start`, `period_end`, `status`: `DRAFT` | `LOCKED` | `PAID`), `payslips` (`regular_minutes`, `ot_minutes`, `night_minutes`, `gross_amount`, `deduction_amount`, `net_amount`).
+* **`audit_notifications`:** `audit_logs` (`actor_id`, `action`, `resource_type`, `resource_id`, `result`, `context_json`, `created_at`), `notifications`.
+
+*(Chi tiết DDL SQL đầy đủ nằm tại [V1__init_schema.sql](../backend/src/main/resources/db/migration/V1__init_schema.sql).)*

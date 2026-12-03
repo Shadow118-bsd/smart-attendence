@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:label="SmartAttendance v2"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SmartAttendanceV2"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".features.auth.LoginActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".features.shifts.HomeActivity" android:exported="false" />
+        <activity android:name=".features.shifts.WeeklyShiftScheduleActivity" android:exported="false" />
+        <activity android:name=".features.shifts.ShiftSwapActivity" android:exported="false" />
+        <activity android:name=".features.attendance.FaceVerificationActivity" android:exported="false" />
+        <activity android:name=".features.attendance.FaceEnrollmentActivity" android:exported="false" />
+        <activity android:name=".features.attendance.BreakTempOutActivity" android:exported="false" />
+        <activity android:name=".features.attendance.InOutHistoryActivity" android:exported="false" />
+        <activity android:name=".features.attendance.AttendanceCorrectionActivity" android:exported="false" />
+        <activity android:name=".features.requests.RequestMenuActivity" android:exported="false" />
+        <activity android:name=".features.requests.RequestHistoryActivity" android:exported="false" />
+        <activity android:name=".features.payroll.MonthlyTimesheetActivity" android:exported="false" />
+        <activity android:name=".features.payroll.PayslipActivity" android:exported="false" />
+        <activity android:name=".features.directory.InternalDirectoryActivity" android:exported="false" />
+        <activity android:name=".features.profile.ProfileActivity" android:exported="false" />
+        <activity android:name=".features.profile.PersonalProfileDetailActivity" android:exported="false" />
+        <activity android:name=".features.profile.SettingsSecurityActivity" android:exported="false" />
+        <activity android:name=".features.notifications.NotificationsActivity" android:exported="false" />
+        <activity android:name=".features.manager.BranchLocationSetupActivity" android:exported="false" />
+        <activity android:name=".features.manager.ApprovalListActivity" android:exported="false" />
+        <activity android:name=".features.manager.ApprovalDetailActivity" android:exported="false" />
+        <activity android:name=".features.manager.ManagerLivePresenceActivity" android:exported="false" />
+
+        <service
+            android:name=".core.monitoring.AttendanceMonitoringService"
+            android:exported="false" />
+    </application>
+</manifest>

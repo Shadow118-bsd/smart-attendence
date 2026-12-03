@@ -1,0 +1,9 @@
+# [STUB FOR JOINT TESTING]
+# Chạy Backend mẫu không cần PostgreSQL để Member 1 test App Android ngay:
+#   mvn spring-boot:run "-Dspring-boot.run.profiles=dev-stub"
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration

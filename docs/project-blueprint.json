@@ -1,0 +1,233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "projectName": "SmartAttendance v2 — Công Ty & Quán Cafe",
+  "summary": "Nền tảng chấm công thông minh & quản lý ca làm việc đa chi nhánh (Multi-Tenant, Multi-Branch) phục vụ cả Công ty/SME (Full-time lương tháng, nghỉ trưa cố định) và Quán Cafe (Part-time ca gãy 4h-6h lương giờ, nghỉ xoay ca, ca đêm qua 00:00).",
+  "architectureStyle": "backend-api",
+  "entryLabel": "App Android (Java) & Web Admin (Next.js)",
+  "complexityLevel": 2,
+  "riskGateways": [
+    "Financial, PII & Biometrics Security (Bảng lương Payslip, Face Embedding 1:1, GPS, JWT/Refresh Token, Multi-Tenant Isolation, Audit Trail 6 trường, Zero-Trash Data)",
+    "Offline-First & Anti-Spoofing Integrity (Room DB + FIFO Queue + clientSessionId + Cảnh báo Dead-Letter, Fake GPS 4 tầng, Wi-Fi BSSID đa chi nhánh, Device Binding)",
+    "Peak-Hour Concurrency (Chống double check-in 08:00 & chuyển ca quán cafe, Optimistic Locking cho duyệt đơn & đổi ca)"
+  ],
+  "domains": [
+    "backend-architecture.md",
+    "security-and-auth.md",
+    "frontend-architecture.md",
+    "local-first-mobile.md",
+    "testing-and-quality.md"
+  ],
+  "profiles": [
+    "backend-java-spring.md",
+    "frontend-react-ts.md",
+    "mobile-local-first.md"
+  ],
+  "disabledReasons": {
+    "devops-deployment.md": "Đồ án môn học: chỉ cần đóng gói Docker Compose chạy local để demo, không deploy Production/K8s/Cloud.",
+    "distributed-microservices.md": "Strict Gate: Dự án ở Level 2 (50-500 CCU), bắt buộc dùng Modular Monolith khóa biên contracts/ để giữ ACID và tối ưu chi phí vận hành.",
+    "event-sourcing-cqrs.md": "PostgreSQL ACID kết hợp bảng audit_logs bất biến 6 trường đã đáp ứng đủ yêu cầu kiểm toán công/lương.",
+    "rule-engine.md": "Chính sách lương (MONTHLY_FIXED vs HOURLY_SHIFT) và BreakPolicy xử lý bằng Strategy Pattern trong domain, chưa cần DSL Rule Engine động.",
+    "ai-and-resilience.md": "Chưa tích hợp LLM/GenAI; Face Matching 1:1 cô lập sau BiometricVerificationPort.",
+    "data-streaming-architecture.md": "Chưa có nhu cầu Data Lakehouse hay Kafka Streaming ở quy mô 50-500 CCU.",
+    "serverless-edge.md": "Đồ án môn học chỉ đóng gói Docker chạy local."
+  },
+  "systemContext": {
+    "appLabel": "Hệ Thống SmartAttendance v2",
+    "actors": [
+      { "id": "Employee", "label": "Nhân viên (Công ty & Quán Cafe)" },
+      { "id": "Manager", "label": "Chủ quán / Quản lý chi nhánh" },
+      { "id": "HR", "label": "HR / Kế toán" }
+    ],
+    "externalSystems": [
+      { "id": "Sensors", "label": "GPS, Wi-Fi BSSID & Camera MLKit" },
+      { "id": "Push", "label": "Dịch vụ Push Notification (FCM)" }
+    ],
+    "interactions": [
+      { "from": "Employee", "to": "App", "label": "Chấm công, xem lịch ca, giải trình & xem lương (Android)" },
+      { "from": "Manager", "to": "App", "label": "Ghim GPS/Wi-Fi quán, duyệt nhanh (App) & xếp ca (Web)" },
+      { "from": "HR", "to": "App", "label": "Chốt công, chạy lương & xuất Excel/PDF (Web Admin)" },
+      { "from": "App", "to": "Sensors", "label": "Thu thập 3 yếu tố chống gian lận (Offline-First)" },
+      { "from": "App", "to": "Push", "label": "Gửi cảnh báo rời vùng, nhắc ca & kết quả duyệt" }
+    ]
+  },
+  "modules": [
+    {
+      "name": "identity_tenant",
+      "title": "Định Danh & Chi Nhánh",
+      "role": "Quản lý tổ chức, đa chi nhánh GPS/Wi-Fi, tài khoản và khóa thiết bị",
+      "storageLabel": "DB Tổ Chức & Thiết Bị",
+      "ownerDb": "organizations, branches, branch_wifi_aps, users, user_devices, refresh_tokens",
+      "publicContract": "modules/identity_tenant/contracts/TenantIdentityPort.java",
+      "dependsOn": []
+    },
+    {
+      "name": "biometrics",
+      "title": "Sinh Trắc Khuôn Mặt",
+      "role": "Đăng ký khuôn mặt gốc và so khớp 1:1 chống chấm công hộ",
+      "storageLabel": "DB Vector Khuôn Mặt",
+      "ownerDb": "face_profiles (encrypted_embedding BYTEA)",
+      "publicContract": "modules/biometrics/contracts/BiometricVerificationPort.java",
+      "dependsOn": ["identity_tenant"]
+    },
+    {
+      "name": "scheduling",
+      "title": "Xếp Ca & Lịch Tuần",
+      "role": "Mẫu ca (BreakPolicy), lịch ca gãy 4h-6h, ca đêm qua 00:00 và đổi ca",
+      "storageLabel": "DB Lịch Ca",
+      "ownerDb": "shift_templates, work_shifts, shift_swaps",
+      "publicContract": "modules/scheduling/contracts/ShiftSchedulePort.java",
+      "dependsOn": ["identity_tenant"]
+    },
+    {
+      "name": "attendance",
+      "title": "Chấm Công & Hiện Diện",
+      "role": "Check-in/out 3 yếu tố, nghỉ giữa ca, Heartbeat và giải trình công",
+      "storageLabel": "DB Phiên Chấm Công",
+      "ownerDb": "attendance_sessions, attendance_events, attendance_corrections",
+      "publicContract": "modules/attendance/contracts/AttendanceQueryPort.java",
+      "dependsOn": ["identity_tenant", "biometrics", "scheduling"]
+    },
+    {
+      "name": "requests_approvals",
+      "title": "Đơn Từ & Phê Duyệt",
+      "role": "Nghỉ phép, tăng ca OT, đổi ca, giải trình công và luồng duyệt RBAC",
+      "storageLabel": "DB Đơn & Phê Duyệt",
+      "ownerDb": "hr_requests, approval_logs",
+      "publicContract": "modules/requests_approvals/contracts/RequestApprovalPort.java",
+      "dependsOn": ["identity_tenant", "scheduling", "attendance"]
+    },
+    {
+      "name": "payroll",
+      "title": "Tính Công & Bảng Lương",
+      "role": "Chính sách lương 2 chế độ (Tháng cho Công ty / Giờ cho Cafe) và xuất phiếu lương",
+      "storageLabel": "DB Công & Lương",
+      "ownerDb": "pay_policies, timesheets, payroll_runs, payslips",
+      "publicContract": "modules/payroll/contracts/PayrollQueryPort.java",
+      "dependsOn": ["identity_tenant", "attendance", "requests_approvals"]
+    },
+    {
+      "name": "audit_notifications",
+      "title": "Kiểm Toán & Thông Báo",
+      "role": "Nhật ký kiểm toán 6 trường bất biến và thông báo đẩy tới nhân viên",
+      "storageLabel": "DB Kiểm Toán & TB",
+      "ownerDb": "audit_logs (immutable), notifications",
+      "publicContract": "modules/audit_notifications/contracts/AuditNotificationPort.java",
+      "dependsOn": ["identity_tenant"]
+    }
+  ],
+  "workflows": [
+    {
+      "name": "Chấm công 3 yếu tố đa chi nhánh (Online & Offline-First)",
+      "summary": "Nhân viên chấm công 1 chạm -> tiền kiểm 3 yếu tố trên máy -> đẩy lên Backend kèm rẽ nhánh khi thành công, lỗi 4xx hoặc mất mạng.",
+      "inlineReq": false,
+      "actors": [
+        { "id": "MobileApp", "label": "App Android" },
+        { "id": "BackendAPI", "label": "Spring Boot API" },
+        { "id": "Biometrics", "label": "Sinh Trắc 1:1" },
+        { "id": "PostgresDB", "label": "PostgreSQL" },
+        { "id": "LocalQueue", "label": "Room DB Offline" }
+      ],
+      "steps": [
+        { "from": "MobileApp", "to": "MobileApp", "label": "Thu thập GPS 4 tầng, Wi-Fi BSSID & MLKit Face Pose/Liveness", "req": "BR-001" },
+        {
+          "block": "alt",
+          "branches": [
+            {
+              "condition": "Tiền kiểm cục bộ KHÔNG đạt",
+              "steps": [
+                { "from": "MobileApp", "to": "MobileApp", "label": "Xóa ảnh tạm ngay (Zero-Trash) & báo nguyên nhân lỗi", "req": "BR-002" }
+              ]
+            },
+            {
+              "condition": "Tiền kiểm đạt & thiết bị ĐANG CÓ MẠNG",
+              "steps": [
+                { "from": "MobileApp", "to": "BackendAPI", "label": "Gửi Check-in (JWT, DeviceId, eventId, clientSessionId, shiftId)", "req": "FR-004" },
+                { "from": "BackendAPI", "to": "Biometrics", "label": "Kiểm tra Device Binding, Geofence chi nhánh & Face 1:1", "req": "BR-001" },
+                { "from": "BackendAPI", "to": "PostgresDB", "label": "Mở phiên chấm công (ACID) & ghi Audit Log 6 trường", "req": "BR-006" },
+                { "from": "BackendAPI", "to": "MobileApp", "arrow": "-->>", "label": "Trả sessionId & BreakPolicy, bật Vé điện tử", "req": "FR-004" }
+              ]
+            },
+            {
+              "condition": "Mất mạng hoặc Server lỗi 5xx / Timeout",
+              "steps": [
+                { "from": "MobileApp", "to": "LocalQueue", "label": "Lưu hàng đợi FIFO kèm clientSessionId để SyncWorker đẩy bù", "req": "BR-005" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Xếp ca tuần (Web Admin) & Chốt lương 2 chế độ (Công ty vs Quán Cafe)",
+      "summary": "Quản lý xếp lịch ca hành chính hoặc ca gãy 4h-6h trên Web Admin -> cuối kỳ HR chạy chốt lương tự động theo từng loại hợp đồng.",
+      "inlineReq": false,
+      "actors": [
+        { "id": "WebAdmin", "label": "Web Admin" },
+        { "id": "Scheduling", "label": "Xếp Ca" },
+        { "id": "Payroll", "label": "Tính Lương" },
+        { "id": "PostgresDB", "label": "PostgreSQL" },
+        { "id": "AuditNotify", "label": "Kiểm Toán & TB" }
+      ],
+      "steps": [
+        { "from": "WebAdmin", "to": "Scheduling", "label": "Gán ca tuần (ca hành chính, ca gãy 4h-6h, ca đêm + BreakPolicy)", "req": "FR-003" },
+        { "from": "Scheduling", "to": "PostgresDB", "label": "Kiểm tra không chồng ca & lưu lịch theo Chi nhánh", "req": "BR-007" },
+        { "from": "WebAdmin", "to": "Payroll", "label": "Chạy chốt công & tính lương kỳ tháng/tuần", "req": "FR-006" },
+        {
+          "block": "alt",
+          "branches": [
+            {
+              "condition": "Nhân viên Công ty (MONTHLY_FIXED)",
+              "steps": [
+                { "from": "Payroll", "to": "PostgresDB", "label": "Tính lương tháng cố định ± đi muộn, phép năm & OT", "req": "FR-006" }
+              ]
+            },
+            {
+              "condition": "Nhân viên Quán Cafe (HOURLY_SHIFT)",
+              "steps": [
+                { "from": "Payroll", "to": "PostgresDB", "label": "Tính lương theo giờ thực tế + phụ cấp ca đêm/ngày lễ", "req": "FR-006" }
+              ]
+            }
+          ]
+        },
+        { "from": "Payroll", "to": "AuditNotify", "label": "Ghi Audit Log chốt lương bất biến & gửi thông báo phiếu lương", "req": "BR-006" },
+        { "from": "Payroll", "to": "WebAdmin", "arrow": "-->>", "label": "Hiển thị bảng lương & cho phép xuất Excel/PDF", "req": "FR-006" }
+      ]
+    }
+  ],
+  "stateMachine": {
+    "entity": "AttendanceSession",
+    "initial": "Scheduled",
+    "stateLabels": {
+      "Scheduled": "Đã xếp ca",
+      "Present": "Đang làm việc",
+      "OnBreak": "Đang nghỉ giữa ca",
+      "TemporarilyAway": "Ra ngoài tạm thời",
+      "OutOfBounds": "Vượt ranh giới (Vi phạm)",
+      "PendingCorrection": "Chờ giải trình công",
+      "CheckedOut": "Đã kết thúc ca"
+    },
+    "transitions": [
+      { "from": "Scheduled", "to": "Present", "guard": "Check-in 3 yếu tố hợp lệ", "detail": "DeviceBound && WifiBssidMatch && GpsInBranchRadius && !isMock && FaceMatch >= 0.85" },
+      { "from": "Present", "to": "OnBreak", "guard": "Vào giờ nghỉ giữa ca", "detail": "BreakPolicy == FIXED_WINDOW (Auto) || FLEXIBLE_DURATION (StartBreak)" },
+      { "from": "OnBreak", "to": "Present", "guard": "Hết giờ nghỉ giữa ca", "detail": "EndBreak || BreakWindowEnded" },
+      { "from": "Present", "to": "TemporarilyAway", "guard": "Xin ra ngoài hoặc rời vùng", "detail": "TEMP_OUT(FaceID + Reason) || HeartbeatOutsideBranch" },
+      { "from": "TemporarilyAway", "to": "Present", "guard": "Quay lại chi nhánh hợp lệ", "detail": "TEMP_IN(Strict 3-Factor) || HeartbeatBackInside" },
+      { "from": "TemporarilyAway", "to": "OutOfBounds", "guard": "Vắng quá hạn không phép", "detail": "AwayMinutes > GraceMinutes && !hasTempOut && !isOnBreak" },
+      { "from": "OutOfBounds", "to": "Present", "guard": "Quay lại vùng làm việc", "detail": "HeartbeatBackInsideBranch" },
+      { "from": "Present", "to": "CheckedOut", "guard": "Check-out thành công", "detail": "CheckOutVerified(sessionId) -> StopMonitoring && UnlockNextSplitShift" },
+      { "from": "Present", "to": "PendingCorrection", "guard": "Quên Check-out (tự đóng ca)", "detail": "AutoCloseTimeout -> EmployeeSubmitsAttendanceCorrection" },
+      { "from": "PendingCorrection", "to": "CheckedOut", "guard": "Quản lý duyệt giải trình", "detail": "ManagerApprovedCorrection && AuditLogRecorded" }
+    ]
+  },
+  "ciGates": [
+    "Backend: mvn test + ArchUnit (khóa ranh giới modules/*/internal)",
+    "Mobile Android: ./gradlew testDebugUnitTest (Zero-Trash, Release Log NONE, EncryptedSharedPreferences)",
+    "Web Admin: npm run lint + typecheck",
+    "Docker Packaging: docker compose build (đóng gói chạy local/demo đồ án)"
+  ],
+  "evolutionTriggers": [
+    "Nhu cầu hỗ trợ iPhone (iOS) chiếm > 30% nhân sự -> Bổ sung client iOS/Flutter dùng chung bộ REST API v1",
+    "CCU > 500 hoặc > 500 chi nhánh check-in dồn lúc 08:00 -> Nâng lên Level 3 (Async Queue cho Face Matching & Payroll Batch)",
+    "Cần mở rộng độc lập Biometrics Engine tải GPU cao -> Lập ADR tách module biometrics thành service riêng"
+  ]
+}

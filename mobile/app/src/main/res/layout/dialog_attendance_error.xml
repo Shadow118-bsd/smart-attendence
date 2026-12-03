@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="24dp">
+
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:background="@color/border_strong" />
+
+    <LinearLayout
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_marginTop="18dp"
+        android:background="@drawable/bg_avatar_danger_soft"
+        android:gravity="center">
+
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:src="@drawable/ic_lucide_alert_triangle"
+            app:tint="@color/danger" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Không thể xác thực điểm danh"
+        android:textColor="@color/text_primary"
+        android:textSize="19sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:text="Phát hiện yếu tố không đạt chuẩn an ninh chấm công:"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tvErrorMessage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_banner_danger"
+        android:lineSpacingExtra="4dp"
+        android:padding="14dp"
+        android:text="• Bạn chưa kết nối đúng mạng Wi-Fi của công ty / quán"
+        android:textColor="@color/danger_dark"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_segmented_container"
+        android:lineSpacingExtra="3dp"
+        android:padding="12dp"
+        android:text="Ảnh chụp chưa đạt sẽ tự động được xóa để bảo vệ quyền riêng tư và không lưu vào lịch sử chấm công."
+        android:textColor="@color/text_body"
+        android:textSize="12sp" />
+
+    <!-- Primary Red CTA on Top, Outlined Secondary Below (Figma 05) -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnOpenWifiSettings"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="16dp"
+        android:text="Mở cài đặt Wi-Fi / GPS"
+        android:textAllCaps="false"
+        android:textColor="@color/white"
+        android:textStyle="bold"
+        app:backgroundTint="@color/danger"
+        app:cornerRadius="12dp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnRetryVerify"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="8dp"
+        android:text="Kiểm tra lại"
+        android:textAllCaps="false"
+        android:textColor="@color/text_primary"
+        android:textStyle="bold"
+        app:cornerRadius="12dp"
+        app:strokeColor="@color/border_gray" />
+</LinearLayout>

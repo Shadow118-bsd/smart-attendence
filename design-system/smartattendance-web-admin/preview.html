@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartAttendance — Web Admin Design Board (21st.dev SaaS Grade)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #0D9488;
+      --primary-dark: #0F766E;
+      --primary-soft: #F0FDFA;
+      --primary-border: #99F6E4;
+      --bg: #FAFAFA;
+      --card: #FFFFFF;
+      --muted: #F4F4F5;
+      --border: #E4E4E7;
+      --ink: #09090B;
+      --ink-muted: #71717A;
+      --success: #16A34A;
+      --success-bg: #F0FDF4;
+      --warn: #D97706;
+      --warn-bg: #FFFBEB;
+      --danger: #DC2626;
+      --danger-bg: #FEF2F2;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, sans-serif;
+      background: #EAECEF;
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1,
+    h2,
+    h3,
+    .font-display {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top Figma Toolbar */
+    .figma-bar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      height: 56px;
+      background: #111113;
+      color: #FAFAFA;
+      border-bottom: 1px solid #27272A;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      gap: 12px;
+    }
+
+    .tb-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .tb-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--primary);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 12px;
+    }
+
+    .tb-tabs {
+      display: flex;
+      gap: 4px;
+      background: #1E1E22;
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid #2C2C31;
+    }
+
+    .tb-tab {
+      border: none;
+      background: transparent;
+      color: #A1A1AA;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 13px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .tb-tab.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .tb-ref {
+      font-size: 11px;
+      color: #5EEAD4;
+      background: #134E4A;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    .stage {
+      min-height: calc(100vh - 56px);
+      background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+      background-size: 20px 20px;
+      padding: 28px 24px 64px;
+    }
+
+    .view {
+      display: none;
+    }
+
+    .view.active {
+      display: block;
+    }
+
+    /* Interactive Full SaaS Prototype (Default Active for immediate impression) */
+    .saas-frame {
+      max-width: 1380px;
+      margin: 0 auto;
+      background: var(--bg);
+      border: 1px solid #D4D4D8;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(9, 9, 11, 0.12);
+      display: grid;
+      grid-template-columns: 248px 1fr;
+      min-height: 760px;
+      transition: grid-template-columns 180ms ease;
+    }
+
+    .saas-frame.collapsed {
+      grid-template-columns: 74px 1fr;
+    }
+
+    /* Sidebar (21st.dev @isaiahbjork/app-dashboard-shell pattern) */
+    .sidebar {
+      background: #fff;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 12px;
+    }
+
+    .sb-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 6px 14px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+
+    .sb-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .sb-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    .sb-group-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: #A1A1AA;
+      padding: 10px 10px 6px;
+    }
+
+    .sb-btn {
+      width: 100%;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #52525B;
+      margin-bottom: 3px;
+    }
+
+    .sb-btn:hover {
+      background: #F4F4F5;
+      color: #09090B;
+    }
+
+    .sb-btn.active {
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      font-weight: 600;
+      box-shadow: inset 0 0 0 1px var(--primary-border);
+    }
+
+    .sb-btn-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .sb-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #FEF2F2;
+      color: #DC2626;
+    }
+
+    .sb-badge.teal {
+      background: #CCFBF1;
+      color: #0F766E;
+    }
+
+    .collapsed .sb-text,
+    .collapsed .sb-group-label,
+    .collapsed .sb-badge {
+      display: none;
+    }
+
+    /* Topbar with Global Search Cmd+K */
+    .topbar {
+      height: 64px;
+      background: rgba(255, 255, 255, .94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .search-cmd {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 320px;
+      max-width: 40vw;
+      background: #F4F4F5;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+      color: #71717A;
+    }
+
+    .kbd {
+      font-size: 10px;
+      font-weight: 700;
+      background: #fff;
+      border: 1px solid #D4D4D8;
+      border-radius: 5px;
+      padding: 2px 6px;
+      margin-left: auto;
+      color: #52525B;
+    }
+
+    .workspace {
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Rich KPI Cards (21st.dev @wrapcoders/admin-dashboard-cards) */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .kpi-card {
+      position: relative;
+      overflow: hidden;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+    }
+
+    .kpi-stripe {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3.5px;
+    }
+
+    .kpi-val {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-top: 8px;
+    }
+
+    .delta {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .delta.up {
+      background: var(--success-bg);
+      color: #15803D;
+    }
+
+    .delta.down {
+      background: var(--danger-bg);
+      color: #B91C1C;
+    }
+
+    .card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .card-sub {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin: 3px 0 0;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .pill.success {
+      background: var(--success-bg);
+      color: #15803D;
+    }
+
+    .pill.teal {
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+    }
+
+    .pill.warn {
+      background: var(--warn-bg);
+      color: #B45309;
+    }
+
+    .pill.danger {
+      background: var(--danger-bg);
+      color: #B91C1C;
+    }
+
+    .pill.neutral {
+      background: var(--muted);
+      color: #52525B;
+    }
+
+    .pill.indigo {
+      background: #EEF2FF;
+      color: #4338CA;
+    }
+
+    .sel {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .mode-card {
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      background: #fff;
+      text-align: left;
+      cursor: pointer;
+      transition: 150ms;
+    }
+
+    .mode-card.active {
+      border-color: var(--primary);
+      background: #F0FDFA;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-outline {
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--border);
+    }
+
+    .btn-outline:hover {
+      background: #F4F4F5;
+    }
+
+    .btn-danger-soft {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border: 1px solid #FECACA;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      padding: 10px 14px;
+      background: #FAFAFA;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 12px 14px;
+      border-bottom: 1px solid #F4F4F5;
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background: #FAFAFA;
+    }
+
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .canvas-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+      gap: 28px;
+      max-width: 1560px;
+      margin: 0 auto;
+    }
+
+    .artboard-card {
+      background: #fff;
+      border: 1px solid #D4D4D8;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(9, 9, 11, .08);
+    }
+
+    .drawer-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 9, 11, .45);
+      z-index: 80;
+      display: none;
+      justify-content: flex-end;
+    }
+
+    .drawer-bg.open {
+      display: flex;
+    }
+
+    .drawer {
+      width: 420px;
+      max-width: 92vw;
+      background: #fff;
+      height: 100%;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 95;
+      background: #09090B;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      display: none;
+    }
+
+    @media (max-width: 960px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .saas-frame {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        display: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="figma-bar">
+    <div class="tb-brand">
+      <div class="tb-logo">SA</div>
+      <div>
+        <div style="font-size:13px;font-weight:700;">SmartAttendance — Web Admin UI (21st.dev SaaS Grade)</div>
+        <div style="font-size:10.5px;color:#A1A1AA;">Tham khảo từ 21st.dev: App Dashboard Shell (#43212) + Admin
+          Dashboard Cards (#45805)</div>
+      </div>
+    </div>
+
+    <div class="tb-tabs">
+      <button class="tb-tab active" data-view="proto">01 — Interactive SaaS Prototype</button>
+      <button class="tb-tab" data-view="canvas">02 — All 6 Screens Overview</button>
+      <button class="tb-tab" data-view="tokens">03 — Tokens &amp; Reference Sources</button>
+    </div>
+
+    <span class="tb-ref">✦ 21st.dev + Tailwind + Lucide</span>
+  </header>
+
+  <main class="stage">
+    <!-- VIEW 1: FULL INTERACTIVE SAAS PROTOTYPE -->
+    <section id="view-proto" class="view active">
+      <div class="saas-frame" id="saasFrame">
+        <aside class="sidebar">
+          <div>
+            <div class="sb-head">
+              <div class="sb-brand">
+                <div class="sb-icon">SA</div>
+                <div class="sb-text">
+                  <div style="font-size:13px;font-weight:800;">SmartAttendance</div>
+                  <div style="font-size:11px;color:var(--ink-muted);">Cổng Quản Trị v2</div>
+                </div>
+              </div>
+              <button class="btn btn-outline" style="padding:5px 7px;" title="Thu gọn thanh bên"
+                onclick="document.getElementById('saasFrame').classList.toggle('collapsed')">⇄</button>
+            </div>
+
+            <div class="sb-group-label">Vận hành hàng ngày</div>
+            <button class="sb-btn active" data-tab="overview" onclick="setTab('overview')">
+              <span class="sb-btn-left"><span>◈</span><span class="sb-text">Tổng quan &amp; Hiện diện</span></span>
+              <span class="sb-badge">1</span>
+            </button>
+            <button class="sb-btn" data-tab="roster" onclick="setTab('roster')">
+              <span class="sb-btn-left"><span>▦</span><span class="sb-text">Lịch phân ca tuần</span></span>
+            </button>
+            <button class="sb-btn" data-tab="approvals" onclick="setTab('approvals')">
+              <span class="sb-btn-left"><span>✓</span><span class="sb-text">Phê duyệt đơn từ</span></span>
+              <span class="sb-badge teal">2</span>
+            </button>
+
+            <div class="sb-group-label">Tài chính &amp; Hệ thống</div>
+            <button class="sb-btn" data-tab="payroll" onclick="setTab('payroll')">
+              <span class="sb-btn-left"><span>₫</span><span class="sb-text">Bảng công &amp; Lương</span></span>
+            </button>
+            <button class="sb-btn" data-tab="users" onclick="setTab('users')">
+              <span class="sb-btn-left"><span>👥</span><span class="sb-text">Nhân sự &amp; Tài khoản</span></span>
+            </button>
+            <button class="sb-btn" data-tab="branches" onclick="setTab('branches')">
+              <span class="sb-btn-left"><span>◎</span><span class="sb-text">Chi nhánh &amp; Wi-Fi</span></span>
+            </button>
+          </div>
+
+          <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;align-items:center;gap:10px;">
+            <div class="avatar" style="background:var(--primary);color:#fff;">OW</div>
+            <div class="sb-text" style="min-width:0;">
+              <div style="font-size:12.5px;font-weight:700;">Trần Chủ Hệ Thống</div>
+              <div style="font-size:11px;color:var(--ink-muted);">owner@demo.vn · OWNER</div>
+            </div>
+          </div>
+        </aside>
+
+        <div style="display:flex;flex-direction:column;min-width:0;">
+          <div class="topbar">
+            <div>
+              <div id="topTitle" class="font-display" style="font-size:17px;font-weight:800;">Tổng quan &amp; Hiện diện
+                trực tiếp</div>
+              <div id="topSub" style="font-size:11.5px;color:var(--ink-muted);">Phân tích giờ công 7 ngày, trạng thái
+                nhân sự theo ca và cảnh báo rời vùng</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span id="orgTypeBadge" class="pill teal" title="Chỉ OWNER/ADMIN được đổi trong Chi nhánh & Wi-Fi">Mô hình: Kết hợp (VP &amp; Cafe)</span>
+              <select id="branchSelect" class="sel" onchange="setBranchId(this.value)" title="Lọc theo chi nhánh quản lý">
+                <option value="ALL">Tất cả chi nhánh (2)</option>
+                <option value="br-cafe-q1">Quán Cafe Q1</option>
+                <option value="br-office-hq">Văn phòng HQ</option>
+              </select>
+              <div class="search-cmd">
+                <span>🔍 Tìm nhân viên, mã ca...</span>
+                <span class="kbd">⌘K</span>
+              </div>
+              <span class="pill success">• Đồng bộ trực tuyến</span>
+            </div>
+          </div>
+
+          <div id="protoContent" class="workspace"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: ALL 6 SCREENS OVERVIEW -->
+    <section id="view-canvas" class="view">
+      <div class="canvas-grid">
+        <div class="artboard-card">
+          <div
+            style="padding:12px 16px;background:#FAFAFA;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+            <span class="pill teal">01 / Admin Login (Split-Screen)</span>
+            <button class="btn btn-outline" style="padding:4px 10px;font-size:11px;"
+              onclick="switchView('proto');setTab('overview')">Xem bản tương tác ↗</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1.1fr;min-height:280px;">
+            <div
+              style="background:#09090B;color:#fff;padding:22px;display:flex;flex-direction:column;justify-content:space-between;">
+              <div>
+                <div class="sb-icon" style="margin-bottom:14px;">SA</div>
+                <div class="font-display" style="font-size:18px;font-weight:700;line-height:1.3;">Chấm công 3 yếu tố cho
+                  Văn phòng &amp; Quán Cafe.</div>
+              </div>
+              <div style="font-size:11px;color:#A1A1AA;">GPS 4 tầng · Wi-Fi BSSID · Tách độc lập Địa điểm × 6 Mẫu ca × Lương Full/Part-time</div>
+            </div>
+            <div style="padding:22px;display:flex;flex-direction:column;justify-content:center;gap:10px;">
+              <div class="font-display" style="font-weight:700;">Đăng nhập quản trị</div>
+              <div style="background:#F4F4F5;padding:9px 12px;border-radius:9px;font-size:12px;">manager@demo.vn</div>
+              <div style="background:#F4F4F5;padding:9px 12px;border-radius:9px;font-size:12px;">••••••••</div>
+              <button class="btn btn-primary" style="justify-content:center;">Đăng nhập hệ thống →</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="artboard-card">
+          <div
+            style="padding:12px 16px;background:#FAFAFA;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+            <span class="pill teal">02 / Overview + Area Chart + Donut Breakdown</span>
+            <button class="btn btn-outline" style="padding:4px 10px;font-size:11px;"
+              onclick="switchView('proto');setTab('overview')">Mở màn hình ↗</button>
+          </div>
+          <div style="padding:18px;">
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;">
+              <div class="kpi-card" style="padding:10px;">
+                <div class="kpi-stripe" style="background:#0D9488"></div>
+                <div style="font-size:10px;color:var(--ink-muted)">Trong ca</div>
+                <div class="font-display tabular" style="font-size:18px;font-weight:800;">14 <span
+                    class="delta up">+8%</span></div>
+              </div>
+              <div class="kpi-card" style="padding:10px;">
+                <div class="kpi-stripe" style="background:#16A34A"></div>
+                <div style="font-size:10px;color:var(--ink-muted)">Đúng giờ</div>
+                <div class="font-display tabular" style="font-size:18px;font-weight:800;">96.4%</div>
+              </div>
+              <div class="kpi-card" style="padding:10px;">
+                <div class="kpi-stripe" style="background:#D97706"></div>
+                <div style="font-size:10px;color:var(--ink-muted)">Ra ngoài</div>
+                <div class="font-display tabular" style="font-size:18px;font-weight:800;">1</div>
+              </div>
+              <div class="kpi-card" style="padding:10px;">
+                <div class="kpi-stripe" style="background:#DC2626"></div>
+                <div style="font-size:10px;color:var(--ink-muted)">Cảnh báo</div>
+                <div class="font-display tabular" style="font-size:18px;font-weight:800;color:#DC2626">1</div>
+              </div>
+            </div>
+            <div style="font-size:12px;color:var(--ink-muted);">Gồm biểu đồ đường Bézier so sánh giờ công 7 ngày, biểu
+              đồ tròn Donut phân bổ ca, bảng nhân sự live và dòng thời gian kiểm toán.</div>
+          </div>
+        </div>
+
+        <div class="artboard-card">
+          <div
+            style="padding:12px 16px;background:#FAFAFA;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+            <span class="pill teal">03 / Weekly Roster Matrix &amp; Shift Creator</span>
+            <button class="btn btn-outline" style="padding:4px 10px;font-size:11px;"
+              onclick="switchView('proto');setTab('roster')">Mở màn hình ↗</button>
+          </div>
+          <div style="padding:18px;font-size:12px;color:var(--ink-muted);">Ma trận phân ca tuần Nhân sự × 7 ngày (T2–CN)
+            hỗ trợ 6 mô hình ca (Cố định, Xoay ca, Ca gãy, Ca ngắn 4h, Ca mở tự nhận, Linh hoạt Flex) kèm cảnh báo
+            giờ nghỉ tối thiểu.</div>
+        </div>
+
+        <div class="artboard-card">
+          <div
+            style="padding:12px 16px;background:#FAFAFA;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+            <span class="pill teal">04 / Manager Approvals + Proof Drawer</span>
+            <button class="btn btn-outline" style="padding:4px 10px;font-size:11px;"
+              onclick="switchView('proto');setTab('approvals')">Mở màn hình ↗</button>
+          </div>
+          <div style="padding:18px;font-size:12px;color:var(--ink-muted);">Bảng phê duyệt có bộ lọc trạng thái/loại đơn,
+            ngăn kéo trượt xem ảnh hóa đơn đính kèm và khóa Optimistic Locking.</div>
+        </div>
+
+        <div class="artboard-card">
+          <div
+            style="padding:12px 16px;background:#FAFAFA;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+            <span class="pill teal">05 / Dual-Mode Payroll + CSV Export</span>
+            <button class="btn btn-outline" style="padding:4px 10px;font-size:11px;"
+              onclick="switchView('proto');setTab('payroll')">Mở màn hình ↗</button>
+          </div>
+          <div style="padding:18px;font-size:12px;color:var(--ink-muted);">Tách độc lập Lương tháng cố định (Full-time —
+            cả Văn phòng lẫn Cafe Full-time) và Lương giờ / theo ca (Part-time), quy tắc làm tròn phút và định mức
+            BLLĐ 2019 (Đêm +30%, OT 150%).</div>
+        </div>
+
+        <div class="artboard-card">
+          <div
+            style="padding:12px 16px;background:#FAFAFA;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+            <span class="pill teal">06 / Branches + Interactive Geofence Radar</span>
+            <button class="btn btn-outline" style="padding:4px 10px;font-size:11px;"
+              onclick="switchView('proto');setTab('branches')">Mở màn hình ↗</button>
+          </div>
+          <div style="padding:18px;font-size:12px;color:var(--ink-muted);">Chọn mô hình tổ chức (Văn phòng / Quán Cafe /
+            Kết hợp), mô phỏng trực quan vòng sóng Geofence 100m–1000m và Wi-Fi BSSID đồng bộ tức thì xuống Mobile.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: DESIGN TOKENS & REAL SOURCES -->
+    <section id="view-tokens" class="view">
+      <div style="max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:18px;">
+        <div class="card">
+          <h2 class="card-title">Nguồn tham khảo sản phẩm thực tế đã dùng</h2>
+          <p class="card-sub">Nâng cấp từ mẫu production trên 21st.dev (giữ 100% bảng màu Zinc + Teal #0D9488 của
+            SmartAttendance)</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;font-size:12.5px;">
+            <div style="border:1px solid var(--border);border-radius:12px;padding:14px;">
+              <b>1. App Dashboard Shell (#43212 — @isaiahbjork)</b>
+              <p style="color:var(--ink-muted);margin:6px 0 0;">Sidebar thu gọn thành icon-rail có nhóm mục + badge số
+                lượng, Topbar có thanh tìm kiếm nhanh ⌘K, KPI kèm Sparkline.</p>
+            </div>
+            <div style="border:1px solid var(--border);border-radius:12px;padding:14px;">
+              <b>2. Admin Dashboard Cards (#45805 — @wrapcoders)</b>
+              <p style="color:var(--ink-muted);margin:6px 0 0;">Thẻ KPI có dải màu accent + tỷ lệ % biến động, biểu đồ
+                Area Bézier 2 chuỗi so sánh tuần trước, biểu đồ tròn Donut và Activity Timeline.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="proofDrawer" class="drawer-bg" onclick="if(event.target===this)this.classList.remove('open')">
+    <div class="drawer">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0;">Chi tiết phê duyệt</h3>
+        <button class="btn btn-outline"
+          onclick="document.getElementById('proofDrawer').classList.remove('open')">Đóng</button>
+      </div>
+      <div><b>Nguyễn Minh Anh (NV8888)</b>
+        <div style="font-size:12px;color:var(--primary);font-weight:600;">Giải trình vắng mặt · Ca chiều 01/12</div>
+      </div>
+      <div
+        style="background:var(--danger-bg);border:1px solid #FECACA;border-radius:12px;padding:12px;font-size:12.5px;color:#991B1B;">
+        <b>Rời vùng 10:15 – 10:42 (27 phút)</b><br />Quán hết đá đột xuất nên chạy ra đại lý mua gấp, có hóa đơn đính
+        kèm.
+      </div>
+      <div style="border:1.5px dashed #CBD5E1;border-radius:12px;padding:24px;text-align:center;background:#FAFAFA;">
+        <b>hoa_don_mua_da_0112.jpg (1.2 MB)</b>
+        <div style="font-size:11px;color:var(--ink-muted);margin-top:4px;">Đã xác thực đính kèm từ thiết bị nhân viên
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:auto;">
+        <button class="btn btn-danger-soft" style="flex:1;justify-content:center;"
+          onclick="toast('Đã từ chối đơn');document.getElementById('proofDrawer').classList.remove('open')">Từ
+          chối</button>
+        <button class="btn btn-primary" style="flex:1;justify-content:center;"
+          onclick="toast('Đã phê duyệt & giữ công');document.getElementById('proofDrawer').classList.remove('open')">Phê
+          duyệt &amp; Giữ công</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let currentTab = 'overview';
+    let orgType = 'HYBRID';
+    let branchId = 'ALL';
+    let payMode = 'MONTHLY_FIXED';
+    let roundingRule = 'ACTUAL_MINUTES';
+    let shiftPattern = 'ALL';
+    let rad = 500;
+
+    const PRESENCE_ROWS = [
+      { branch: 'br-cafe-q1', type: 'CAFE', av: 'PK', avBg: '#FEE2E2', avFg: '#DC2626', name: 'Phạm Gia Khánh', sub: 'Barista Part-time · Ca gãy', msg: 'Rời khu vực 18 phút · Chưa báo ra ngoài', pillCls: 'danger', pillTxt: '• Cảnh báo rời vùng', act: `<button class="btn btn-outline" onclick="document.getElementById('proofDrawer').classList.add('open')">Xem chi tiết</button>`, alert: true },
+      { branch: 'br-cafe-q1', type: 'CAFE', av: 'MA', avBg: '#F0FDFA', avFg: '#0D9488', name: 'Nguyễn Minh Anh', sub: 'Pha chế Part-time · NV8888', msg: 'Vào ca 13:00 · Wi-Fi Cafe_Q1_5G (42m)', pillCls: 'success', pillTxt: '• Đang trong ca', act: `<span style="font-size:11px;color:var(--ink-muted)">Hợp lệ 3/3</span>` },
+      { branch: 'br-cafe-q1', type: 'CAFE', av: 'HN', avBg: '#EEF2FF', avFg: '#4338CA', name: 'Trần Hoàng Nam', sub: 'Trưởng ca Full-time 8h · NV8912', msg: 'Ca xoay 8h · Lương tháng cố định · Hợp lệ 3/3', pillCls: 'teal', pillTxt: '• Nghỉ giữa ca', act: `<span style="font-size:11px;color:var(--ink-muted)">Tạm dừng GPS</span>` },
+      { branch: 'br-office-hq', type: 'OFFICE', av: 'MQ', avBg: '#F0FDFA', avFg: '#0D9488', name: 'Đỗ Minh Quân', sub: 'Kỹ sư Full-time · Văn phòng HQ', msg: 'Vào ca 08:30 · Wi-Fi Office_HQ_5G (18m)', pillCls: 'success', pillTxt: '• Đang trong ca', act: `<span style="font-size:11px;color:var(--ink-muted)">Flex 08:30–17:30</span>` },
+      { branch: 'br-office-hq', type: 'OFFICE', av: 'VP', avBg: '#F4F4F5', avFg: '#3F3F46', name: 'Lê Văn Phòng', sub: 'Chuyên viên Nhân sự · Văn phòng HQ', msg: 'Đủ 8h hành chính · BSSID khớp Office_HQ', pillCls: 'success', pillTxt: '• Đúng giờ', act: `<span style="font-size:11px;color:var(--ink-muted)">Hợp lệ 3/3</span>` }
+    ];
+
+    const ROSTER_ROWS = [
+      { branch: 'br-cafe-q1', type: 'CAFE', pattern: 'ROTATING', name: 'Trần Hoàng Nam', sub: 'Trưởng ca Full-time · Xoay ca 8h · Cafe Q1', cells: [['teal','Sáng 06-14'],['teal','Sáng 06-14'],['indigo','Chiều 14-22'],['indigo','Chiều 14-22'],['warn','Đêm 22-06'],['neutral','Nghỉ'],['teal','Sáng 06-14']] },
+      { branch: 'br-cafe-q1', type: 'CAFE', pattern: 'MINI_SHIFT', name: 'Nguyễn Minh Anh', sub: 'Pha chế Part-time · Ca ngắn 4h · Cafe Q1', cells: [['teal','Sáng 07-11'],['teal','Chiều 13-17'],['teal','Sáng 07-11'],['neutral','Nghỉ'],['teal','Chiều 13-17'],['warn','Đêm 22-02'],['teal','Sáng 07-11']] },
+      { branch: 'br-cafe-q1', type: 'CAFE', pattern: 'SPLIT_SHIFT', name: 'Phạm Gia Khánh', sub: 'Barista Part-time · Ca gãy cao điểm · Cafe Q1', cells: [['indigo','Gãy 07-11/17-21'],['indigo','Gãy 07-11/17-21'],['neutral','Nghỉ'],['teal','Mở tự nhận'],['indigo','Gãy 07-11/17-21'],['warn','Đêm 22-06'],['neutral','Nghỉ']] },
+      { branch: 'br-office-hq', type: 'OFFICE', pattern: 'FIXED', name: 'Đỗ Minh Quân', sub: 'Kỹ sư Full-time · Ca cố định · Văn phòng HQ', cells: [['success','Hành chính'],['success','Hành chính'],['success','Hành chính'],['success','Hành chính'],['success','Hành chính'],['neutral','Nghỉ'],['neutral','Nghỉ']] },
+      { branch: 'br-office-hq', type: 'OFFICE', pattern: 'FLEXTIME', name: 'Lê Văn Phòng', sub: 'Nhân sự Full-time · Linh hoạt Flex · Văn phòng HQ', cells: [['teal','Flex 09-18'],['teal','Flex 08-17'],['teal','Flex 09-18'],['teal','Flex 08:30-17:30'],['teal','Flex 08-17'],['neutral','Nghỉ'],['neutral','Nghỉ']] }
+    ];
+
+    const PATTERN_LABELS = [
+      ['ALL', 'Tất cả (6 mẫu ca)'],
+      ['FIXED', 'Ca cố định'],
+      ['ROTATING', 'Xoay ca 2-3 kíp'],
+      ['SPLIT_SHIFT', 'Ca gãy'],
+      ['MINI_SHIFT', 'Ca ngắn 4h-6h'],
+      ['OPEN_SHIFT', 'Ca mở tự nhận'],
+      ['FLEXTIME', 'Linh hoạt Flex']
+    ];
+
+    function filterByScope(list) {
+      return list.filter(r => (branchId === 'ALL' || r.branch === branchId) && (orgType === 'HYBRID' || r.type === orgType));
+    }
+
+    function setOrgType(val) {
+      orgType = val;
+      if (val === 'CAFE' && branchId === 'br-office-hq') branchId = 'br-cafe-q1';
+      if (val === 'OFFICE' && branchId === 'br-cafe-q1') branchId = 'br-office-hq';
+      const labels = { HYBRID: 'Mô hình: Kết hợp (VP & Cafe)', OFFICE: 'Mô hình: Doanh nghiệp Văn phòng', CAFE: 'Mô hình: Quán Cafe / F&B' };
+      document.getElementById('orgTypeBadge').textContent = labels[orgType] || labels.HYBRID;
+      document.getElementById('branchSelect').value = branchId;
+      toast('OWNER đã chuyển mô hình: ' + (val === 'HYBRID' ? 'Kết hợp' : val === 'OFFICE' ? 'Văn phòng' : 'Quán Cafe / F&B'));
+      setTab(currentTab);
+    }
+
+    function setBranchId(val) {
+      branchId = val;
+      document.getElementById('branchSelect').value = val;
+      setTab(currentTab);
+    }
+
+    function switchView(v) {
+      document.querySelectorAll('.tb-tab').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+      document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === 'view-' + v));
+    }
+    document.querySelectorAll('.tb-tab').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.style.display = 'block';
+      clearTimeout(window._tt); window._tt = setTimeout(() => el.style.display = 'none', 2300);
+    }
+
+    function spark(pts, color) {
+      return `<svg viewBox="0 0 92 32" style="width:88px;height:32px;flex-shrink:0;"><polyline fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${pts}" /></svg>`;
+    }
+
+    function setTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.sb-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      const t = document.getElementById('topTitle');
+      const s = document.getElementById('topSub');
+      const c = document.getElementById('protoContent');
+
+      if (tab === 'overview') {
+        const rows = filterByScope(PRESENCE_ROWS);
+        const alertCount = rows.filter(r => r.alert).length;
+        t.textContent = 'Tổng quan & Hiện diện trực tiếp';
+        s.textContent = `Đang hiển thị ${rows.length} nhân sự theo bộ lọc mô hình & chi nhánh · Đồng bộ Heartbeat 3 yếu tố`;
+        c.innerHTML = `
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-stripe" style="background:#0D9488"></div>
+              <div style="font-size:12px;font-weight:600;color:var(--ink-muted)">Đang trong ca</div>
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:6px;">
+                <div><div class="kpi-val tabular">${rows.length + 9}</div><div style="margin-top:6px;"><span class="delta up">↗ +12.5%</span> <span style="font-size:11px;color:#A1A1AA">so với hôm qua</span></div></div>
+                ${spark('2,26 18,22 34,24 50,15 66,17 82,8 90,6', '#0D9488')}
+              </div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-stripe" style="background:#16A34A"></div>
+              <div style="font-size:12px;font-weight:600;color:var(--ink-muted)">Tỷ lệ đúng giờ</div>
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:6px;">
+                <div><div class="kpi-val tabular">96.4%</div><div style="margin-top:6px;"><span class="delta up">↗ +2.1%</span> <span style="font-size:11px;color:#A1A1AA">tuần này</span></div></div>
+                ${spark('2,24 18,20 34,18 50,14 66,12 82,10 90,8', '#16A34A')}
+              </div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-stripe" style="background:#D97706"></div>
+              <div style="font-size:12px;font-weight:600;color:var(--ink-muted)">Nghỉ giữa ca / Ra ngoài</div>
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:6px;">
+                <div><div class="kpi-val tabular">3</div><div style="margin-top:6px;"><span class="delta up">Hợp lệ</span> <span style="font-size:11px;color:#A1A1AA">2 break · 1 temp-out</span></div></div>
+                ${spark('2,18 18,14 34,22 50,16 66,18 82,14 90,15', '#D97706')}
+              </div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-stripe" style="background:#DC2626"></div>
+              <div style="font-size:12px;font-weight:600;color:var(--ink-muted)">Cảnh báo rời vùng</div>
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:6px;">
+                <div><div class="kpi-val tabular" style="color:${alertCount ? '#DC2626' : '#16A34A'}">${alertCount}</div><div style="margin-top:6px;"><span class="delta ${alertCount ? 'down' : 'up'}">${alertCount ? 'Cần xác minh' : 'An toàn'}</span> <span style="font-size:11px;color:#A1A1AA">theo chi nhánh lọc</span></div></div>
+                ${spark('2,8 18,12 34,10 50,18 66,22 82,24 90,26', alertCount ? '#DC2626' : '#16A34A')}
+              </div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1.65fr 1fr;gap:18px;">
+            <div class="card">
+              <div class="card-head">
+                <div><h3 class="card-title">Xu hướng giờ công thực tế (7 ngày gần nhất)</h3><p class="card-sub">So sánh tổng giờ làm việc tuần này (đường liền) với tuần trước (nét đứt)</p></div>
+                <span class="pill teal">Tổng 248.5 giờ</span>
+              </div>
+              <svg viewBox="0 0 560 185" style="width:100%;height:190px;">
+                <defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0D9488" stop-opacity="0.24"/><stop offset="100%" stop-color="#0D9488" stop-opacity="0.01"/></linearGradient></defs>
+                <line x1="24" x2="536" y1="30" y2="30" stroke="#F4F4F5"/><line x1="24" x2="536" y1="75" y2="75" stroke="#F4F4F5"/><line x1="24" x2="536" y1="120" y2="120" stroke="#F4F4F5"/><line x1="24" x2="536" y1="160" y2="160" stroke="#E4E4E7"/>
+                <path d="M24,118 C66,118 66,95 109,95 C152,95 152,102 195,102 C238,102 238,76 280,76 C322,76 322,82 365,82 C408,82 408,58 451,58 C494,58 494,65 536,65" fill="none" stroke="#A1A1AA" stroke-width="1.8" stroke-dasharray="4 4"/>
+                <path d="M24,104 C66,104 66,76 109,76 C152,76 152,86 195,86 C238,86 238,54 280,54 C322,54 322,62 365,62 C408,62 408,34 451,34 C494,34 494,42 536,42 L536,160 L24,160 Z" fill="url(#ag)"/>
+                <path d="M24,104 C66,104 66,76 109,76 C152,76 152,86 195,86 C238,86 238,54 280,54 C322,54 322,62 365,62 C408,62 408,34 451,34 C494,34 494,42 536,42" fill="none" stroke="#0D9488" stroke-width="2.6" stroke-linecap="round"/>
+                <g fill="#fff" stroke="#0D9488" stroke-width="2.2"><circle cx="24" cy="104" r="4"/><circle cx="109" cy="76" r="4"/><circle cx="195" cy="86" r="4"/><circle cx="280" cy="54" r="4"/><circle cx="365" cy="62" r="4"/><circle cx="451" cy="34" r="5" fill="#0D9488"/><circle cx="536" cy="42" r="4"/></g>
+                <g fill="#71717A" font-size="10.5" text-anchor="middle"><text x="24" y="178">T2</text><text x="109" y="178">T3</text><text x="195" y="178">T4</text><text x="280" y="178">T5</text><text x="365" y="178">T6</text><text x="451" y="178" fill="#0D9488" font-weight="700">T7</text><text x="536" y="178">CN</text></g>
+              </svg>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div><h3 class="card-title">Cơ cấu 6 mẫu ca tuần này</h3><p class="card-sub">Độc lập giữa địa điểm &amp; chính sách lương</p></div>
+              </div>
+              <div style="display:flex;align-items:center;gap:18px;">
+                <svg viewBox="0 0 140 140" style="width:130px;height:130px;flex-shrink:0;transform:rotate(-90deg);">
+                  <circle cx="70" cy="70" r="52" fill="none" stroke="#0D9488" stroke-width="16" stroke-dasharray="145 327" stroke-dashoffset="0"/>
+                  <circle cx="70" cy="70" r="52" fill="none" stroke="#16A34A" stroke-width="16" stroke-dasharray="95 327" stroke-dashoffset="-147"/>
+                  <circle cx="70" cy="70" r="52" fill="none" stroke="#6366F1" stroke-width="16" stroke-dasharray="55 327" stroke-dashoffset="-244"/>
+                  <circle cx="70" cy="70" r="52" fill="none" stroke="#D97706" stroke-width="16" stroke-dasharray="26 327" stroke-dashoffset="-301"/>
+                </svg>
+                <div style="display:flex;flex-direction:column;gap:9px;font-size:12px;flex:1;">
+                  <div style="display:flex;justify-content:space-between;"><span><span style="color:#0D9488">●</span> Ca ngắn / Ca gãy</span><b class="tabular">44%</b></div>
+                  <div style="display:flex;justify-content:space-between;"><span><span style="color:#16A34A">●</span> Cố định / Flex</span><b class="tabular">29%</b></div>
+                  <div style="display:flex;justify-content:space-between;"><span><span style="color:#6366F1">●</span> Xoay ca 8h / Ca mở</span><b class="tabular">17%</b></div>
+                  <div style="display:flex;justify-content:space-between;"><span><span style="color:#D97706">●</span> Ca đêm (+30%)</span><b class="tabular">10%</b></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="padding:0;overflow:hidden;">
+            <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+              <div><h3 class="card-title">Trạng thái nhân sự trực tiếp</h3><p class="card-sub">Bao gồm cả Cafe Full-time 8h, Barista Part-time và Khối Văn phòng</p></div>
+              <button class="btn btn-outline" onclick="toast('Đã làm mới trạng thái hiện diện')">↻ Làm mới</button>
+            </div>
+            <table>
+              <thead><tr><th>Nhân sự</th><th>Chi nhánh &amp; Mạng Wi-Fi</th><th>Trạng thái</th><th style="text-align:right">Hành động</th></tr></thead>
+              <tbody>
+                ${rows.map(r => `<tr style="${r.alert ? 'background:#FEF2F2;' : ''}"><td><div style="display:flex;align-items:center;gap:10px;"><div class="avatar" style="background:${r.avBg};color:${r.avFg};">${r.av}</div><div><b>${r.name}</b><div style="font-size:11px;color:${r.alert ? '#B91C1C' : 'var(--ink-muted)'};">${r.sub}</div></div></div></td><td style="${r.alert ? 'color:#B91C1C;font-weight:600;' : ''}">${r.msg}</td><td><span class="pill ${r.pillCls}">${r.pillTxt}</span></td><td style="text-align:right">${r.act}</td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      } else if (tab === 'roster') {
+        const scoped = filterByScope(ROSTER_ROWS).filter(r => shiftPattern === 'ALL' || r.pattern === shiftPattern);
+        t.textContent = 'Lịch phân ca tuần — 6 Mô hình ca linh hoạt';
+        s.textContent = 'Hỗ trợ Ca cố định, Xoay ca 2-3 kíp (Full-time F&B), Ca gãy, Ca ngắn 4h, Ca mở tự nhận & Linh hoạt Flex';
+        c.innerHTML = `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            ${PATTERN_LABELS.map(([k, lbl]) => `<button class="btn ${shiftPattern === k ? 'btn-primary' : 'btn-outline'}" onclick="shiftPattern='${k}';setTab('roster')">${lbl}</button>`).join('')}
+          </div>
+          <div class="card" style="padding:0;overflow:hidden;"><table><thead><tr><th>Nhân sự &amp; Mô hình ca</th><th>T2 · 01</th><th>T3 · 02</th><th>T4 · 03</th><th>T5 · 04</th><th>T6 · 05</th><th>T7 · 06</th><th>CN · 07</th></tr></thead><tbody>
+            ${scoped.length ? scoped.map(r => `<tr><td><b>${r.name}</b><div style="font-size:11px;color:var(--ink-muted)">${r.sub}</div></td>${r.cells.map(([cls, txt]) => `<td><span class="pill ${cls}">${txt}</span></td>`).join('')}</tr>`).join('') : `<tr><td colspan="8" style="text-align:center;color:var(--ink-muted);padding:24px;">Không có ca nào khớp bộ lọc hiện tại. Chọn "Tất cả (6 mẫu ca)" để xem đầy đủ.</td></tr>`}
+          </tbody></table></div>`;
+      } else if (tab === 'approvals') {
+        t.textContent = 'Phê duyệt đơn từ & Giải trình';
+        s.textContent = 'Duyệt nhanh có kiểm soát phiên bản (Optimistic Locking) và xem ảnh minh chứng';
+        c.innerHTML = `<div class="card" style="padding:0;overflow:hidden;"><table><thead><tr><th>Nhân sự</th><th>Loại đơn</th><th>Nội dung &amp; Lý do</th><th style="text-align:right">Thao tác</th></tr></thead><tbody>
+          <tr><td><b>Nguyễn Minh Anh</b></td><td><span class="pill danger">Giải trình công</span></td><td>Rời vùng 27p mua đá đột xuất (đính kèm ảnh hóa đơn)</td><td style="text-align:right"><button class="btn btn-outline" onclick="document.getElementById('proofDrawer').classList.add('open')">Xem ảnh</button> <button class="btn btn-primary" onclick="toast('Đã phê duyệt đơn của Minh Anh')">Duyệt</button></td></tr>
+          <tr><td><b>Phạm Gia Khánh</b></td><td><span class="pill teal">Đổi ca</span></td><td>Đổi ca sáng 07:00–11:00 ngày 05/12 do trùng lịch thi</td><td style="text-align:right"><button class="btn btn-primary" onclick="toast('Đã phê duyệt đơn đổi ca')">Duyệt</button></td></tr>
+        </tbody></table></div>`;
+      } else if (tab === 'payroll') {
+        t.textContent = 'Bảng công & Chốt lương (Tách độc lập theo Hợp đồng)';
+        s.textContent = 'Full-time (Văn phòng hoặc Trưởng ca Cafe 8h) dùng Lương tháng cố định · Part-time dùng Lương giờ / theo ca';
+        const full = payMode === 'MONTHLY_FIXED';
+        const roundLabel = roundingRule === 'ACTUAL_MINUTES' ? 'Tính từng phút thực tế' : roundingRule === 'ROUND_15_MIN' ? 'Làm tròn mỗi 15 phút' : 'Khoán trọn ca';
+        c.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div style="display:inline-flex;background:#F4F4F5;padding:4px;border-radius:11px;gap:4px;">
+              <button class="btn ${full ? 'btn-outline' : ''}" style="${full ? '' : 'background:transparent;color:#71717A'}" onclick="payMode='MONTHLY_FIXED';setTab('payroll')">Lương tháng cố định (Full-time)</button>
+              <button class="btn ${!full ? 'btn-outline' : ''}" style="${!full ? '' : 'background:transparent;color:#71717A'}" onclick="payMode='HOURLY_SHIFT';setTab('payroll')">Lương giờ / theo ca (Part-time)</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <select class="sel" onchange="roundingRule=this.value;toast('Đã áp dụng quy tắc: ' + this.options[this.selectedIndex].text);setTab('payroll')">
+                <option value="ACTUAL_MINUTES" ${roundingRule==='ACTUAL_MINUTES'?'selected':''}>Tính từng phút thực tế</option>
+                <option value="ROUND_15_MIN" ${roundingRule==='ROUND_15_MIN'?'selected':''}>Làm tròn 15 phút</option>
+                <option value="PER_SHIFT_FLAT" ${roundingRule==='PER_SHIFT_FLAT'?'selected':''}>Khoán trọn ca</option>
+              </select>
+              <button class="btn btn-primary" onclick="toast('Đã chốt & khóa sổ bảng lương kỳ 12/2026')">Chốt &amp; Khóa kỳ lương</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1.3fr;gap:18px;">
+            <div style="background:var(--primary);color:#fff;border-radius:18px;padding:24px;display:flex;flex-direction:column;justify-content:space-between;">
+              <div>
+                <div style="font-size:11px;color:#CCFBF1;font-weight:700;">THỰC LĨNH THÁNG 12/2026 · ${full ? 'FULL-TIME (VĂN PHÒNG &amp; CAFE FT)' : 'PART-TIME (LƯƠNG GIỜ)'}</div>
+                <div class="font-display tabular" style="font-size:32px;font-weight:800;margin:8px 0;">${full ? '14.250.000 đ' : '4.380.000 đ'}</div>
+                <div style="font-size:12.5px;color:#E6FFFA;">${full ? '24 ngày công chuẩn (Ca xoay 8h + 8h ca đêm · Áp dụng cho cả Trưởng ca Cafe Q1)' : '28 ca ngắn/gãy (112 giờ + 16h ca đêm +30%)'}</div>
+              </div>
+              <div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,.2);font-size:11.5px;color:#CCFBF1;">
+                Quy tắc làm tròn: <b>${roundLabel}</b>
+              </div>
+            </div>
+            <div class="card" style="display:flex;flex-direction:column;gap:12px;font-size:13px;">
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--ink-muted)">${full ? 'Lương tháng cơ bản (Full-time)' : 'Lương giờ cơ bản (112h × 32k)'}</span><b class="tabular">${full ? '12.500.000 đ' : '3.584.000 đ'}</b></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--ink-muted)">Phụ cấp ca đêm 22:00–06:00 (+30%)</span><b class="tabular" style="color:var(--success)">${full ? '+950.000 đ' : '+496.000 đ'}</b></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--ink-muted)">${full ? 'Tăng ca OT (150% / Nghỉ tuần 200%)' : 'Thưởng chuyên cần &amp; KPI'}</span><b class="tabular" style="color:var(--success)">${full ? '+1.400.000 đ' : '+300.000 đ'}</b></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--ink-muted)">${full ? 'BHXH &amp; Thuế TNCN' : 'Khấu trừ vi phạm'}</span><b class="tabular" style="color:${full ? 'var(--danger)' : 'var(--ink)'}">${full ? '-600.000 đ' : '0 đ'}</b></div>
+              <div style="margin-top:4px;padding-top:10px;border-top:1px solid var(--border);font-size:11.5px;color:var(--ink-muted);">
+                Định mức BLLĐ 2019 mặc định: <b>Đêm +30% · OT ngày thường 150% · Nghỉ tuần 200% · Lễ Tết 300%</b>
+              </div>
+            </div>
+          </div>`;
+      } else if (tab === 'users') {
+        t.textContent = 'Nhân sự & Cấp quyền Tài khoản (RBAC)';
+        s.textContent = 'OWNER / ADMIN / HR tạo tài khoản nội bộ; chặn EMPLOYEE đăng nhập Web Admin';
+        c.innerHTML = `
+          <div class="card" style="padding:0;overflow:hidden;"><table><thead><tr><th>Nhân sự</th><th>Vai trò &amp; Cổng cho phép</th><th>Chi nhánh &amp; Hợp đồng</th><th style="text-align:right">Trạng thái</th></tr></thead><tbody>
+            <tr><td><b>Trần Chủ Hệ Thống</b><div style="font-size:11px;color:var(--ink-muted)">owner@demo.vn · OWN001</div></td><td><span class="pill teal">Chủ hệ thống · Web Admin + Mobile</span></td><td>Toàn tổ chức (2 chi nhánh) · Full-time</td><td style="text-align:right"><span class="pill success">Hoạt động</span></td></tr>
+            <tr><td><b>Lê Thảo Linh (HR)</b><div style="font-size:11px;color:var(--ink-muted)">hr@demo.vn · HR001</div></td><td><span class="pill success">Nhân sự HR · Web Admin + Mobile</span></td><td>Toàn tổ chức (2 chi nhánh) · Full-time</td><td style="text-align:right"><span class="pill success">Hoạt động</span></td></tr>
+            <tr><td><b>Trần Quản Lý (Cafe Q1)</b><div style="font-size:11px;color:var(--ink-muted)">manager@demo.vn · MGR001</div></td><td><span class="pill indigo">Quản lý chi nhánh · Web Admin (Chỉ Cafe Q1)</span></td><td>Quán Cafe Chi Nhánh Q1 · Full-time</td><td style="text-align:right"><span class="pill success">Hoạt động</span></td></tr>
+            <tr><td><b>Nguyễn Minh Anh</b><div style="font-size:11px;color:var(--ink-muted)">cafe_emp@demo.vn · CF001</div></td><td><span class="pill neutral">Nhân viên · Chỉ Mobile App (Chặn Web 403)</span></td><td>Quán Cafe Q1 · Lương giờ (Part-time)</td><td style="text-align:right"><span class="pill success">Hoạt động</span></td></tr>
+          </tbody></table></div>`;
+      } else {
+        t.textContent = 'Mô hình Tổ chức, Chi nhánh & Wi-Fi BSSID';
+        s.textContent = 'Cấu hình chế độ vận hành (Văn phòng / Quán Cafe / Kết hợp), bán kính Geofence 100m–1000m và BSSID';
+        const scale = Math.max(0.4, rad / 1000);
+        const modes = [
+          ['OFFICE', 'Doanh nghiệp Văn phòng', 'Khối văn phòng cố định, giờ hành chính hoặc linh hoạt Flextime.'],
+          ['CAFE', 'Quán Cafe / Chuỗi F&B', 'Cửa hàng vận hành 6 mẫu ca (gồm cả Trưởng ca Full-time & Barista Part-time).'],
+          ['HYBRID', 'Mô hình Kết hợp', 'Quản lý đồng thời Khối Văn phòng HQ và Chuỗi Cửa hàng F&B trên một bảng điều khiển.']
+        ];
+        c.innerHTML = `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <div><h3 class="card-title">1. Mô hình vận hành tổ chức</h3><p class="card-sub">Quyết định bối cảnh mặc định hiển thị trên Web Admin &amp; Mobile App</p></div>
+              <span class="pill teal">${orgType}</span>
+            </div>
+            <div class="mode-grid">
+              ${modes.map(([k, title, desc]) => `<button class="mode-card ${orgType===k?'active':''}" onclick="setOrgType('${k}')"><div style="font-weight:700;font-size:13px;margin-bottom:4px;">${title}</div><div style="font-size:11.5px;color:var(--ink-muted);line-height:1.45;">${desc}</div></button>`).join('')}
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1.2fr;gap:18px;">
+            <div class="card" style="background:linear-gradient(135deg,#F0FDFA,#fff);border-color:#99F6E4;text-align:center;">
+              <div style="display:flex;justify-content:space-between;align-items:center;"><b style="font-size:13px;color:#0F766E;">2. Mô phỏng vùng Geofence</b><span class="pill teal">Bán kính ${rad}m</span></div>
+              <div style="height:170px;display:grid;place-items:center;position:relative;margin:10px 0;">
+                <div style="position:absolute;width:${Math.round(156 * scale)}px;height:${Math.round(156 * scale)}px;border-radius:999px;border:1.5px dashed #14B8A6;background:rgba(13,148,136,.06);transition:250ms;"></div>
+                <div style="position:absolute;width:${Math.round(98 * scale)}px;height:${Math.round(98 * scale)}px;border-radius:999px;border:1.5px solid #2DD4BF;background:rgba(13,148,136,.12);transition:250ms;"></div>
+                <div style="width:44px;height:44px;border-radius:999px;background:#0D9488;color:#fff;display:grid;place-items:center;font-weight:800;z-index:2;box-shadow:0 6px 16px rgba(13,148,136,.35);">Wi-Fi</div>
+              </div>
+              <div style="font-size:11.5px;color:var(--ink-muted);">${orgType === 'OFFICE' ? 'Văn phòng HQ · 10.7821, 106.7012' : 'Quán Cafe Q1 · 10.7769, 106.7009'}</div>
+            </div>
+            <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+              <b>Cấu hình bán kính &amp; bộ phát Wi-Fi</b>
+              <div style="display:flex;gap:8px;">
+                ${[100, 300, 500, 1000].map(r => `<button class="btn ${rad === r ? 'btn-primary' : 'btn-outline'}" onclick="rad=${r};setTab('branches')">${r}m</button>`).join('')}
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;"><span class="pill teal">00:1A:2B:3C:4D:5E (Cafe_Q1_5G)</span><span class="pill teal">AA:BB:CC:DD:EE:FF (Office_HQ_5G)</span></div>
+              <button class="btn btn-primary" style="align-self:flex-start;" onclick="toast('Đã lưu & đồng bộ Mô hình + GPS + Wi-Fi xuống Mobile')">Lưu cấu hình chi nhánh</button>
+            </div>
+          </div>`;
+      }
+    }
+
+    setTab('overview');
+  </script>
+</body>
+
+</html>

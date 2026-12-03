@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartAttendance — Mobile UI Design Board (24 Screens)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #FAFAFA;
+      --surface: #FFFFFF;
+      --muted: #F4F4F5;
+      --border: #E4E4E7;
+      --border-strong: #D4D4D8;
+      --ink: #09090B;
+      --ink-body: #52525B;
+      --ink-muted: #71717A;
+      --primary: #0D9488;
+      --primary-dark: #0F766E;
+      --primary-soft: #F0FDFA;
+      --primary-border: #99F6E4;
+      --success: #16A34A;
+      --success-bg: #F0FDF4;
+      --warn: #D97706;
+      --warn-bg: #FFFBEB;
+      --danger: #DC2626;
+      --danger-bg: #FEF2F2;
+      --indigo: #4338CA;
+      --indigo-bg: #EEF2FF;
+      --dark: #09090B;
+      --dark-card: #18181B;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, sans-serif;
+      background: #ECEEF2;
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-display { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Top Figma-style Bar (mirrors web-admin preview.html) */
+    .figma-bar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      height: 54px;
+      background: #09090B;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      border-bottom: 1px solid #27272A;
+      gap: 12px;
+    }
+
+    .tb-brand { display: flex; align-items: center; gap: 10px; }
+    .tb-logo {
+      width: 30px; height: 30px; border-radius: 9px;
+      background: var(--primary); color: #fff;
+      display: grid; place-items: center; font-weight: 800; font-size: 12px;
+    }
+
+    .tb-tabs { display: flex; background: #18181B; padding: 3px; border-radius: 10px; gap: 4px; }
+    .tb-tab {
+      border: none; background: transparent; color: #A1A1AA;
+      font-size: 12px; font-weight: 600; padding: 6px 14px;
+      border-radius: 8px; cursor: pointer;
+    }
+    .tb-tab.active { background: #27272A; color: #fff; }
+
+    .tb-ref {
+      font-size: 11px; color: #5EEAD4;
+      background: rgba(13, 148, 136, .16);
+      border: 1px solid rgba(13, 148, 136, .4);
+      padding: 4px 10px; border-radius: 999px; font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .stage { padding: 24px; max-width: 1580px; margin: 0 auto; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Prototype Stage Layout */
+    .proto-layout {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .inspector-card {
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 10px 26px rgba(9, 9, 11, .06);
+      position: sticky;
+      top: 76px;
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+    }
+
+    .phone-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* Realistic Android/iPhone 390px Shell */
+    .phone-bezel {
+      width: 392px;
+      background: #18181B;
+      border-radius: 44px;
+      padding: 12px;
+      box-shadow: 0 28px 65px rgba(9, 9, 11, .28), inset 0 0 0 1px #3F3F46;
+    }
+
+    .phone-screen {
+      width: 100%;
+      height: 772px;
+      background: var(--bg);
+      border-radius: 34px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .phone-screen.dark { background: var(--dark); color: #fff; }
+
+    .status-bar {
+      height: 30px;
+      padding: 6px 20px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .notch {
+      width: 86px; height: 18px;
+      background: #09090B;
+      border-radius: 999px;
+      border: 1px solid #27272A;
+    }
+
+    .phone-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .phone-scroll::-webkit-scrollbar { width: 4px; }
+    .phone-scroll::-webkit-scrollbar-thumb { background: #D4D4D8; border-radius: 4px; }
+
+    .bottom-nav {
+      height: 62px;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      flex-shrink: 0;
+    }
+
+    .bn-item {
+      border: none;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      cursor: pointer;
+    }
+    .bn-item.active { color: var(--primary); font-weight: 700; }
+
+    /* Mobile Design System Components */
+    .m-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .m-card.dark { background: var(--dark-card); border-color: #27272A; color: #fff; }
+    .m-card.teal-banner { background: var(--primary-soft); border-color: var(--primary-border); }
+    .m-card.teal-solid { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .m-card.danger-soft { background: var(--danger-bg); border-color: #FECACA; }
+    .m-card.warn-soft { background: var(--warn-bg); border-color: #FDE68A; }
+
+    .m-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 10.5px; font-weight: 700;
+      padding: 3px 9px; border-radius: 999px;
+      white-space: nowrap;
+    }
+    .m-pill.teal { background: var(--primary-soft); color: var(--primary-dark); }
+    .m-pill.success { background: var(--success-bg); color: #15803D; }
+    .m-pill.warn { background: var(--warn-bg); color: #B45309; }
+    .m-pill.danger { background: var(--danger-bg); color: #B91C1C; }
+    .m-pill.neutral { background: var(--muted); color: #3F3F46; }
+    .m-pill.indigo { background: var(--indigo-bg); color: var(--indigo); }
+    .m-pill.dark-teal { background: #112A28; color: #2DD4BF; border: 1px solid rgba(45, 212, 191, .3); }
+
+    .m-btn {
+      border: none; border-radius: 12px;
+      padding: 10px 14px; font-size: 12.5px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center;
+      justify-content: center; gap: 6px;
+    }
+    .m-btn-primary { background: var(--primary); color: #fff; width: 100%; }
+    .m-btn-primary:hover { background: var(--primary-dark); }
+    .m-btn-outline { background: #fff; color: var(--ink); border: 1px solid var(--border); }
+    .m-btn-danger { background: var(--danger); color: #fff; width: 100%; }
+    .m-btn-soft { background: var(--muted); color: var(--ink); }
+
+    .m-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .m-back {
+      width: 32px; height: 32px; border-radius: 10px;
+      border: 1px solid var(--border); background: #fff;
+      display: grid; place-items: center; font-weight: 700; cursor: pointer;
+    }
+
+    /* Inspector UI */
+    .persona-btn {
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      margin-bottom: 8px;
+    }
+    .persona-btn.active { border-color: var(--primary); background: var(--primary-soft); }
+
+    .screen-chip-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .screen-chip {
+      border: 1px solid var(--border);
+      background: #FAFAFA;
+      border-radius: 9px;
+      padding: 7px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      color: var(--ink);
+    }
+    .screen-chip.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    /* VIEW 2: ALL 24 SCREENS BOARD */
+    .filter-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; align-items: center;
+    }
+    .f-pill {
+      border: 1px solid var(--border-strong); background: #fff;
+      color: var(--ink); padding: 7px 14px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .f-pill.active { background: #09090B; color: #fff; border-color: #09090B; }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 22px;
+    }
+
+    .artboard {
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 10px 26px rgba(9, 9, 11, .07);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .artboard-top {
+      padding: 11px 14px;
+      background: #FAFAFA;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mini-phone {
+      margin: 14px auto;
+      width: 282px;
+      height: 520px;
+      border: 8px solid #18181B;
+      border-radius: 30px;
+      overflow: hidden;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 12px 24px rgba(9, 9, 11, .12);
+    }
+    .mini-phone.dark { background: var(--dark); color: #fff; }
+    .mini-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+    .mini-body::-webkit-scrollbar { width: 3px; }
+    .mini-body::-webkit-scrollbar-thumb { background: #D4D4D8; border-radius: 3px; }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 95;
+      background: #09090B; color: #fff; padding: 10px 16px;
+      border-radius: 10px; font-size: 12px; font-weight: 600; display: none;
+    }
+
+    @media (max-width: 920px) {
+      .proto-layout { grid-template-columns: 1fr; }
+      .inspector-card { position: static; max-height: none; }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="figma-bar">
+    <div class="tb-brand">
+      <div class="tb-logo">SA</div>
+      <div>
+        <div style="font-size:13px;font-weight:700;">SmartAttendance — Mobile UI Design Board (24 Màn hình đầy đủ)</div>
+        <div style="font-size:10.5px;color:#A1A1AA;">Mirror từ 24 XML Android + Figma Core UI + Cập nhật 3 trục (Office / Cafe FT &amp; PT / 6 Mẫu ca)</div>
+      </div>
+    </div>
+
+    <div class="tb-tabs">
+      <button class="tb-tab active" data-view="proto" onclick="switchView('proto')">01 — Interactive Mobile Prototype</button>
+      <button class="tb-tab" data-view="board" onclick="switchView('board')">02 — All 24 Screens Board</button>
+      <button class="tb-tab" data-view="tokens" onclick="switchView('tokens')">03 — Tokens &amp; XML Mapping</button>
+    </div>
+
+    <span class="tb-ref">✦ 24/24 Mobile Screens · Zinc + Teal</span>
+  </header>
+
+  <main class="stage">
+    <!-- VIEW 1: INTERACTIVE PROTOTYPE -->
+    <section id="view-proto" class="view active">
+      <div class="proto-layout">
+        <aside class="inspector-card">
+          <div style="font-size:12px;font-weight:800;text-transform:uppercase;color:var(--primary-dark);letter-spacing:.04em;">1. Vai trò &amp; Hợp đồng Demo</div>
+          <p style="font-size:11.5px;color:var(--ink-muted);margin:4px 0 10px;">Đổi tài khoản để xem RBAC &amp; Phiếu lương tách 3 trục tự động thích ứng:</p>
+
+          <button class="persona-btn active" data-p="CAFE_PT" onclick="setPersona('CAFE_PT')">
+            <div style="display:flex;justify-content:space-between;align-items:center;"><b style="font-size:12.5px;">Nguyễn Minh Anh · Cafe Part-time</b><span class="m-pill teal">Giờ</span></div>
+            <div style="font-size:11px;color:var(--ink-muted);margin-top:3px;"><code>cafe_emp@demo.vn</code> · Ca ngắn 4h · Lương giờ</div>
+          </button>
+
+          <button class="persona-btn" data-p="CAFE_FT" onclick="setPersona('CAFE_FT')">
+            <div style="display:flex;justify-content:space-between;align-items:center;"><b style="font-size:12.5px;">Trần Hoàng Nam · Cafe Full-time</b><span class="m-pill indigo">Tháng</span></div>
+            <div style="font-size:11px;color:var(--ink-muted);margin-top:3px;"><code>cafe_fulltime@demo.vn</code> · Xoay ca 8h · Lương tháng cố định</div>
+          </button>
+
+          <button class="persona-btn" data-p="OFFICE_FT" onclick="setPersona('OFFICE_FT')">
+            <div style="display:flex;justify-content:space-between;align-items:center;"><b style="font-size:12.5px;">Đỗ Minh Quân · Văn phòng HQ</b><span class="m-pill success">Tháng</span></div>
+            <div style="font-size:11px;color:var(--ink-muted);margin-top:3px;"><code>office_emp@demo.vn</code> · Hành chính / Flex · Lương tháng</div>
+          </button>
+
+          <button class="persona-btn" data-p="MANAGER" onclick="setPersona('MANAGER')">
+            <div style="display:flex;justify-content:space-between;align-items:center;"><b style="font-size:12.5px;">Trần Quản Lý · Chủ quán / HR</b><span class="m-pill warn">RBAC</span></div>
+            <div style="font-size:11px;color:var(--ink-muted);margin-top:3px;"><code>manager@demo.vn</code> · Hiện khu Quản lý &amp; tab chuyển lương</div>
+          </button>
+
+          <div style="border-top:1px solid var(--border);margin:14px 0 10px;padding-top:12px;">
+            <div style="font-size:12px;font-weight:800;text-transform:uppercase;color:var(--primary-dark);letter-spacing:.04em;">2. Nhảy nhanh tới 24 màn hình</div>
+            <div id="screenJumpGrid" class="screen-chip-list"></div>
+          </div>
+        </aside>
+
+        <div class="phone-stage">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;">
+            <span id="activeScreenBadge" class="m-pill teal">Màn hình 02 / 24</span>
+            <span id="activeXmlBadge" class="m-pill neutral">activity_home.xml</span>
+            <button class="m-btn m-btn-outline" style="padding:5px 11px;font-size:11.5px;" onclick="switchView('board')">Xem tất cả 24 màn hình cùng lúc ↗</button>
+          </div>
+
+          <div class="phone-bezel">
+            <div id="protoPhone" class="phone-screen">
+              <div class="status-bar">
+                <span>08:30</span>
+                <div class="notch"></div>
+                <span>5G · Wi-Fi · 94%</span>
+              </div>
+              <div id="protoPhoneBody" class="phone-scroll"></div>
+              <div id="protoBottomNav" class="bottom-nav">
+                <button class="bn-item active" onclick="openScreen('02')"><span>🏠</span><span>Trang chủ</span></button>
+                <button class="bn-item" onclick="openScreen('13')"><span>👥</span><span>Danh bạ</span></button>
+                <button class="bn-item" onclick="openScreen('14')"><span>👤</span><span>Hồ sơ</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: ALL 24 MOBILE SCREENS BOARD -->
+    <section id="view-board" class="view">
+      <div class="filter-bar">
+        <button class="f-pill active" data-cat="ALL" onclick="filterBoard('ALL')">Tất cả 24 màn hình</button>
+        <button class="f-pill" data-cat="CORE" onclick="filterBoard('CORE')">Cụm A: Vào ca &amp; 3 yếu tố (01–07)</button>
+        <button class="f-pill" data-cat="WORK" onclick="filterBoard('WORK')">Cụm B: Ca, Công, Đơn &amp; Lương (08,09,11,12,15,16,17)</button>
+        <button class="f-pill" data-cat="MGR" onclick="filterBoard('MGR')">Cụm C: Quản lý RBAC (10,18,19,24)</button>
+        <button class="f-pill" data-cat="ACC" onclick="filterBoard('ACC')">Cụm D: Danh bạ &amp; Tài khoản (13,14,20,21,22,23)</button>
+      </div>
+      <div id="boardGrid" class="board-grid"></div>
+    </section>
+
+    <!-- VIEW 3: DESIGN TOKENS & XML MAPPING -->
+    <section id="view-tokens" class="view">
+      <div style="display:flex;flex-direction:column;gap:18px;max-width:1180px;margin:0 auto;">
+        <div class="m-card" style="padding:20px;">
+          <h2 class="font-display" style="margin:0;font-size:18px;">Design Tokens &amp; Mapping Mobile (Figma 01–24 ↔ Android XML)</h2>
+          <p style="font-size:12.5px;color:var(--ink-muted);margin:6px 0 16px;">Đồng bộ 100% từ <code>mobile/app/src/main/res/values/colors.xml</code> và toàn bộ 24 file layout XML để nhóm Dev &amp; Review không bị kẹt quota Figma Starter.</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
+            <div class="m-card"><div style="height:36px;border-radius:10px;background:#0D9488;margin-bottom:8px;"></div><b>Primary Teal</b><div style="font-size:11px;color:var(--ink-muted)">#0D9488 · @color/primary</div></div>
+            <div class="m-card"><div style="height:36px;border-radius:10px;background:#FAFAFA;border:1px solid #E4E4E7;margin-bottom:8px;"></div><b>Canvas Zinc</b><div style="font-size:11px;color:var(--ink-muted)">#FAFAFA · @color/background</div></div>
+            <div class="m-card"><div style="height:36px;border-radius:10px;background:#09090B;margin-bottom:8px;"></div><b>Camera / Ink</b><div style="font-size:11px;color:var(--ink-muted)">#09090B · @color/camera_dark_bg</div></div>
+            <div class="m-card"><div style="height:36px;border-radius:10px;background:#16A34A;margin-bottom:8px;"></div><b>Success Verified</b><div style="font-size:11px;color:var(--ink-muted)">#16A34A · @color/success</div></div>
+            <div class="m-card"><div style="height:36px;border-radius:10px;background:#D97706;margin-bottom:8px;"></div><b>Warning Late/Night</b><div style="font-size:11px;color:var(--ink-muted)">#D97706 · @color/warning</div></div>
+            <div class="m-card"><div style="height:36px;border-radius:10px;background:#DC2626;margin-bottom:8px;"></div><b>Danger Spoof/Reject</b><div style="font-size:11px;color:var(--ink-muted)">#DC2626 · @color/danger</div></div>
+          </div>
+        </div>
+
+        <div class="m-card" style="padding:20px;overflow-x:auto;">
+          <h3 class="font-display" style="margin:0 0 12px;font-size:15px;">Bảng ánh xạ đầy đủ 24 màn hình Figma ↔ Android XML &amp; Điểm cập nhật 3 trục</h3>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+              <tr style="background:#FAFAFA;text-align:left;border-bottom:1px solid var(--border);">
+                <th style="padding:9px;">ID</th><th style="padding:9px;">Tên màn hình</th><th style="padding:9px;">Layout XML thực tế</th><th style="padding:9px;">Ghi chú 3 trục &amp; RBAC</th>
+              </tr>
+            </thead>
+            <tbody id="mappingTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let currentView = 'proto';
+    let currentScreen = '02';
+    let persona = 'CAFE_PT';
+    let mgrPayTab = 'MONTHLY_FIXED';
+
+    const PERSONAS = {
+      CAFE_PT: {
+        name: 'Nguyễn Minh Anh', code: 'NV8888', role: 'EMPLOYEE', orgType: 'CAFE',
+        branch: 'Quán Cafe Q1', employmentType: 'HOURLY_SHIFT',
+        sub: 'NV8888 • Quán Cafe Q1 · Part-time',
+        shiftTitle: 'CA CHIỀU (CA NGẮN 4H) • 13:00 – 17:00',
+        netPay: '4.380.000 đ', paySummary: '28 ca gãy (112h + 16h ca đêm +30%)',
+        payTitle: 'Lương giờ (Part-time)',
+        lines: [['Lương giờ (112h × 32k)', '3.584.000 đ'], ['Phụ cấp ca đêm (+30%)', '+496.000 đ'], ['Thưởng chuyên cần KPI', '+300.000 đ'], ['Khấu trừ vi phạm', '0 đ']]
+      },
+      CAFE_FT: {
+        name: 'Trần Hoàng Nam', code: 'NV8912', role: 'EMPLOYEE', orgType: 'CAFE',
+        branch: 'Quán Cafe Q1', employmentType: 'MONTHLY_FIXED',
+        sub: 'NV8912 • Quán Cafe Q1 · Full-time 8h',
+        shiftTitle: 'XOAY CA 8H • 06:00 – 14:00 (FT)',
+        netPay: '14.250.000 đ', paySummary: '24 ngày công chuẩn (Ca xoay 8h + 8h ca đêm)',
+        payTitle: 'Lương tháng (Full-time)',
+        lines: [['Lương tháng cơ bản (FT)', '12.500.000 đ'], ['Phụ cấp ca đêm (+30%)', '+950.000 đ'], ['Tăng ca OT (150% / CN 200%)', '+1.400.000 đ'], ['BHXH & Thuế TNCN', '-600.000 đ']]
+      },
+      OFFICE_FT: {
+        name: 'Đỗ Minh Quân', code: 'NV1024', role: 'EMPLOYEE', orgType: 'OFFICE',
+        branch: 'Văn phòng HQ', employmentType: 'MONTHLY_FIXED',
+        sub: 'NV1024 • Văn phòng HQ · Full-time',
+        shiftTitle: 'HÀNH CHÍNH / FLEX • 08:30 – 17:30',
+        netPay: '18.450.000 đ', paySummary: '21.5 ngày công (172h + 8h tăng ca OT 150%)',
+        payTitle: 'Lương tháng (Full-time)',
+        lines: [['Lương cơ bản', '16.500.000 đ'], ['Phụ cấp ca đêm (+30%)', '+1.200.000 đ'], ['Tăng ca OT (12h × 150%)', '+1.850.000 đ'], ['BHXH & Thuế TNCN', '-1.100.000 đ']]
+      },
+      MANAGER: {
+        name: 'Trần Quản Lý', code: 'QL0001', role: 'MANAGER', orgType: 'HYBRID',
+        branch: 'Kết hợp (Cafe Q1 + VP HQ)', employmentType: 'MONTHLY_FIXED',
+        sub: 'QL0001 • Quản lý · Mô hình Kết hợp',
+        shiftTitle: 'ĐIỀU HÀNH CA • 08:00 – 17:30',
+        netPay: '24.800.000 đ', paySummary: '22 ngày công chuẩn · Xem được cả 2 tab lương',
+        payTitle: 'Quản lý (Chuyển 2 chế độ)',
+        lines: [['Lương tháng quản lý', '22.000.000 đ'], ['Thưởng KPI vận hành', '+3.800.000 đ'], ['BHXH & Thuế TNCN', '-1.000.000 đ']]
+      }
+    };
+
+    const SCREENS = [
+      { id: '01', cat: 'CORE', title: '01 · Đăng nhập', xml: 'activity_login.xml', note: 'Đăng nhập chuẩn + 4 tài khoản demo (có Cafe Full-time 8h)' },
+      { id: '02', cat: 'CORE', title: '02 · Trang chủ Ca làm', xml: 'activity_home.xml', note: 'Thẻ ca hôm nay, Strip chọn ca, Quick Break/Temp-Out, RBAC' },
+      { id: '03', cat: 'CORE', title: '03 · Quét mặt 3 yếu tố', xml: 'activity_face_verification.xml', note: 'Dark Mode #09090B, Oval MLKit + GPS + BSSID Wi-Fi' },
+      { id: '04', cat: 'CORE', title: '04 · Vé điện tử Vào ca', xml: 'dialog_attendance_ticket.xml', note: 'BottomSheet 6 dòng bằng chứng chấm công hợp lệ' },
+      { id: '05', cat: 'CORE', title: '05 · Cảnh báo 3 yếu tố', xml: 'dialog_attendance_error.xml', note: 'Bắt Fake GPS / Sai Wi-Fi / Quá 30° kèm nút Giải trình' },
+      { id: '06', cat: 'CORE', title: '06 · Nghỉ & Ra ngoài tạm', xml: 'activity_break_temp_out.xml', note: 'Tạm dừng Heartbeat GPS hợp lệ khi nghỉ giữa ca / mua đồ' },
+      { id: '07', cat: 'CORE', title: '07 · Lịch sử & Sync FIFO', xml: 'activity_in_out_history.xml', note: 'Log quét mặt trong ngày + Hàng đợi Offline Sync FIFO' },
+      { id: '08', cat: 'WORK', title: '08 · Tạo đơn từ', xml: 'activity_request_menu.xml', note: 'Nghỉ phép, Tăng ca OT, Đổi ca, Nghỉ việc' },
+      { id: '09', cat: 'WORK', title: '09 · Lịch sử đơn từ', xml: 'activity_request_history.xml', note: 'Theo dõi trạng thái Chờ duyệt / Đã duyệt / Từ chối' },
+      { id: '10', cat: 'MGR',  title: '10 · Phê duyệt RBAC', xml: 'activity_approval_list.xml', note: 'Chỉ hiện với OWNER/MANAGER · Lọc đơn & duyệt nhanh' },
+      { id: '11', cat: 'WORK', title: '11 · Bảng công tháng', xml: 'activity_monthly_timesheet.xml', note: 'Lịch công 31 ngày đánh dấu đúng giờ / trễ / vắng' },
+      { id: '12', cat: 'WORK', title: '12 · Phiếu lương 3 trục', xml: 'activity_payslip.xml', note: 'Nhân viên chỉ thấy đúng chế độ hợp đồng; Quản lý chuyển tab + BLLĐ 2019' },
+      { id: '13', cat: 'ACC',  title: '13 · Danh bạ nội bộ', xml: 'activity_internal_directory.xml', note: 'Tìm kiếm nhanh nhân sự Văn phòng & Chuỗi Cafe' },
+      { id: '14', cat: 'ACC',  title: '14 · Hồ sơ & Tiện ích', xml: 'activity_profile.xml', note: 'Thông tin cá nhân, Face ID gốc, Bảo mật, Đăng xuất' },
+      { id: '15', cat: 'WORK', title: '15 · Giải trình công', xml: 'activity_attendance_correction.xml', note: 'Gửi giải trình rời vùng kèm ảnh hóa đơn / minh chứng' },
+      { id: '16', cat: 'WORK', title: '16 · Lịch ca tuần (6 mẫu)', xml: 'activity_weekly_shift_schedule.xml', note: 'Hiển thị cả Ca cố định, Xoay ca 8h FT, Ca gãy, Ca ngắn 4h, Ca mở, Flex' },
+      { id: '17', cat: 'WORK', title: '17 · Xin đổi ca', xml: 'activity_shift_swap.xml', note: 'Chọn ca gốc và đồng nghiệp nhận ca thay thế' },
+      { id: '18', cat: 'MGR',  title: '18 · Chi tiết duyệt & Ảnh', xml: 'activity_approval_detail.xml', note: 'Xem ảnh bằng chứng hóa đơn + Optimistic Locking 409' },
+      { id: '19', cat: 'MGR',  title: '19 · Hiện diện trực tiếp', xml: 'activity_manager_live_presence.xml', note: 'Theo dõi nhân sự trong ca / nghỉ / cảnh báo rời vùng' },
+      { id: '20', cat: 'ACC',  title: '20 · Đăng ký Khuôn mặt', xml: 'activity_face_enrollment.xml', note: 'Onboarding 3 góc mặt MLKit chuẩn hóa Vector gốc' },
+      { id: '21', cat: 'ACC',  title: '21 · Cài đặt & Đổi MK', xml: 'activity_settings_security.xml', note: 'Đổi mật khẩu, khóa thiết bị Device ID duy nhất' },
+      { id: '22', cat: 'ACC',  title: '22 · Chi tiết Hồ sơ', xml: 'activity_personal_profile_detail.xml', note: 'Mã NV, Chi nhánh, Loại hợp đồng Full-time / Part-time' },
+      { id: '23', cat: 'ACC',  title: '23 · Trung tâm Thông báo', xml: 'activity_notifications.xml', note: 'Nhắc vào ca, kết quả duyệt đơn, Dead-letter Sync' },
+      { id: '24', cat: 'MGR',  title: '24 · Ghim GPS & Wi-Fi', xml: 'activity_branch_location_setup.xml', note: 'Quản lý đứng tại quán ghim tọa độ & đọc BSSID Router' }
+    ];
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.style.display = 'block';
+      clearTimeout(window._tt); window._tt = setTimeout(() => el.style.display = 'none', 2200);
+    }
+
+    function switchView(v) {
+      currentView = v;
+      document.querySelectorAll('.tb-tab').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+      document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === 'view-' + v));
+    }
+
+    function setPersona(p) {
+      persona = p;
+      document.querySelectorAll('.persona-btn').forEach(b => b.classList.toggle('active', b.dataset.p === p));
+      toast('Đã đổi sang: ' + PERSONAS[p].name);
+      renderProtoScreen();
+      renderBoard(currentBoardCat);
+    }
+
+    function openScreen(id) {
+      currentScreen = id;
+      switchView('proto');
+      renderProtoScreen();
+    }
+
+    function renderScreenContent(id, isMini = false) {
+      const p = PERSONAS[persona];
+      const dark = id === '03' || id === '20';
+      const backBtn = (target = '02') => isMini
+        ? `<span style="font-size:13px;font-weight:700;">←</span>`
+        : `<button class="m-back" onclick="openScreen('${target}')">←</button>`;
+
+      if (id === '01') return `
+        <div style="margin-top:${isMini ? '10px' : '22px'};">
+          <div style="width:46px;height:46px;border-radius:14px;background:var(--primary);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;">SA</div>
+          <div class="font-display" style="font-size:${isMini ? '17px' : '22px'};font-weight:800;margin-top:10px;">SmartAttendance</div>
+          <div style="font-size:11.5px;color:var(--ink-muted);margin-top:4px;">Chấm công 3 yếu tố cho Văn phòng &amp; Quán Cafe (Full-time &amp; Part-time).</div>
+        </div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:9px;margin-top:6px;">
+          <div style="font-size:11px;font-weight:700;">Email hoặc Mã nhân viên</div>
+          <div style="background:var(--muted);padding:9px 11px;border-radius:10px;font-size:12px;">${persona === 'CAFE_FT' ? 'cafe_fulltime@demo.vn' : persona === 'OFFICE_FT' ? 'office_emp@demo.vn' : persona === 'MANAGER' ? 'manager@demo.vn' : 'cafe_emp@demo.vn'}</div>
+          <div style="font-size:11px;font-weight:700;">Mật khẩu</div>
+          <div style="background:var(--muted);padding:9px 11px;border-radius:10px;font-size:12px;">••••••</div>
+          <button class="m-btn m-btn-primary" onclick="openScreen('02');toast('Đăng nhập thành công (${p.branch})')">Đăng nhập hệ thống</button>
+        </div>
+        <div style="font-size:10.5px;color:var(--ink-muted);text-align:center;">Thiết bị đã khóa an toàn Device ID · 055b</div>`;
+
+      if (id === '02') return `
+        <div class="m-head">
+          <div>
+            <div class="font-display" style="font-size:${isMini ? '15px' : '18px'};font-weight:800;">Xin chào, ${p.name.split(' ').slice(-2).join(' ')}</div>
+            <div style="font-size:11px;color:var(--ink-muted);">${p.sub}</div>
+          </div>
+          <button class="m-back" onclick="openScreen('23')">🔔</button>
+        </div>
+        <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;">
+          <span class="m-pill teal" style="cursor:pointer" onclick="openScreen('16')">Hôm nay: ${p.orgType === 'OFFICE' ? 'Hành chính' : persona === 'CAFE_FT' ? 'Xoay ca 8h FT' : 'Ca chiều 13-17'}</span>
+          <span class="m-pill neutral" style="cursor:pointer" onclick="openScreen('16')">Lịch tuần 6 mẫu ca ↗</span>
+        </div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="m-head"><b style="font-size:11px;color:var(--ink-body);">${p.shiftTitle}</b><span class="m-pill success">• Đang trong ca</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div style="background:var(--muted);border-radius:10px;padding:9px;"><div style="font-size:10px;color:var(--ink-muted);">Giờ vào</div><b class="tabular" style="font-size:15px;">13:00:12</b></div>
+            <div style="background:var(--muted);border-radius:10px;padding:9px;"><div style="font-size:10px;color:var(--ink-muted);">Giờ ra</div><b class="tabular" style="font-size:15px;color:var(--ink-muted);">--:--:--</b></div>
+          </div>
+          <button class="m-btn m-btn-primary" onclick="openScreen('03')">📷 Xác thực 3 yếu tố (Check-in / Out)</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button class="m-btn m-btn-outline" style="padding:9px;font-size:11.5px;" onclick="openScreen('06')">☕ Nghỉ giữa ca</button>
+          <button class="m-btn m-btn-outline" style="padding:9px;font-size:11.5px;" onclick="openScreen('06')">🚪 Ra ngoài tạm</button>
+        </div>
+        <div style="font-size:11px;font-weight:700;color:var(--ink-muted);">TIỆN ÍCH NHÂN SỰ</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="m-card" style="padding:10px;cursor:pointer;" onclick="openScreen('11')"><b>📅 Bảng công</b><div style="font-size:10px;color:var(--ink-muted);">Theo ngày / tháng</div></div>
+          <div class="m-card" style="padding:10px;cursor:pointer;" onclick="openScreen('12')"><b>₫ Phiếu lương</b><div style="font-size:10px;color:var(--primary-dark);">${p.payTitle}</div></div>
+          <div class="m-card" style="padding:10px;cursor:pointer;" onclick="openScreen('08')"><b>📝 Gửi đơn từ</b><div style="font-size:10px;color:var(--ink-muted);">Phép · OT · Đổi ca</div></div>
+          <div class="m-card" style="padding:10px;cursor:pointer;" onclick="openScreen('07')"><b>⟳ Lịch sử quét</b><div style="font-size:10px;color:var(--ink-muted);">Đồng bộ Offline</div></div>
+        </div>
+        ${p.role === 'MANAGER' ? `
+        <div class="m-card teal-banner" style="padding:11px;">
+          <div class="m-head"><b style="font-size:11.5px;color:var(--primary-dark);">KHU QUẢN LÝ (RBAC)</b><span class="m-pill teal">2 chờ duyệt</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px;">
+            <button class="m-btn m-btn-outline" style="padding:6px;font-size:10.5px;" onclick="openScreen('19')">Hiện diện</button>
+            <button class="m-btn m-btn-outline" style="padding:6px;font-size:10.5px;" onclick="openScreen('10')">Duyệt đơn</button>
+            <button class="m-btn m-btn-outline" style="padding:6px;font-size:10.5px;" onclick="openScreen('24')">Ghim GPS</button>
+          </div>
+        </div>` : ''}`;
+
+      if (id === '03') return `
+        <div class="m-head">
+          <button class="m-back" style="background:#18181B;color:#fff;border-color:#27272A;" onclick="openScreen('02')">←</button>
+          <span style="font-size:13px;font-weight:700;">Xác thực 3 yếu tố</span>
+          <span class="m-pill dark-teal">Liveness OK</span>
+        </div>
+        <div style="flex:1;display:grid;place-items:center;padding:8px 0;">
+          <div style="width:${isMini ? '155px' : '210px'};height:${isMini ? '205px' : '270px'};border-radius:999px;border:3px dashed #2DD4BF;display:grid;place-items:center;background:radial-gradient(circle,rgba(13,148,136,.18),transparent 70%);text-align:center;padding:16px;">
+            <div>
+              <div style="font-size:28px;">🙂</div>
+              <div style="font-size:12px;font-weight:700;color:#2DD4BF;margin-top:6px;">Giữ khuôn mặt thẳng (&le; 30°)</div>
+              <div style="font-size:10.5px;color:#A1A1AA;margin-top:4px;">Nháy mắt để xác thực sống (MLKit)</div>
+            </div>
+          </div>
+        </div>
+        <div class="m-card dark" style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;">
+          <div class="m-head"><span>1. Khuôn mặt + Liveness</span><span style="color:#4ADE80;font-weight:700;">✓ Khớp 98.4%</span></div>
+          <div class="m-head"><span>2. GPS 4 tầng (Haversine)</span><span style="color:#4ADE80;font-weight:700;">✓ 38m / 150m</span></div>
+          <div class="m-head"><span>3. Wi-Fi BSSID</span><span style="color:#4ADE80;font-weight:700;">✓ Cafe_Q1_5G</span></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button class="m-btn m-btn-primary" onclick="openScreen('04')">✓ Hợp lệ (Vé 04)</button>
+          <button class="m-btn m-btn-danger" onclick="openScreen('05')">⚠ Lỗi mẫu (05)</button>
+        </div>`;
+
+      if (id === '04') return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Vé điện tử Check-in</b><span class="m-pill success">Thành công</span></div>
+        <div class="m-card teal-banner" style="text-align:center;padding:16px;">
+          <div style="width:44px;height:44px;border-radius:999px;background:var(--success);color:#fff;display:grid;place-items:center;margin:0 auto 8px;font-size:20px;">✓</div>
+          <b style="font-size:15px;">Đã ghi nhận vào ca hợp lệ!</b>
+          <div style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">Đã đồng bộ trực tiếp lên máy chủ chấm công</div>
+        </div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:9px;font-size:12px;">
+          <div class="m-head"><span style="color:var(--ink-muted)">Nhân sự</span><b>${p.name}</b></div>
+          <div class="m-head"><span style="color:var(--ink-muted)">Ca làm việc</span><b>${p.shiftTitle}</b></div>
+          <div class="m-head"><span style="color:var(--ink-muted)">Thời gian</span><b class="tabular">01/12/2026 · 13:00:12</b></div>
+          <div class="m-head"><span style="color:var(--ink-muted)">Mạng Wi-Fi</span><b>Cafe_Q1_5G (Hợp lệ)</b></div>
+          <div class="m-head"><span style="color:var(--ink-muted)">Vị trí GPS</span><b>42m · Không giả lập</b></div>
+          <div class="m-head"><span style="color:var(--ink-muted)">Mã phiên</span><b>#SESS-20261201-984</b></div>
+        </div>
+        <button class="m-btn m-btn-primary" onclick="openScreen('02')">Hoàn tất &amp; Về trang chủ</button>`;
+
+      if (id === '05') return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Chấm công không hợp lệ</b><span class="m-pill danger">Từ chối</span></div>
+        <div class="m-card danger-soft" style="text-align:center;padding:16px;">
+          <div style="font-size:26px;">🛡️</div>
+          <b style="color:#B91C1C;font-size:14px;">Phát hiện ngoài vùng / sai Wi-Fi</b>
+          <div style="font-size:11.5px;color:#991B1B;margin-top:4px;">Khoảng cách GPS hiện tại là 260m (giới hạn 150m) hoặc bạn chưa kết nối Wi-Fi nội bộ quán.</div>
+        </div>
+        <div class="m-card" style="font-size:11.5px;display:flex;flex-direction:column;gap:7px;">
+          <div class="m-head"><span>Kiểm tra GPS Mock 4 tầng</span><span class="m-pill success">Sạch</span></div>
+          <div class="m-head"><span>Vùng Geofence chi nhánh</span><span class="m-pill danger">Ngoài 260m</span></div>
+          <div class="m-head"><span>Ảnh Zero-Trash Policy</span><span class="m-pill neutral">Đã tự xóa sạch</span></div>
+        </div>
+        <button class="m-btn m-btn-danger" onclick="openScreen('03')">Thử quét lại ngay</button>
+        <button class="m-btn m-btn-outline" style="width:100%;" onclick="openScreen('15')">Gửi Giải trình công (15)</button>`;
+
+      if (id === '06') return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Nghỉ giữa ca &amp; Ra ngoài tạm</b><span></span></div>
+        <div class="m-card teal-banner" style="text-align:center;padding:18px;">
+          <span class="m-pill teal">Tạm dừng Heartbeat GPS</span>
+          <div class="font-display tabular" style="font-size:34px;font-weight:800;margin:8px 0;color:var(--primary-dark);">00:14:28</div>
+          <div style="font-size:11.5px;color:var(--ink-body);">Đang nghỉ giữa ca · Hệ thống không phạt rời vùng khi bạn đang báo nghỉ hợp lệ.</div>
+        </div>
+        <button class="m-btn m-btn-primary" onclick="openScreen('02');toast('Đã kết thúc nghỉ và bật lại giám sát ca')">Kết thúc nghỉ · Quay lại làm việc</button>
+        <button class="m-btn m-btn-outline" style="width:100%;" onclick="toast('Đã bật chế độ Ra ngoài tạm mua nguyên liệu')">Chuyển sang Ra ngoài tạm (Temp-Out)</button>`;
+
+      if (id === '07') return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Lịch sử Vào/Ra &amp; Đồng bộ</b><span class="m-pill success">FIFO Synced</span></div>
+        <div class="m-card" style="font-size:12px;display:flex;flex-direction:column;gap:10px;">
+          <div class="m-head"><div><b>13:00:12 · Vào ca</b><div style="font-size:10.5px;color:var(--ink-muted)">Face 98% · GPS 38m · Cafe_Q1_5G</div></div><span class="m-pill success">Đã đồng bộ</span></div>
+          <div class="m-head"><div><b>14:45:00 · Nghỉ giữa ca</b><div style="font-size:10.5px;color:var(--ink-muted)">Tạm dừng Heartbeat 15 phút</div></div><span class="m-pill success">Đã đồng bộ</span></div>
+          <div class="m-head"><div><b>15:00:10 · Quay lại ca</b><div style="font-size:10.5px;color:var(--ink-muted)">Hàng đợi Offline PendingEventEntity</div></div><span class="m-pill teal">Hàng đợi: 0</span></div>
+        </div>`;
+
+      if (id === '08') return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Tạo đơn từ mới</b><button class="m-btn m-btn-outline" style="padding:4px 9px;font-size:11px;" onclick="openScreen('09')">Lịch sử</button></div>
+        <div class="m-card" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:11.5px;">
+          <button class="m-btn m-btn-outline" style="flex-direction:column;padding:12px;" onclick="toast('Đã mở mẫu đơn Nghỉ phép')">🏖 Nghỉ phép</button>
+          <button class="m-btn m-btn-outline" style="flex-direction:column;padding:12px;" onclick="toast('Đã mở mẫu đơn Tăng ca OT 150%')">⏱ Tăng ca OT</button>
+          <button class="m-btn m-btn-outline" style="flex-direction:column;padding:12px;" onclick="openScreen('17')">🔄 Xin đổi ca (17)</button>
+          <button class="m-btn m-btn-outline" style="flex-direction:column;padding:12px;" onclick="openScreen('15')">🧾 Giải trình công (15)</button>
+        </div>`;
+
+      if (id === '09') return `
+        <div class="m-head">${backBtn('08')}<b style="font-size:14px;">Lịch sử đơn đã gửi</b><span></span></div>
+        <div class="m-card" style="font-size:12px;display:flex;flex-direction:column;gap:10px;">
+          <div class="m-head"><div><b>Giải trình rời vùng 27p</b><div style="font-size:10.5px;color:var(--ink-muted)">01/12 · Kèm hóa đơn mua đá</div></div><span class="m-pill warn">Chờ duyệt</span></div>
+          <div class="m-head"><div><b>Xin đổi ca sáng 05/12</b><div style="font-size:10.5px;color:var(--ink-muted)">Đổi với Gia Khánh</div></div><span class="m-pill success">Đã duyệt</span></div>
+          <div class="m-head"><div><b>Tăng ca OT (2h · 150%)</b><div style="font-size:10.5px;color:var(--ink-muted)">29/11 · Bù đơn hàng</div></div><span class="m-pill success">Đã duyệt</span></div>
+        </div>`;
+
+      if (id === '10') return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Phê duyệt đơn từ</b><span class="m-pill teal">Quản lý RBAC</span></div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+          <div class="m-head"><b>Nguyễn Minh Anh</b><span class="m-pill danger">Giải trình công</span></div>
+          <div style="color:var(--ink-muted);">Rời vùng 27p mua đá đột xuất (đính kèm ảnh hóa đơn 1.2 MB).</div>
+          <div style="display:flex;gap:8px;"><button class="m-btn m-btn-outline" style="flex:1;padding:7px;" onclick="openScreen('18')">Xem ảnh (18)</button><button class="m-btn m-btn-primary" style="flex:1;padding:7px;" onclick="toast('Đã phê duyệt!')">Duyệt nhanh</button></div>
+        </div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+          <div class="m-head"><b>Phạm Gia Khánh</b><span class="m-pill teal">Đổi ca</span></div>
+          <div style="color:var(--ink-muted);">Đổi ca sáng 07:00–11:00 ngày 05/12 do trùng lịch thi.</div>
+          <button class="m-btn m-btn-primary" style="padding:7px;" onclick="toast('Đã duyệt đổi ca')">Duyệt đơn</button>
+        </div>`;
+
+      if (id === '11') return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Bảng công Tháng 12/2026</b><span></span></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;">
+          <div class="m-card" style="padding:10px;"><b class="tabular" style="font-size:16px;color:var(--success)">19</b><div style="font-size:10px;color:var(--ink-muted)">Đúng giờ</div></div>
+          <div class="m-card" style="padding:10px;"><b class="tabular" style="font-size:16px;color:var(--warn)">2</b><div style="font-size:10px;color:var(--ink-muted)">Đi trễ nhẹ</div></div>
+          <div class="m-card" style="padding:10px;"><b class="tabular" style="font-size:16px;color:var(--primary)">148h</b><div style="font-size:10px;color:var(--ink-muted)">Tổng giờ</div></div>
+        </div>
+        <div class="m-card" style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center;font-size:11px;">
+          ${['T2','T3','T4','T5','T6','T7','CN'].map(d => `<b style="color:var(--ink-muted)">${d}</b>`).join('')}
+          ${Array.from({length:14},(_,i)=>`<div style="padding:6px 0;border-radius:8px;background:${i===4?'var(--warn-bg)':i===6||i===13?'var(--muted)':'var(--success-bg)'};font-weight:700;">${i+1}</div>`).join('')}
+        </div>`;
+
+      if (id === '12') {
+        const isMgr = p.role === 'MANAGER';
+        const showFull = isMgr ? mgrPayTab === 'MONTHLY_FIXED' : p.employmentType === 'MONTHLY_FIXED';
+        const activePersona = isMgr ? (showFull ? PERSONAS.CAFE_FT : PERSONAS.CAFE_PT) : p;
+        return `
+          <div class="m-head">${backBtn('02')}<b style="font-size:15px;">Phiếu lương</b><span class="m-pill neutral">Tháng 12/2026</span></div>
+          ${isMgr ? `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--muted);padding:4px;border-radius:12px;">
+            <button class="m-btn" style="padding:7px;font-size:11px;background:${showFull?'#fff':'transparent'};color:${showFull?'var(--ink)':'var(--ink-muted)'};" onclick="mgrPayTab='MONTHLY_FIXED';renderProtoScreen()">Lương tháng (Full-time)</button>
+            <button class="m-btn" style="padding:7px;font-size:11px;background:${!showFull?'#fff':'transparent'};color:${!showFull?'var(--ink)':'var(--ink-muted)'};" onclick="mgrPayTab='HOURLY_SHIFT';renderProtoScreen()">Lương giờ (Part-time)</button>
+          </div>` : `<div class="m-pill teal" style="align-self:flex-start;">Hợp đồng của bạn: ${p.payTitle}</div>`}
+          <div class="m-card teal-solid">
+            <div style="font-size:10.5px;color:#CCFBF1;font-weight:700;">THỰC LĨNH THÁNG 12/2026</div>
+            <div class="font-display tabular" style="font-size:26px;font-weight:800;margin:6px 0;">${activePersona.netPay}</div>
+            <div style="font-size:11.5px;color:#E6FFFA;">${activePersona.paySummary}</div>
+          </div>
+          <div class="m-card" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <b style="font-size:13px;">Chi tiết thu nhập &amp; khấu trừ</b>
+            ${activePersona.lines.map(([k, v]) => `<div class="m-head"><span style="color:var(--ink-muted)">${k}</span><b class="tabular">${v}</b></div>`).join('')}
+            <div style="border-top:1px solid var(--border);padding-top:8px;font-size:10.5px;color:var(--ink-muted);">
+              Chuẩn BLLĐ 2019: Đêm +30% · OT 150% · Nghỉ tuần 200% · Lễ 300%
+            </div>
+          </div>`;
+      }
+
+      if (id === '13') return `
+        <b class="font-display" style="font-size:18px;">Danh bạ nội bộ</b>
+        <div class="m-card" style="padding:9px 12px;font-size:12px;color:var(--ink-muted);">🔍 Tìm tên, chi nhánh, chức vụ...</div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:10px;font-size:12px;">
+          <div class="m-head"><div><b>Trần Hoàng Nam</b><div style="font-size:10.5px;color:var(--ink-muted)">Trưởng ca Full-time · Cafe Q1</div></div><span class="m-pill teal">Đang ca</span></div>
+          <div class="m-head"><div><b>Nguyễn Minh Anh</b><div style="font-size:10.5px;color:var(--ink-muted)">Pha chế Part-time · Cafe Q1</div></div><span class="m-pill success">Đang ca</span></div>
+          <div class="m-head"><div><b>Đỗ Minh Quân</b><div style="font-size:10.5px;color:var(--ink-muted)">Kỹ sư Full-time · Văn phòng HQ</div></div><span class="m-pill success">Đang ca</span></div>
+          <div class="m-head"><div><b>Trần Quản Lý</b><div style="font-size:10.5px;color:var(--ink-muted)">Quản lý · Hybrid</div></div><span class="m-pill neutral">Trực tuyến</span></div>
+        </div>`;
+
+      if (id === '14') return `
+        <div class="m-card" style="display:flex;align-items:center;gap:12px;cursor:pointer;" onclick="openScreen('22')">
+          <div style="width:48px;height:48px;border-radius:999px;background:var(--primary);color:#fff;display:grid;place-items:center;font-weight:800;">${p.name.slice(0,2).toUpperCase()}</div>
+          <div style="flex:1;"><b>${p.name}</b><div style="font-size:11px;color:var(--ink-muted);">${p.branch} · ${p.payTitle}</div></div>
+          <span>›</span>
+        </div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;">
+          <div class="m-head" style="cursor:pointer;" onclick="openScreen('20')"><span>🙂 Đăng ký lại khuôn mặt gốc</span><span>›</span></div>
+          <div class="m-head" style="cursor:pointer;" onclick="openScreen('12')"><span>₫ Phiếu lương &amp; Hợp đồng</span><span>›</span></div>
+          <div class="m-head" style="cursor:pointer;" onclick="openScreen('21')"><span>🔒 Bảo mật &amp; Đổi mật khẩu</span><span>›</span></div>
+          <div class="m-head" style="cursor:pointer;" onclick="openScreen('23')"><span>🔔 Thông báo hệ thống</span><span>›</span></div>
+        </div>
+        <button class="m-btn m-btn-outline" style="color:var(--danger);border-color:#FECACA;" onclick="openScreen('01')">Đăng xuất tài khoản</button>`;
+
+      if (id === '15') return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Giải trình vi phạm công</b><span></span></div>
+        <div class="m-card danger-soft" style="font-size:11.5px;"><b>Cảnh báo lúc 10:15 – 10:42 (27 phút)</b><br/>Rời vùng Geofence khi chưa bấm Ra ngoài tạm.</div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+          <b>Lý do giải trình</b>
+          <div style="background:var(--muted);padding:10px;border-radius:10px;">Quán hết đá đột xuất nên chạy ra đại lý mua gấp, có chụp hóa đơn.</div>
+          <div style="border:1px dashed var(--border-strong);border-radius:10px;padding:12px;text-align:center;color:var(--ink-muted);">📎 hoa_don_mua_da_0112.jpg (1.2 MB)</div>
+          <button class="m-btn m-btn-primary" onclick="openScreen('09');toast('Đã gửi giải trình lên Quản lý')">Gửi giải trình ngay</button>
+        </div>`;
+
+      if (id === '16') return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Lịch phân ca tuần (6 mẫu)</b><span class="m-pill neutral">01–07/12</span></div>
+        <div class="m-card teal-banner" style="font-size:11.5px;">Hỗ trợ đủ <b>6 mẫu ca</b>: Cố định, Xoay ca 8h, Ca gãy, Ca ngắn 4h, Ca mở tự nhận, Linh hoạt Flex.</div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+          <div class="m-head"><div><b>T2 · 01/12</b><div style="font-size:10.5px;color:var(--ink-muted)">Xoay ca 8h · 06:00–14:00</div></div><span class="m-pill indigo">Full-time</span></div>
+          <div class="m-head"><div><b>T3 · 02/12</b><div style="font-size:10.5px;color:var(--ink-muted)">Ca ngắn 4h · 13:00–17:00</div></div><span class="m-pill teal">Part-time</span></div>
+          <div class="m-head"><div><b>T4 · 03/12</b><div style="font-size:10.5px;color:var(--ink-muted)">Ca gãy cao điểm · 07-11 &amp; 17-21</div></div><span class="m-pill indigo">Ca gãy</span></div>
+          <div class="m-head"><div><b>T5 · 04/12</b><div style="font-size:10.5px;color:var(--ink-muted)">Ca mở tự nhận · Chiều 14-18</div></div><span class="m-pill success">Open Shift</span></div>
+          <div class="m-head"><div><b>T6 · 05/12</b><div style="font-size:10.5px;color:var(--ink-muted)">Ca đêm qua 00:00 · 22:00–06:00</div></div><span class="m-pill warn">Đêm +30%</span></div>
+        </div>`;
+
+      if (id === '17') return `
+        <div class="m-head">${backBtn('08')}<b style="font-size:14px;">Xin đổi ca làm việc</b><span></span></div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:10px;font-size:12px;">
+          <div><b>Ca muốn đổi:</b><div style="background:var(--muted);padding:9px;border-radius:10px;margin-top:4px;">Thứ 6 (05/12) · Ca sáng 07:00–11:00</div></div>
+          <div><b>Người nhận ca thay:</b><div style="background:var(--muted);padding:9px;border-radius:10px;margin-top:4px;">Phạm Gia Khánh (Barista · Cafe Q1)</div></div>
+          <button class="m-btn m-btn-primary" onclick="openScreen('09');toast('Đã gửi yêu cầu đổi ca')">Gửi yêu cầu đổi ca</button>
+        </div>`;
+
+      if (id === '18') return `
+        <div class="m-head">${backBtn('10')}<b style="font-size:14px;">Chi tiết phê duyệt</b><span class="m-pill warn">Chờ duyệt</span></div>
+        <div class="m-card" style="font-size:12px;"><b>Nguyễn Minh Anh (NV8888)</b><div style="color:var(--primary-dark);margin-top:2px;">Giải trình vắng mặt · 10:15 – 10:42</div></div>
+        <div class="m-card danger-soft" style="font-size:11.5px;color:#991B1B;">Quán hết đá đột xuất nên chạy ra đại lý mua gấp.</div>
+        <div class="m-card" style="text-align:center;border-style:dashed;"><b>hoa_don_mua_da_0112.jpg (1.2 MB)</b></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><button class="m-btn m-btn-outline" style="color:var(--danger);" onclick="openScreen('10');toast('Đã từ chối')">Từ chối</button><button class="m-btn m-btn-primary" onclick="openScreen('10');toast('Đã phê duyệt & giữ công')">Duyệt &amp; Giữ công</button></div>`;
+
+      if (id === '19') return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Hiện diện trực tiếp</b><span class="m-pill teal">3 chi nhánh</span></div>
+        <div class="m-card danger-soft" style="font-size:12px;"><div class="m-head"><b>Phạm Gia Khánh</b><span class="m-pill danger">Rời vùng 18p</span></div><div style="font-size:11px;color:#991B1B;margin-top:3px;">Cafe Q1 · Chưa báo Ra ngoài tạm</div></div>
+        <div class="m-card" style="font-size:12px;"><div class="m-head"><b>Trần Hoàng Nam</b><span class="m-pill indigo">Xoay ca 8h FT</span></div><div style="font-size:11px;color:var(--ink-muted);margin-top:3px;">Cafe Q1 · Hợp lệ 3/3 yếu tố</div></div>
+        <div class="m-card" style="font-size:12px;"><div class="m-head"><b>Đỗ Minh Quân</b><span class="m-pill success">Đang trong ca</span></div><div style="font-size:11px;color:var(--ink-muted);margin-top:3px;">Văn phòng HQ · Office_HQ_5G</div></div>`;
+
+      if (id === '20') return `
+        <div class="m-head"><button class="m-back" style="background:#18181B;color:#fff;border-color:#27272A;" onclick="openScreen('14')">←</button><b style="font-size:13px;">Đăng ký Khuôn mặt gốc</b><span class="m-pill dark-teal">1 / 3 góc</span></div>
+        <div style="flex:1;display:grid;place-items:center;"><div style="width:170px;height:220px;border-radius:999px;border:3px solid #0D9488;display:grid;place-items:center;text-align:center;color:#CCFBF1;font-size:12px;">Nhìn thẳng Camera<br/>không đeo khẩu trang</div></div>
+        <button class="m-btn m-btn-primary" onclick="openScreen('14');toast('Đã lưu Vector khuôn mặt an toàn')">Lưu Vector khuôn mặt</button>`;
+
+      if (id === '21') return `
+        <div class="m-head">${backBtn('14')}<b style="font-size:14px;">Cài đặt &amp; Bảo mật</b><span></span></div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:9px;font-size:12px;">
+          <div class="m-head"><span>Khóa 1 thiết bị duy nhất</span><span class="m-pill success">Đang bật</span></div>
+          <div class="m-head"><span>Mã hóa Token AES-256</span><span class="m-pill success">EncryptedPrefs</span></div>
+          <button class="m-btn m-btn-outline" onclick="toast('Đã đổi mật khẩu an toàn')">Đổi mật khẩu mới</button>
+        </div>`;
+
+      if (id === '22') return `
+        <div class="m-head">${backBtn('14')}<b style="font-size:14px;">Hồ sơ cá nhân</b><span></span></div>
+        <div class="m-card" style="display:flex;flex-direction:column;gap:9px;font-size:12px;">
+          <div class="m-head"><span style="color:var(--ink-muted)">Họ và tên</span><b>${p.name}</b></div>
+          <div class="m-head"><span style="color:var(--ink-muted)">Mã nhân viên</span><b>${p.code}</b></div>
+          <div class="m-head"><span style="color:var(--ink-muted)">Chi nhánh</span><b>${p.branch}</b></div>
+          <div class="m-head"><span style="color:var(--ink-muted)">Loại hợp đồng</span><span class="m-pill teal">${p.payTitle}</span></div>
+        </div>`;
+
+      if (id === '23') return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Thông báo</b><span class="m-pill teal">2 mới</span></div>
+        <div class="m-card teal-banner" style="font-size:12px;"><b>Đơn đổi ca 05/12 đã được duyệt</b><div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">Vừa xong · Quản lý Trần Văn A</div></div>
+        <div class="m-card" style="font-size:12px;"><b>Nhắc vào ca chiều 13:00</b><div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">Trước 15 phút · Quán Cafe Q1</div></div>`;
+
+      return `
+        <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Ghim GPS &amp; Wi-Fi Chi nhánh</b><span class="m-pill teal">RBAC</span></div>
+        <div class="m-card teal-banner" style="font-size:12px;"><b>Quán Cafe Chi Nhánh Q1</b><div style="font-size:11px;color:var(--ink-muted);margin-top:3px;">Tọa độ: 10.7769, 106.7009 · Bán kính 150m</div></div>
+        <div class="m-card" style="font-size:12px;display:flex;flex-direction:column;gap:8px;">
+          <div class="m-head"><span>BSSID Wi-Fi hiện tại</span><b>00:1A:2B:3C:4D:5E</b></div>
+          <button class="m-btn m-btn-primary" onclick="toast('Đã đồng bộ GPS + Wi-Fi BSSID lên Server!')">📍 Ghim tọa độ &amp; BSSID tại đây</button>
+        </div>`;
+    }
+
+    function renderProtoScreen() {
+      const meta = SCREENS.find(s => s.id === currentScreen);
+      const phone = document.getElementById('protoPhone');
+      const body = document.getElementById('protoPhoneBody');
+      const nav = document.getElementById('protoBottomNav');
+      const isDark = currentScreen === '03' || currentScreen === '20';
+      phone.classList.toggle('dark', isDark);
+      nav.style.display = (currentScreen === '02' || currentScreen === '13' || currentScreen === '14') ? 'grid' : 'none';
+      document.getElementById('activeScreenBadge').textContent = `Màn hình ${meta.id} / 24`;
+      document.getElementById('activeXmlBadge').textContent = meta.xml;
+      body.innerHTML = renderScreenContent(currentScreen, false);
+      renderJumpGrid();
+    }
+
+    function renderJumpGrid() {
+      document.getElementById('screenJumpGrid').innerHTML = SCREENS.map(s =>
+        `<button class="screen-chip ${s.id === currentScreen ? 'active' : ''}" onclick="openScreen('${s.id}')">${s.title}</button>`
+      ).join('');
+    }
+
+    let currentBoardCat = 'ALL';
+    function filterBoard(cat) {
+      currentBoardCat = cat;
+      document.querySelectorAll('.f-pill').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
+      renderBoard(cat);
+    }
+
+    function renderBoard(cat) {
+      const list = cat === 'ALL' ? SCREENS : SCREENS.filter(s => s.cat === cat);
+      document.getElementById('boardGrid').innerHTML = list.map(s => {
+        const isDark = s.id === '03' || s.id === '20';
+        return `
+          <div class="artboard">
+            <div class="artboard-top">
+              <div>
+                <div style="font-size:12.5px;font-weight:700;">${s.title}</div>
+                <div style="font-size:10.5px;color:var(--ink-muted);">${s.xml}</div>
+              </div>
+              <button class="m-btn m-btn-outline" style="padding:5px 10px;font-size:11px;" onclick="openScreen('${s.id}')">Thử tương tác ↗</button>
+            </div>
+            <div class="mini-phone ${isDark ? 'dark' : ''}">
+              <div class="status-bar" style="height:22px;padding:4px 12px 0;font-size:9.5px;"><span>08:30</span><span>5G · Wi-Fi</span></div>
+              <div class="mini-body">${renderScreenContent(s.id, true)}</div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderMappingTable() {
+      document.getElementById('mappingTableBody').innerHTML = SCREENS.map(s => `
+        <tr style="border-bottom:1px solid #F4F4F5;">
+          <td style="padding:8px;font-weight:700;">#${s.id}</td>
+          <td style="padding:8px;font-weight:600;">${s.title.replace(/^\d+\s·\s/, '')}</td>
+          <td style="padding:8px;"><code>${s.xml}</code></td>
+          <td style="padding:8px;color:var(--ink-body);">${s.note}</td>
+        </tr>`).join('');
+    }
+
+    renderProtoScreen();
+    renderBoard('ALL');
+    renderMappingTable();
+  </script>
+</body>
+
+</html>

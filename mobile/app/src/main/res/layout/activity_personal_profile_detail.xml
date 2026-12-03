@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- Header (Figma 22 / Personal Profile Detail) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingVertical="8dp">
+
+            <ImageButton
+                android:id="@+id/btnBackProfileDetail"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="Quay lại"
+                android:src="@drawable/ic_lucide_arrow_left"
+                app:tint="@color/text_primary" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="Thông tin hồ sơ cá nhân"
+                android:textColor="@color/text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Card 1: Basic Info -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_card_zinc"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Thông tin cơ bản" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Họ và tên" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvDetailFullName" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nguyễn Minh Anh" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Mã nhân viên" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvDetailEmpCode" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="NV8888" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Vai trò" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvDetailRole" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nhân viên" android:textColor="@color/primary" android:textSize="13sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Phòng ban" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvDetailDept" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Vận hành &amp; Pha chế" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Nơi làm việc" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvDetailWorkplace" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="FPT Tower / Quán Cafe Q1" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Card 2: Contract & Payroll Mode -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card_zinc"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Hợp đồng &amp; Hình thức chấm công" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Loại hợp đồng" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvDetailContract" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Toàn thời gian (Full-time)" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Hình thức tính lương" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvDetailPayrollMode" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Lương tháng / Ca linh hoạt" android:textColor="@color/success" android:textSize="13sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Ngày vào làm" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvDetailJoinDate" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="15/03/2025" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Card 3: Biometrics & Device -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card_zinc"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Xác thực sinh trắc học" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Hồ sơ khuôn mặt" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvDetailFaceStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Đã đăng ký" android:textColor="@color/success" android:textSize="13sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Thiết bị tin cậy" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                <TextView android:id="@+id/tvDetailDevice" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Android Device • Đang dùng" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
