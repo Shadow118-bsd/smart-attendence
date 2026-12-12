@@ -24,15 +24,15 @@ import com.smartattendance.mobile.core.network.ApiEnvelope;
 import com.smartattendance.mobile.core.network.Slice2Api;
 import com.smartattendance.mobile.core.security.SecureSessionManager;
 
-import java.util.List;
-
 import retrofit2.Response;
 
+import java.util.List;
+
 /**
- * WorkManager đồng bộ hàng đợi Offline FIFO (v2):
- * - Sử dụng OfflineSyncPolicy (lọc 4xx/5xx, MAX_RETRIES = 5, FIFO ordering barrier sau CHECK_IN)
- * - Cập nhật server sessionId khi CHECK_IN offline sync thành công
- * - Phát thông báo nếu có sự kiện rơi vào Dead-Letter (FAILED) để nhân viên gửi Giải trình công
+ * WorkManager đồng bộ hàng đợi Offline FIFO (v2): - Sử dụng OfflineSyncPolicy (lọc 4xx/5xx,
+ * MAX_RETRIES = 5, FIFO ordering barrier sau CHECK_IN) - Cập nhật server sessionId khi CHECK_IN
+ * offline sync thành công - Phát thông báo nếu có sự kiện rơi vào Dead-Letter (FAILED) để nhân viên
+ * gửi Giải trình công
  */
 public class SyncWorker extends Worker {
     private static final String TAG = "SyncWorkerV2";
@@ -46,7 +46,7 @@ public class SyncWorker extends Worker {
     public static void enqueueNow(Context context) {
         OneTimeWorkRequest req = new OneTimeWorkRequest.Builder(SyncWorker.class).build();
         WorkManager.getInstance(context.getApplicationContext())
-                .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.KEEP, req);
+                .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, req);
     }
 
     @NonNull
@@ -65,101 +65,212 @@ public class SyncWorker extends Worker {
         }
 
         SecureSessionManager sessionManager = new SecureSessionManager(context);
-        Slice2Api api = ApiClient.createSlice2Api(context, sessionManager, ApiClient.DEFAULT_BASE_URL);
+        Slice2Api api =
+                ApiClient.createSlice2Api(context, sessionManager, ApiClient.DEFAULT_BASE_URL);
         Gson gson = new Gson();
         boolean hasRetryableFailure = false;
 
         for (PendingEventEntity event : pending) {
+            String stored = event.payloadJson;
+            int boundary = stored.indexOf('|');
+            if (boundary == 36) {
+                if (!stored.substring(0, boundary).equals(sessionManager.queueOwner())) continue;
+                stored = stored.substring(boundary + 1);
+            }
             event.status = "SYNCING";
             dao.updatePendingEvent(event);
 
             try {
                 boolean ok = false;
                 int code = 0;
+                Response<?> result = null;
 
-                switch (event.eventType) {
-                    case "CHECK_IN": {
-                        Slice2Api.CheckInRequest req = gson.fromJson(event.payloadJson, Slice2Api.CheckInRequest.class);
-                        Response<ApiEnvelope<Slice2Api.CheckInData>> res = api.checkIn(req).execute();
-                        code = res.code();
-                        ok = res.isSuccessful();
-                        if (ok && res.body() != null && res.body().data != null && res.body().data.sessionId != null) {
-                            sessionManager.updateServerSessionId(res.body().data.sessionId);
-                        }
-                        break;
-                    }
-                    case "CHECK_OUT": {
-                        Slice2Api.SessionActionRequest req = gson.fromJson(event.payloadJson, Slice2Api.SessionActionRequest.class);
-                        Response<ApiEnvelope<Slice2Api.SessionStatusData>> res = api.checkOut(req).execute();
-                        code = res.code();
-                        ok = res.isSuccessful();
-                        break;
-                    }
-                    case "BREAK_START": {
-                        Slice2Api.SessionActionRequest req = gson.fromJson(event.payloadJson, Slice2Api.SessionActionRequest.class);
-                        Response<ApiEnvelope<Slice2Api.SessionStatusData>> res = api.startBreak(req).execute();
-                        code = res.code();
-                        ok = res.isSuccessful();
-                        break;
-                    }
-                    case "BREAK_END": {
-                        Slice2Api.SessionActionRequest req = gson.fromJson(event.payloadJson, Slice2Api.SessionActionRequest.class);
-                        Response<ApiEnvelope<Slice2Api.SessionStatusData>> res = api.endBreak(req).execute();
-                        code = res.code();
-                        ok = res.isSuccessful();
-                        break;
-                    }
-                    case "TEMP_OUT": {
-                        Slice2Api.SessionActionRequest req = gson.fromJson(event.payloadJson, Slice2Api.SessionActionRequest.class);
-                        Response<ApiEnvelope<Slice2Api.SessionStatusData>> res = api.tempOut(req).execute();
-                        code = res.code();
-                        ok = res.isSuccessful();
-                        break;
-                    }
-                    case "TEMP_IN": {
-                        Slice2Api.SessionActionRequest req = gson.fromJson(event.payloadJson, Slice2Api.SessionActionRequest.class);
-                        Response<ApiEnvelope<Slice2Api.SessionStatusData>> res = api.tempIn(req).execute();
-                        code = res.code();
-                        ok = res.isSuccessful();
-                        break;
-                    }
-                    case "HEARTBEAT": {
-                        Slice2Api.HeartbeatRequest req = gson.fromJson(event.payloadJson, Slice2Api.HeartbeatRequest.class);
-                        Response<ApiEnvelope<Slice2Api.SessionStatusData>> res = api.heartbeat(req).execute();
-                        code = res.code();
-                        ok = res.isSuccessful();
-                        break;
-                    }
-                    default:
-                        code = 400;
-                        ok = false;
-                        break;
+                if (dao.failedCheckIn(event.clientSessionId) > 0) {
+                    event.status = "FAILED";
+                    event.payloadJson = "";
+                    dao.updatePendingEvent(event);
+                    continue;
                 }
+                String payload =
+                        com.smartattendance.mobile.core.security.QueueCipher.open(
+                                context, event.eventId, stored);
+                boolean needsFace =
+                        java.util.Arrays.asList("CHECK_IN", "CHECK_OUT", "TEMP_IN", "TEMP_OUT")
+                                .contains(event.eventType);
+                String rejection = "Máy chủ chưa xác nhận chấm công.";
+                if (needsFace
+                        && !com.google.gson.JsonParser.parseString(payload)
+                                .getAsJsonObject()
+                                .has("face")) {
+                    code = 422;
+                    rejection = "Sự kiện cũ thiếu bằng chứng khuôn mặt.";
+                } else
+                    switch (event.eventType) {
+                        case "CHECK_IN":
+                            {
+                                Slice2Api.CheckInRequest req =
+                                        gson.fromJson(payload, Slice2Api.CheckInRequest.class);
+                                Response<ApiEnvelope<Slice2Api.CheckInData>> res =
+                                        api.checkIn(req).execute();
+                                result = res;
+                                code = res.code();
+                                ok = res.isSuccessful();
+                                if (ok
+                                        && res.body() != null
+                                        && res.body().meta != null
+                                        && "live".equals(res.body().meta.get("mode"))
+                                        && res.body().data != null
+                                        && res.body().data.sessionId != null) {
+                                    if (event.clientSessionId.equals(
+                                            sessionManager.getActiveClientSessionId()))
+                                        sessionManager.updateServerSessionId(
+                                                res.body().data.sessionId);
+                                }
+                                break;
+                            }
+                        case "CHECK_OUT":
+                            {
+                                Slice2Api.SessionActionRequest req =
+                                        gson.fromJson(
+                                                payload, Slice2Api.SessionActionRequest.class);
+                                Response<ApiEnvelope<Slice2Api.SessionStatusData>> res =
+                                        api.checkOut(req).execute();
+                                result = res;
+                                code = res.code();
+                                ok = res.isSuccessful();
+                                break;
+                            }
+                        case "BREAK_START":
+                            {
+                                Slice2Api.SessionActionRequest req =
+                                        gson.fromJson(
+                                                payload, Slice2Api.SessionActionRequest.class);
+                                Response<ApiEnvelope<Slice2Api.SessionStatusData>> res =
+                                        api.startBreak(req).execute();
+                                result = res;
+                                code = res.code();
+                                ok = res.isSuccessful();
+                                break;
+                            }
+                        case "BREAK_END":
+                            {
+                                Slice2Api.SessionActionRequest req =
+                                        gson.fromJson(
+                                                payload, Slice2Api.SessionActionRequest.class);
+                                Response<ApiEnvelope<Slice2Api.SessionStatusData>> res =
+                                        api.endBreak(req).execute();
+                                result = res;
+                                code = res.code();
+                                ok = res.isSuccessful();
+                                break;
+                            }
+                        case "TEMP_OUT":
+                            {
+                                Slice2Api.SessionActionRequest req =
+                                        gson.fromJson(
+                                                payload, Slice2Api.SessionActionRequest.class);
+                                Response<ApiEnvelope<Slice2Api.SessionStatusData>> res =
+                                        api.tempOut(req).execute();
+                                result = res;
+                                code = res.code();
+                                ok = res.isSuccessful();
+                                break;
+                            }
+                        case "TEMP_IN":
+                            {
+                                Slice2Api.SessionActionRequest req =
+                                        gson.fromJson(
+                                                payload, Slice2Api.SessionActionRequest.class);
+                                Response<ApiEnvelope<Slice2Api.SessionStatusData>> res =
+                                        api.tempIn(req).execute();
+                                result = res;
+                                code = res.code();
+                                ok = res.isSuccessful();
+                                break;
+                            }
+                        case "HEARTBEAT":
+                            {
+                                Slice2Api.HeartbeatRequest req =
+                                        gson.fromJson(payload, Slice2Api.HeartbeatRequest.class);
+                                Response<ApiEnvelope<Slice2Api.SessionStatusData>> res =
+                                        api.heartbeat(req).execute();
+                                result = res;
+                                code = res.code();
+                                ok = res.isSuccessful();
+                                break;
+                            }
+                        default:
+                            code = 400;
+                            ok = false;
+                            break;
+                    }
 
+                if (result != null && result.isSuccessful() && needsFace) {
+                    var body = (ApiEnvelope<?>) result.body();
+                    ok =
+                            body != null
+                                    && body.success
+                                    && body.data != null
+                                    && body.meta != null
+                                    && "live".equals(body.meta.get("mode"));
+                    if (!ok) rejection = "Cần kết nối backend sinh trắc thật.";
+                }
+                if (result != null && result.errorBody() != null) {
+                    try (var body = result.errorBody()) {
+                        var error = gson.fromJson(body.charStream(), ApiEnvelope.class);
+                        if (error != null && error.error != null && error.error.message != null)
+                            rejection = error.error.message;
+                    } catch (RuntimeException ignored) {
+                    }
+                }
                 int nextRetry = ok ? event.retryCount : event.retryCount + 1;
                 String nextStatus = OfflineSyncPolicy.resolveNextStatus(ok, code, nextRetry);
+                if (ok && "CHECK_OUT".equals(event.eventType)
+                        && ((ApiEnvelope<?>) result.body()).data instanceof Slice2Api.SessionStatusData checkout
+                        && "PENDING_REVIEW".equals(checkout.outcome)) {
+                    nextStatus = "PENDING_REVIEW";
+                }
                 event.status = nextStatus;
                 event.retryCount = nextRetry;
+                if (!"PENDING".equals(nextStatus)) event.payloadJson = ok ? "" : rejection;
+                boolean rejectedCheckIn =
+                        "FAILED".equals(nextStatus) && "CHECK_IN".equals(event.eventType);
+                if ((rejectedCheckIn || (ok && "CHECK_OUT".equals(event.eventType)))
+                        && event.clientSessionId != null
+                        && event.clientSessionId.equals(
+                                sessionManager.getActiveClientSessionId())) {
+                    sessionManager.clearActiveShiftSession();
+                    com.smartattendance.mobile.core.monitoring.AttendanceMonitoringService
+                            .stopService(context);
+                }
                 dao.updatePendingEvent(event);
 
                 if ("PENDING".equals(nextStatus)) {
                     hasRetryableFailure = true;
-                    if (OfflineSyncPolicy.shouldStopBatchAfterFailure(event.eventType, nextStatus)) {
-                        break;
-                    }
+                    break;
                 }
             } catch (Exception e) {
-                Log.e(TAG, "Sync exception for " + event.eventId + ": " + e.getMessage());
+                Log.w(TAG, "Attendance synchronization interrupted");
                 int nextRetry = event.retryCount + 1;
-                String nextStatus = nextRetry < OfflineSyncPolicy.MAX_RETRIES ? "PENDING" : "FAILED";
+                String nextStatus =
+                        nextRetry < OfflineSyncPolicy.MAX_RETRIES ? "PENDING" : "FAILED";
                 event.status = nextStatus;
                 event.retryCount = nextRetry;
+                if ("FAILED".equals(nextStatus)) {
+                    event.payloadJson = "";
+                    if ("CHECK_IN".equals(event.eventType)
+                            && event.clientSessionId != null
+                            && event.clientSessionId.equals(
+                                    sessionManager.getActiveClientSessionId())) {
+                        sessionManager.clearActiveShiftSession();
+                        com.smartattendance.mobile.core.monitoring.AttendanceMonitoringService
+                                .stopService(context);
+                    }
+                }
                 dao.updatePendingEvent(event);
                 if ("PENDING".equals(nextStatus)) {
                     hasRetryableFailure = true;
-                    if (OfflineSyncPolicy.shouldStopBatchAfterFailure(event.eventType, nextStatus)) {
-                        break;
-                    }
+                    break;
                 }
             }
         }
@@ -173,16 +284,28 @@ public class SyncWorker extends Worker {
     }
 
     private void notifyDeadLetter(Context context, int count) {
-        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        notifyFailure(
+                context,
+                "Có " + count + " lượt chưa đồng bộ. Vui lòng mở ứng dụng để gửi giải trình.");
+    }
+
+    private void notifyFailure(Context context, String message) {
+        NotificationManager nm =
+                (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            nm.createNotificationChannel(new NotificationChannel(DEAD_LETTER_CHANNEL, "Cảnh báo đồng bộ công", NotificationManager.IMPORTANCE_HIGH));
+            nm.createNotificationChannel(
+                    new NotificationChannel(
+                            DEAD_LETTER_CHANNEL,
+                            "Cảnh báo đồng bộ công",
+                            NotificationManager.IMPORTANCE_HIGH));
         }
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, DEAD_LETTER_CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_notify_error)
-                .setContentTitle("Có " + count + " lượt chấm công chưa đồng bộ được")
-                .setContentText("Vui lòng mở ứng dụng để gửi Giải trình bổ sung công.")
-                .setAutoCancel(true);
-        nm.notify(3003, builder.build());
+        NotificationCompat.Builder builder =
+                new NotificationCompat.Builder(context, DEAD_LETTER_CHANNEL)
+                        .setSmallIcon(android.R.drawable.stat_notify_error)
+                        .setContentTitle("Đồng bộ chấm công")
+                        .setContentText(message)
+                        .setAutoCancel(true);
+        nm.notify(message.hashCode(), builder.build());
     }
 }

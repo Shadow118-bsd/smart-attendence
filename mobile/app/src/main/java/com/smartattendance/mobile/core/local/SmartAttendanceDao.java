@@ -29,8 +29,21 @@ public interface SmartAttendanceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void enqueueEvent(PendingEventEntity event);
 
-    @Query("SELECT * FROM pending_events WHERE status = 'PENDING' ORDER BY timestamp ASC")
+    @Query(
+            "SELECT * FROM pending_events WHERE status IN ('PENDING','SYNCING') ORDER BY"
+                    + " julianday(timestamp), rowid")
     List<PendingEventEntity> getPendingEventsFifo();
+
+    @Query(
+            "SELECT COUNT(*) FROM pending_events WHERE clientSessionId=:session AND"
+                    + " eventType='CHECK_IN' AND status='FAILED'")
+    int failedCheckIn(String session);
+
+    @Query("SELECT * FROM pending_events WHERE eventId=:eventId")
+    androidx.lifecycle.LiveData<PendingEventEntity> observeEvent(String eventId);
+
+    @Query("SELECT eventId FROM pending_events WHERE status='PENDING_REVIEW'")
+    List<String> checkoutsSentForReview();
 
     @Update
     void updatePendingEvent(PendingEventEntity event);
@@ -40,4 +53,7 @@ public interface SmartAttendanceDao {
 
     @Query("SELECT COUNT(*) FROM pending_events WHERE status = 'FAILED'")
     int countFailedDeadLetterEvents();
+
+    @Query("SELECT * FROM pending_events WHERE status='FAILED'")
+    List<PendingEventEntity> failedEvents();
 }

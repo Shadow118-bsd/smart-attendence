@@ -19,8 +19,11 @@ import com.smartattendance.mobile.core.network.ApiEnvelope;
 import com.smartattendance.mobile.core.network.Slice1Api;
 import com.smartattendance.mobile.core.network.Slice2Api;
 import com.smartattendance.mobile.core.security.SecureSessionManager;
-import com.smartattendance.mobile.core.sync.OfflineSyncPolicy;
 import com.smartattendance.mobile.core.sync.SyncWorker;
+
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
 
 import java.text.SimpleDateFormat;
 import java.time.OffsetDateTime;
@@ -30,22 +33,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-import retrofit2.Call;
-import retrofit2.Callback;
-import retrofit2.Response;
-
 /**
- * AttendanceRepository v2:
- * - Sync lịch ca (WorkShift) về Room DB để dùng cả khi offline
- * - Check-in 3 yếu tố đa chi nhánh + Zero-Trash (fail -> xóa ảnh tạm, không ghi rác)
- * - Sinh clientSessionId để Heartbeat/Break/Check-out offline hoạt động liên tục (EC-01)
- * - Hỗ trợ Break (FLEXIBLE_DURATION), TEMP_OUT/TEMP_IN, Check-out (mở khóa ca gãy kế tiếp)
+ * AttendanceRepository v2: - Sync lịch ca (WorkShift) về Room DB để dùng cả khi offline - Check-in
+ * 3 yếu tố đa chi nhánh + Zero-Trash (fail -> xóa ảnh tạm, không ghi rác) - Sinh clientSessionId để
+ * Heartbeat/Break/Check-out offline hoạt động liên tục (EC-01) - Hỗ trợ Break (FLEXIBLE_DURATION),
+ * TEMP_OUT/TEMP_IN, Check-out (mở khóa ca gãy kế tiếp)
  */
 public class AttendanceRepository {
 
     public interface ActionCallback {
         void onSuccess(String message);
+
         void onSavedOffline(String message);
+
         void onError(String message);
     }
 
@@ -60,7 +60,8 @@ public class AttendanceRepository {
     private final SmartAttendanceDao dao;
     private final Gson gson = new Gson();
 
-    public AttendanceRepository(Context context, Slice2Api api, SecureSessionManager sessionManager) {
+    public AttendanceRepository(
+            Context context, Slice2Api api, SecureSessionManager sessionManager) {
         this.appContext = context.getApplicationContext();
         this.api = api;
         this.sessionManager = sessionManager;
@@ -69,55 +70,77 @@ public class AttendanceRepository {
     }
 
     public void syncUpcomingShifts(ShiftsCallback callback) {
-        api.getMyUpcomingShifts().enqueue(new Callback<ApiEnvelope<List<Slice2Api.WorkShiftDto>>>() {
-            @Override
-            public void onResponse(@NonNull Call<ApiEnvelope<List<Slice2Api.WorkShiftDto>>> call,
-                                   @NonNull Response<ApiEnvelope<List<Slice2Api.WorkShiftDto>>> response) {
-                if (response.isSuccessful() && response.body() != null && response.body().data != null) {
-                    List<WorkShiftEntity> entities = new ArrayList<>();
-                    for (Slice2Api.WorkShiftDto dto : response.body().data) {
-                        entities.add(new WorkShiftEntity(
-                                dto.id, dto.branchId, dto.title, dto.scheduledStartAt, dto.scheduledEndAt,
-                                dto.crossesMidnight, dto.breakPolicy, dto.heartbeatEnabled, dto.status
-                        ));
-                    }
-                    new Thread(() -> {
-                        dao.upsertShifts(entities);
-                        callback.onLoaded(entities);
-                    }).start();
-                } else {
-                    loadCachedShifts(callback);
-                }
-            }
+        api.getMyUpcomingShifts()
+                .enqueue(
+                        new Callback<ApiEnvelope<List<Slice2Api.WorkShiftDto>>>() {
+                            @Override
+                            public void onResponse(
+                                    @NonNull Call<ApiEnvelope<List<Slice2Api.WorkShiftDto>>> call,
+                                    @NonNull
+                                            Response<ApiEnvelope<List<Slice2Api.WorkShiftDto>>>
+                                                    response) {
+                                if (response.isSuccessful()
+                                        && response.body() != null
+                                        && response.body().data != null) {
+                                    List<WorkShiftEntity> entities = new ArrayList<>();
+                                    for (Slice2Api.WorkShiftDto dto : response.body().data) {
+                                        entities.add(
+                                                new WorkShiftEntity(
+                                                        dto.id,
+                                                        dto.branchId,
+                                                        dto.title,
+                                                        dto.scheduledStartAt,
+                                                        dto.scheduledEndAt,
+                                                        dto.crossesMidnight,
+                                                        dto.breakPolicy,
+                                                        dto.heartbeatEnabled,
+                                                        dto.status));
+                                    }
+                                    new Thread(
+                                                    () -> {
+                                                        dao.upsertShifts(entities);
+                                                        callback.onLoaded(entities);
+                                                    })
+                                            .start();
+                                } else {
+                                    loadCachedShifts(callback);
+                                }
+                            }
 
-            @Override
-            public void onFailure(@NonNull Call<ApiEnvelope<List<Slice2Api.WorkShiftDto>>> call, @NonNull Throwable t) {
-                loadCachedShifts(callback);
-            }
-        });
+                            @Override
+                            public void onFailure(
+                                    @NonNull Call<ApiEnvelope<List<Slice2Api.WorkShiftDto>>> call,
+                                    @NonNull Throwable t) {
+                                loadCachedShifts(callback);
+                            }
+                        });
     }
 
     public void loadCachedShifts(ShiftsCallback callback) {
         new Thread(() -> callback.onLoaded(dao.getCachedShifts())).start();
     }
 
-    public void checkIn(WorkShiftEntity shift, LocationAntiSpoofService.LocationSnapshot loc,
-                        FaceBiometricService.FaceAnalysisResult face, String tempPhotoPath, ActionCallback callback) {
+    public void checkIn(
+            WorkShiftEntity shift,
+            LocationAntiSpoofService.LocationSnapshot loc,
+            FaceBiometricService.FaceAnalysisResult face,
+            String tempPhotoPath,
+            ActionCallback callback) {
         String branchId = shift != null ? shift.branchId : null;
         Slice1Api.BranchDto branch = sessionManager.resolveBranch(branchId);
         WifiBssidService.WifiSnapshot wifi = wifiService.collectWifiSnapshot();
 
-        MultiBranchAttendanceVerifier.VerificationResult verify = MultiBranchAttendanceVerifier.verifyForBranch(
-                branch,
-                false,
-                wifi.connected,
-                wifi.bssid,
-                loc != null ? loc.latitude : null,
-                loc != null ? loc.longitude : null,
-                loc != null && loc.isMock,
-                face != null && face.status == FaceBiometricService.Status.FACE_VERIFIED,
-                face != null && face.livenessPassed
-        );
+        MultiBranchAttendanceVerifier.VerificationResult verify =
+                MultiBranchAttendanceVerifier.verifyForBranch(
+                        branch,
+                        false,
+                        wifi.connected,
+                        wifi.bssid,
+                        loc != null ? loc.latitude : null,
+                        loc != null ? loc.longitude : null,
+                        loc != null && loc.isMock,
+                        face != null && face.status == FaceBiometricService.Status.FACE_VERIFIED,
+                        face != null && face.livenessPassed);
 
         if (!verify.isFullyValid()) {
             FaceBiometricService.deleteTempPhoto(tempPhotoPath);
@@ -127,100 +150,97 @@ public class AttendanceRepository {
 
         String eventId = UUID.randomUUID().toString();
         String clientSessionId = UUID.randomUUID().toString();
-        String ts = OffsetDateTime.now().toString();
+        String ts = face.capturedAt.toString();
         String shiftId = shift != null ? shift.shiftId : "free-shift";
         boolean heartbeatEnabled = shift == null || shift.heartbeatEnabled;
 
+        if (shift == null || !branch.id.equals(shift.branchId)) {
+            callback.onError("Cần chọn ca đã xếp.");
+            return;
+        }
+        Slice2Api.CheckInRequest req =
+                new Slice2Api.CheckInRequest(eventId, clientSessionId, shiftId, branch.id, ts);
+        try {
+            req.face =
+                    com.smartattendance.mobile.core.evidence.SignedFace.sign(
+                            sessionManager, "CHECK_IN", eventId, face);
+            String scope = sessionManager.pendingKey();
+            sessionManager.savePending(scope + ".session." + clientSessionId, shiftId);
+            sessionManager.savePending(scope + ".shift." + shiftId + ".in", ts);
+        } catch (Exception e) {
+            callback.onError("Chưa thể ký bằng chứng cho tài khoản và thiết bị này.");
+            return;
+        }
+        req.wifi = new Slice2Api.Wifi(wifi.bssid);
+        req.location = new Slice2Api.Gps(loc.latitude, loc.longitude, loc.isMock);
         saveLocalRecord(eventId, clientSessionId, shiftId, "CHECK_IN", ts, verify);
         sessionManager.saveActiveShiftSession(null, clientSessionId, branch.id, heartbeatEnabled);
 
-        Slice2Api.CheckInRequest req = new Slice2Api.CheckInRequest(
-                eventId, clientSessionId, shiftId, branch.id, ts, false, true, 0.92
-        );
-
-        if (!wifiService.isInternetReachable()) {
-            enqueueOffline(eventId, clientSessionId, "CHECK_IN", gson.toJson(req), ts);
-            AttendanceMonitoringService.startIfEnabled(appContext, heartbeatEnabled);
-            callback.onSavedOffline("Đã Check-in Offline (sẽ tự động đồng bộ khi có mạng).");
-            return;
-        }
-
-        api.checkIn(req).enqueue(new Callback<ApiEnvelope<Slice2Api.CheckInData>>() {
-            @Override
-            public void onResponse(@NonNull Call<ApiEnvelope<Slice2Api.CheckInData>> call,
-                                   @NonNull Response<ApiEnvelope<Slice2Api.CheckInData>> response) {
-                if (response.isSuccessful() && response.body() != null && response.body().data != null) {
-                    sessionManager.updateServerSessionId(response.body().data.sessionId);
-                    AttendanceMonitoringService.startIfEnabled(appContext, heartbeatEnabled);
-                    callback.onSuccess("Đã điểm danh vào ca thành công.");
-                } else if (OfflineSyncPolicy.isRetryableHttpCode(response.code())) {
-                    enqueueOffline(eventId, clientSessionId, "CHECK_IN", gson.toJson(req), ts);
-                    AttendanceMonitoringService.startIfEnabled(appContext, heartbeatEnabled);
-                    callback.onSavedOffline("Đã lưu tạm trên máy và sẽ tự động gửi khi có mạng.");
-                } else {
-                    sessionManager.clearActiveShiftSession();
-                    FaceBiometricService.deleteTempPhoto(tempPhotoPath);
-                    callback.onError("Không thể xác thực vào ca. Vui lòng kiểm tra lại vị trí, Wi-Fi và khuôn mặt.");
-                }
-            }
-
-            @Override
-            public void onFailure(@NonNull Call<ApiEnvelope<Slice2Api.CheckInData>> call, @NonNull Throwable t) {
-                enqueueOffline(eventId, clientSessionId, "CHECK_IN", gson.toJson(req), ts);
-                AttendanceMonitoringService.startIfEnabled(appContext, heartbeatEnabled);
-                callback.onSavedOffline("Mất kết nối, đã lưu Check-in vào hàng đợi Offline.");
-            }
-        });
+        submitEvent(eventId, clientSessionId, "CHECK_IN", gson.toJson(req), ts, callback);
     }
 
     public void performSessionAction(String actionType, String reason, ActionCallback callback) {
+        performSessionAction(actionType, reason, null, null, callback);
+    }
+
+    public void performSessionAction(
+            String actionType,
+            String reason,
+            FaceBiometricService.FaceAnalysisResult face,
+            LocationAntiSpoofService.LocationSnapshot loc,
+            ActionCallback callback) {
         String eventId = UUID.randomUUID().toString();
         String sessionId = sessionManager.getActiveSessionId();
         String clientSessionId = sessionManager.getActiveClientSessionId();
-        String ts = OffsetDateTime.now().toString();
+        String ts = face == null ? OffsetDateTime.now().toString() : face.capturedAt.toString();
 
-        saveLocalRecord(eventId, clientSessionId, "active", actionType, ts, null);
-        if ("CHECK_OUT".equals(actionType)) {
-            AttendanceMonitoringService.stopService(appContext);
-            sessionManager.clearActiveShiftSession();
-        }
-
-        Slice2Api.SessionActionRequest req = new Slice2Api.SessionActionRequest(eventId, sessionId, clientSessionId, ts, reason);
-        if (!wifiService.isInternetReachable()) {
-            enqueueOffline(eventId, clientSessionId, actionType, gson.toJson(req), ts);
-            callback.onSavedOffline("Đã ghi nhận " + InOutHistoryActivity.humanActionLabel(actionType).toLowerCase(Locale.ROOT) + " trên máy.");
-            return;
-        }
-
-        Call<ApiEnvelope<Slice2Api.SessionStatusData>> call;
-        switch (actionType) {
-            case "BREAK_START": call = api.startBreak(req); break;
-            case "BREAK_END": call = api.endBreak(req); break;
-            case "TEMP_OUT": call = api.tempOut(req); break;
-            case "TEMP_IN": call = api.tempIn(req); break;
-            default: call = api.checkOut(req); break;
-        }
-
-        call.enqueue(new Callback<ApiEnvelope<Slice2Api.SessionStatusData>>() {
-            @Override
-            public void onResponse(@NonNull Call<ApiEnvelope<Slice2Api.SessionStatusData>> c,
-                                   @NonNull Response<ApiEnvelope<Slice2Api.SessionStatusData>> response) {
-                if (response.isSuccessful() && response.body() != null && response.body().data != null) {
-                    callback.onSuccess(response.body().data.message != null ? response.body().data.message : "Thành công!");
-                } else if (OfflineSyncPolicy.isRetryableHttpCode(response.code())) {
-                    enqueueOffline(eventId, clientSessionId, actionType, gson.toJson(req), ts);
-                    callback.onSavedOffline("Đã lưu tạm để tự động đồng bộ khi có mạng.");
-                } else {
-                    callback.onError("Không thể thực hiện thao tác lúc này. Vui lòng thử lại.");
+        Slice2Api.SessionActionRequest req =
+                new Slice2Api.SessionActionRequest(eventId, sessionId, clientSessionId, ts, reason);
+        if ("CHECK_OUT".equals(actionType)
+                || "TEMP_IN".equals(actionType)
+                || "TEMP_OUT".equals(actionType)) {
+            try {
+                req.face =
+                        com.smartattendance.mobile.core.evidence.SignedFace.sign(
+                                sessionManager, actionType, eventId, face);
+                String scope = sessionManager.pendingKey();
+                String shift = sessionManager.pending(scope + ".session." + clientSessionId);
+                if ("CHECK_OUT".equals(actionType) && shift != null)
+                    sessionManager.savePending(scope + ".shift." + shift + ".out", ts);
+            } catch (Exception e) {
+                callback.onError("Cần lượt quét mới trên thiết bị đã liên kết.");
+                return;
+            }
+            if (!"TEMP_OUT".equals(actionType)) {
+                var wifi = wifiService.collectWifiSnapshot();
+                String branchId = sessionManager.getActiveBranchId();
+                var branch = sessionManager.resolveBranch(branchId);
+                if (branchId == null
+                        || branch == null
+                        || !branchId.equals(branch.id)
+                        || loc == null
+                        || !MultiBranchAttendanceVerifier.verifyForBranch(
+                                        branch,
+                                        false,
+                                        wifi.connected,
+                                        wifi.bssid,
+                                        loc.latitude,
+                                        loc.longitude,
+                                        loc.isMock,
+                                        true,
+                                        true)
+                                .isFullyValid()) {
+                    callback.onError(
+                            "Kiểm tra GPS và Wi-Fi tại chi nhánh vào ca hoặc gửi Giải trình / Bổ"
+                                    + " sung công.");
+                    return;
                 }
+                req.wifi = new Slice2Api.Wifi(wifi.bssid);
+                req.location = new Slice2Api.Gps(loc.latitude, loc.longitude, loc.isMock);
             }
-
-            @Override
-            public void onFailure(@NonNull Call<ApiEnvelope<Slice2Api.SessionStatusData>> c, @NonNull Throwable t) {
-                enqueueOffline(eventId, clientSessionId, actionType, gson.toJson(req), ts);
-                callback.onSavedOffline("Mất kết nối, đã lưu tạm trên máy.");
-            }
-        });
+        }
+        saveLocalRecord(eventId, clientSessionId, "active", actionType, ts, null);
+        submitEvent(eventId, clientSessionId, actionType, gson.toJson(req), ts, callback);
     }
 
     private String humanVerifyError(MultiBranchAttendanceVerifier.ErrorType type) {
@@ -243,22 +263,107 @@ public class AttendanceRepository {
         }
     }
 
-    private void saveLocalRecord(String eventId, String clientSessionId, String shiftId, String type,
-                                 String ts, MultiBranchAttendanceVerifier.VerificationResult verify) {
+    private void saveLocalRecord(
+            String eventId,
+            String clientSessionId,
+            String shiftId,
+            String type,
+            String ts,
+            MultiBranchAttendanceVerifier.VerificationResult verify) {
         String dateStr = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(new Date());
         String timeStr = new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date());
-        new Thread(() -> dao.insertRecord(new AttendanceRecordEntity(
-                eventId, clientSessionId, shiftId, type, ts, dateStr, timeStr,
-                verify == null || verify.facePassed,
-                verify == null || verify.gpsPassed,
-                verify == null || verify.wifiPassed
-        ))).start();
+        new Thread(
+                        () ->
+                                dao.insertRecord(
+                                        new AttendanceRecordEntity(
+                                                eventId,
+                                                clientSessionId,
+                                                shiftId,
+                                                type,
+                                                ts,
+                                                dateStr,
+                                                timeStr,
+                                                verify == null || verify.facePassed,
+                                                verify == null || verify.gpsPassed,
+                                                verify == null || verify.wifiPassed)))
+                .start();
     }
 
-    private void enqueueOffline(String eventId, String clientSessionId, String type, String json, String ts) {
-        new Thread(() -> {
-            dao.enqueueEvent(new PendingEventEntity(eventId, clientSessionId, type, json, ts, "PENDING", 0));
-            SyncWorker.enqueueNow(appContext);
-        }).start();
+    private void submitEvent(
+            String eventId,
+            String clientSessionId,
+            String type,
+            String json,
+            String ts,
+            ActionCallback callback) {
+        new Thread(
+                        () -> {
+                            try {
+                                String sealed =
+                                        com.smartattendance.mobile.core.security.QueueCipher.seal(
+                                                appContext, eventId, json);
+                                String owner = sessionManager.queueOwner();
+                                if (owner == null) throw new IllegalStateException();
+                                sealed = owner + "|" + sealed;
+                                dao.enqueueEvent(
+                                        new PendingEventEntity(
+                                                eventId,
+                                                clientSessionId,
+                                                type,
+                                                sealed,
+                                                ts,
+                                                "PENDING",
+                                                0));
+                                if ("CHECK_IN".equals(type))
+                                    AttendanceMonitoringService.startIfEnabled(
+                                            appContext, sessionManager.isHeartbeatEnabled());
+                                SyncWorker.enqueueNow(appContext);
+                                if (wifiService.isInternetReachable())
+                                    observeReceipt(eventId, callback);
+                                else
+                                    callback.onSavedOffline(
+                                            "Đã lưu trên điện thoại. Chờ máy chủ xác nhận.");
+                            } catch (Exception e) {
+                                callback.onError("Không lưu được sự kiện. Vui lòng thử lại.");
+                            }
+                        })
+                .start();
+    }
+
+    private void observeReceipt(String eventId, ActionCallback callback) {
+        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        main.post(
+                () -> {
+                    var status = dao.observeEvent(eventId);
+                    class ReceiptObserver
+                            implements androidx.lifecycle.Observer<PendingEventEntity>, Runnable {
+                        public void onChanged(PendingEventEntity row) {
+                            if (row != null
+                                    && ("SYNCING".equals(row.status)
+                                            || "PENDING".equals(row.status))) return;
+                            main.removeCallbacks(this);
+                            status.removeObserver(this);
+                            if (row == null || "SYNCED".equals(row.status))
+                                callback.onSuccess("Máy chủ đã xác nhận.");
+                            else if ("PENDING_REVIEW".equals(row.status))
+                                callback.onSuccess("Máy chủ đã chuyển lượt ra ca cho quản lý xem xét.");
+                            else
+                                callback.onError(
+                                        (row.payloadJson.isEmpty()
+                                                        ? "Máy chủ chưa xác nhận chấm công."
+                                                        : row.payloadJson)
+                                                + " Vui lòng gửi giải trình cho ca.");
+                        }
+
+                        public void run() {
+                            status.removeObserver(this);
+                            callback.onSavedOffline(
+                                    "Đã lưu trên điện thoại. Chờ máy chủ xác nhận.");
+                        }
+                    }
+                    var observer = new ReceiptObserver();
+                    main.postDelayed(observer, 12000);
+                    status.observeForever(observer);
+                });
     }
 }

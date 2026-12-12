@@ -124,6 +124,11 @@ public class AttendanceMonitoringService extends Service {
                     eventId, sessionId, clientSessionId, ts, insideBranch
             );
 
+            if (sessionId == null || sessionId.isEmpty()) {
+                queueHeartbeatOffline(eventId, clientSessionId, ts, req);
+                releaseWakeLock();
+                return;
+            }
             slice2Api.heartbeat(req).enqueue(new Callback<ApiEnvelope<Slice2Api.SessionStatusData>>() {
                 @Override
                 public void onResponse(@NonNull Call<ApiEnvelope<Slice2Api.SessionStatusData>> call,
@@ -158,6 +163,7 @@ public class AttendanceMonitoringService extends Service {
                         eventId, clientSessionId, "HEARTBEAT", gson.toJson(req), ts, "PENDING", 0
                 );
                 SmartAttendanceDb.getInstance(getApplicationContext()).dao().enqueueEvent(entity);
+                com.smartattendance.mobile.core.sync.SyncWorker.enqueueNow(getApplicationContext());
             } catch (Exception e) {
                 Log.e(TAG, "Error queueing heartbeat: " + e.getMessage());
             }

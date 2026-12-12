@@ -17,11 +17,14 @@ erDiagram
     BRANCHES ||--o{ WORK_SHIFTS : "hosts"
     USERS ||--o{ USER_DEVICES : "binds"
     USERS ||--o| FACE_PROFILES : "enrolls"
+    FACE_PROFILES ||--o{ BIOMETRIC_CAPTURES : "validates"
+    FACE_PROFILES ||--o{ BIOMETRIC_REENROLLMENT_GRANTS : "receives"
     USERS ||--o{ WORK_SHIFTS : "assigned_to"
     SHIFT_TEMPLATES ||--o{ WORK_SHIFTS : "instantiates"
     WORK_SHIFTS ||--o| ATTENDANCE_SESSIONS : "tracked_by"
     ATTENDANCE_SESSIONS ||--o{ ATTENDANCE_EVENTS : "records"
-    ATTENDANCE_SESSIONS ||--o{ ATTENDANCE_CORRECTIONS : "corrected_by"
+    ATTENDANCE_SESSIONS o|--o{ ATTENDANCE_CORRECTIONS : "corrected_by"
+    WORK_SHIFTS o|--o{ ATTENDANCE_CORRECTIONS : "referenced_by"
     USERS ||--o{ HR_REQUESTS : "submits"
     HR_REQUESTS ||--o{ APPROVAL_LOGS : "audited_by"
     ORGANIZATIONS ||--o{ PAYROLL_RUNS : "executes"
@@ -43,11 +46,11 @@ erDiagram
 
 ## 3. Danh Sách Bảng Cốt Lõi Theo 7 Modules
 * **`identity_tenant`:** `organizations` (`org_type`: `OFFICE` | `CAFE` | `HYBRID`), `branches` (`latitude`, `longitude`, `geofence_radius_meters`, `emergency_gps_only_mode`), `branch_wifi_aps` (`bssid`, `ssid`), `users` (`role`, `employment_type`: `MONTHLY_FIXED` | `HOURLY_SHIFT`, `default_branch_id`), `user_devices` (`device_id`, `status`: `ACTIVE` | `REVOKED`), `refresh_tokens`.
-* **`biometrics`:** `face_profiles` (`user_id`, `encrypted_embedding BYTEA`, `model_version`, `status`).
+* **`biometrics`** sở hữu `face_profiles` (duy nhất theo tenant và người dùng, `encrypted_embedding`, `encryption_key_id`, `model_version`, `revision`, `status`), `biometric_captures` (mã yêu cầu, mã lượt quét, hash chữ ký và kết quả; không chứa vector), `biometric_reenrollment_grants` (quyết định phê duyệt, phiên bản hồ sơ, thời điểm dùng quyền).
 * **`scheduling`:** `shift_templates` (`start_time`, `end_time`, `crosses_midnight`, `break_policy`: `NONE` | `FIXED_WINDOW` | `FLEXIBLE_DURATION`, `break_start_time`, `break_end_time`, `max_break_minutes`, `heartbeat_enabled`, `heartbeat_interval_minutes`), `work_shifts` (`scheduled_start_at`, `scheduled_end_at`, `status`, `version`), `shift_swaps`.
-* **`attendance`:** `attendance_sessions` (`id`, `client_session_id`, `work_shift_id`, `branch_id`, `status`, `check_in_at`, `check_out_at`, `worked_minutes`, `late_minutes`, `early_leave_minutes`, `version`), `attendance_events` (`event_id`, `event_type`, `client_timestamp`, `server_received_at`, `clock_skew_seconds`, `location_json`, `wifi_json`, `face_score`), `attendance_corrections`.
+* **`attendance`** sở hữu `attendance_sessions` (lưu thời gian ca theo lịch lúc check-in, chi nhánh phiên, thời điểm tự đóng, trạng thái và `version`), `attendance_events` (biên nhận theo `event_id`, dấu vết của yêu cầu, trạng thái trả về, kết quả đồng bộ và lý do `TEMP_OUT` trong `evidence_json`), `attendance_corrections` (tham chiếu ca, phiên nếu có, giờ đề nghị, lý do, mã ảnh nếu có và `version`).
 * **`requests_approvals`:** `hr_requests` (`request_type`: `LEAVE` | `OVERTIME` | `SHIFT_SWAP` | `CORRECTION`, `status`, `version`), `approval_logs`.
 * **`payroll`:** `pay_policies` (`employment_type`, `base_salary_or_hourly_rate`, `night_shift_multiplier`, `ot_multiplier`, `grace_late_minutes`), `payroll_runs` (`period_start`, `period_end`, `status`: `DRAFT` | `LOCKED` | `PAID`), `payslips` (`regular_minutes`, `ot_minutes`, `night_minutes`, `gross_amount`, `deduction_amount`, `net_amount`).
 * **`audit_notifications`:** `audit_logs` (`actor_id`, `action`, `resource_type`, `resource_id`, `result`, `context_json`, `created_at`), `notifications`.
 
-*(Chi tiết DDL SQL đầy đủ nằm tại [V1__init_schema.sql](../backend/src/main/resources/db/migration/V1__init_schema.sql).)*
+DDL xem tại [V1__init_schema.sql](../backend/src/main/resources/db/migration/V1__init_schema.sql), [V4 sinh trắc](../backend/src/main/resources/db/migration/V4__biometrics_profile_and_capture_receipts.sql) và [V5 chấm công](../backend/src/main/resources/db/migration/V5__attendance_biometric_sync.sql).

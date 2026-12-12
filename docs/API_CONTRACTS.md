@@ -50,7 +50,26 @@
 * `POST /api/v1/devices/reset-request` & `POST /api/v1/devices/{userId}/approve-reset` → Luồng đổi điện thoại an toàn.
 
 ### B. `biometrics` (Face Enrollment & 1:1 Verification)
-* `POST /api/v1/biometrics/enroll` → Đăng ký khuôn mặt gốc (yêu cầu Liveness + góc thẳng `<= 30°`, lưu vector mã hóa, không lưu ảnh raw nếu policy tắt).
+* `GET /api/v1/biometrics/status` → Hồ sơ của tài khoản hiện tại trên điện thoại đã liên kết. `data` gồm `faceProfileId`, `status`, `modelVersion`, `enrolledAt`, `reenrollmentApproved`. `NOT_ENROLLED` nghĩa là chưa có hồ sơ và các trường hồ sơ trả `null`. `ENROLLED` nghĩa là hồ sơ đang hoạt động và tương thích với mô hình hiện tại. `REENROLLMENT_REQUIRED` nghĩa là hồ sơ đã tồn tại nhưng đã bị thu hồi, thiếu mã khóa mã hóa hoặc dùng phiên bản mô hình khác. Trạng thái này giữ thông tin hồ sơ hiện có. Nhân viên cần được phê duyệt đăng ký lại trước khi gửi mẫu mới. `reenrollmentApproved` cho biết quyền đăng ký lại của phiên bản hồ sơ hiện tại đã được cấp và còn hiệu lực sử dụng.
+* `POST /api/v1/biometrics/enroll` → Gửi `Idempotency-Key` UUID và body `{ "face": <FaceEvidence> }`. Backend lưu một mẫu mã hóa cho mỗi tài khoản trong tenant. Mẫu đang hoạt động chỉ được thay khi có quyền đăng ký lại cho đúng hồ sơ hiện tại. Thành công trả `200`, `data` gồm `faceProfileId`, `status: "ACTIVE"`, `modelVersion`, `enrolledAt`.
+  Khi gửi lại, backend kiểm tra thiết bị và chữ ký trước khi đối chiếu biên nhận. Thiết bị không hợp lệ trả `403 DEVICE_MISMATCH`. Chữ ký không hợp lệ trả `422 INVALID_FACE_EVIDENCE`. Khi cả hai kiểm tra đều đạt, backend trả `409 IDEMPOTENCY_CONFLICT` nếu cùng mã yêu cầu nhưng thiết bị hoặc bằng chứng khác biên nhận đã lưu. Nếu trùng khớp, backend trả lại kết quả lần đầu.
+* API đang chạy thật dùng `BiometricVerificationPort` cho chấm công. Điểm cosine `>= 0.85` được tính ở máy chủ theo `BR-001`. Dữ liệu lưu cho sự kiện chỉ chứa kết quả nghiệp vụ, thời gian và định danh. Dữ liệu sinh trắc, chữ ký và điểm gửi từ máy khách không được lưu với sự kiện.
+* Các lỗi sinh trắc gồm `400 INVALID_REQUEST`, `403 DEVICE_MISMATCH`, `409 FACE_ALREADY_ENROLLED`, `409 CAPTURE_ALREADY_USED`, `422 INVALID_FACE_EVIDENCE`, `422 FACE_PROFILE_REQUIRED`, `422 FACE_MODEL_MISMATCH`, `422 FACE_NOT_MATCHED` và `503 SERVICE_UNAVAILABLE` nếu thiếu dịch vụ phụ thuộc. `dev-stub` giữ hợp đồng mẫu riêng để thử giao diện.
+
+#### `FaceEvidence` cho Android và backend
+
+| Trường | Kiểu và ý nghĩa |
+| :--- | :--- |
+| `captureId` | UUID mới cho mỗi lượt quét. Khi retry dùng lại toàn bộ gói bằng chứng đã ký. |
+| `capturedAt` | Thời điểm quét UTC theo ISO 8601, chính xác đến mili giây. Với chấm công phải bằng `clientTimestamp`. |
+| `modelVersion` | Phiên bản mô hình và tiền xử lý đã được cấu hình phía máy chủ. |
+| `embedding` | Mảng số float32 hữu hạn, độ dài theo cấu hình mô hình, có chuẩn L2 khác 0. |
+| `livenessPassed`, `maxAbsPoseDegrees` | Boolean từ kiểm tra nhiều khung hình và số nguyên độ lệch góc tối đa của lượt quét được chấp nhận. Yêu cầu `true` và từ 0 đến 30 độ. |
+| `signature` | Chữ ký ECDSA P-256/SHA-256 định dạng DER, mã hóa Base64URL không padding. Khóa công khai do M2 xác nhận cho thiết bị đang liên kết. |
+
+Thông điệp chữ ký là các dòng UTF-8 nối bằng LF, không có LF cuối. Thứ tự là `smartattendance-face-v1`, tenant UUID, user UUID, device UUID, `ENROLL` hoặc loại sự kiện, UUID của `Idempotency-Key`/`eventId`, UUID của `captureId`, `capturedAt` dạng epoch milliseconds, `modelVersion`, `true`/`false`, `maxAbsPoseDegrees` dạng số nguyên, và SHA-256 của mảng float32 big-endian dạng hex chữ thường. UUID dùng biểu diễn chữ thường có dấu gạch nối. Máy chủ đối chiếu tài khoản và thiết bị từ phiên xác thực trước khi kiểm tra chữ ký. Cần kiểm thử chống giả mạo trên điện thoại để xác nhận độ tin cậy của liveness.
+
+M2 triển khai `BiometricPlatformPort` cho JWT, thiết bị, quyền duyệt và audit. Sau quyết định duyệt thành công, `requests_approvals` gọi `BiometricReenrollmentPort` bằng ID quyết định, actor, tenant và tài khoản đích. Quyền dùng một lần, gắn với phiên bản hồ sơ hiện có, kể cả khi hồ sơ đã bị thu hồi. Ghi lần lượt audit phê duyệt và thay hồ sơ trong giao dịch của mỗi thao tác.
 
 ### C. `scheduling` (Roster, Ca Gãy & Ca Đêm)
 * `GET /api/v1/shifts/my-upcoming?from=...&to=...` → Mobile tải lịch ca 7 ngày tới và cache vào Room DB `work_shifts` (dùng được khi offline).
@@ -59,11 +78,18 @@
 
 ### D. `attendance` (Core Check-In/Out, Break, Temp-Out, Heartbeat & Correction)
 * `POST /api/v1/attendance/check-in` — Body gồm `eventId`, `clientSessionId` *(UUID do client sinh cho offline)*, `workShiftId`, `branchId`, `clientTimestamp`, `face`, `wifi`, `location`. Idempotent theo `eventId`.
-* `POST /api/v1/attendance/check-out` — Neo theo `sessionId` hoặc `clientSessionId`.
+* `POST /api/v1/attendance/check-out` — Neo theo `sessionId` hoặc `clientSessionId`, gửi `eventId`, `clientTimestamp`, `face`, `wifi`, `location`. Backend lấy chi nhánh từ phiên check-in. `CHECK_IN`, `CHECK_OUT` và `TEMP_IN` yêu cầu Wi-Fi/GPS hợp lệ của chi nhánh đó. `TEMP_OUT` yêu cầu lý do và xác minh khuôn mặt. `Idempotency-Key` nếu gửi phải bằng `eventId`.
+* `GET /api/v1/attendance/active-session` — Thiết bị đã liên kết đọc phiên đang mở của chính tài khoản để tiếp tục ca sau đổi máy. Trả `data: null` khi không có phiên mở.
 * `POST /api/v1/attendance/heartbeat` — Neo theo `sessionId` hoặc `clientSessionId`; trả `status ∈ {PRESENT, ON_BREAK, TEMPORARILY_AWAY, OUT_OF_BOUNDS}`.
 * `POST /api/v1/attendance/break/start` & `POST /api/v1/attendance/break/end` — Cho `BreakPolicy = FLEXIBLE_DURATION`.
 * `POST /api/v1/attendance/temp-out` & `POST /api/v1/attendance/temp-in` — Ra ngoài việc gấp & quay lại (siết 3 yếu tố).
-* `POST /api/v1/attendance/corrections` — Nhân viên gửi Giải trình / Bổ sung công khi quên Check-out hoặc quán mất điện.
+* `POST /api/v1/attendance/corrections` — Gửi `Idempotency-Key` UUID và `{ workShiftId, sessionId?, requestedCheckIn?, requestedCheckOut?, reason, kind, evidenceId? }`. Tối thiểu một giờ đề nghị. Thiếu ảnh được chấp nhận với `EXPIRED_OFFLINE_SYNC` khi đã quá hạn hoặc `LOST_PREVIOUS_DEVICE` khi thiết bị hiện tại đã thay thiết bị cũ. `OTHER` cần `evidenceId` thuộc tài khoản hiện tại. Thành công trả `correctionId` và trạng thái `PENDING` của lúc nộp. M2 gọi `AttendanceCorrectionPort` khi duyệt hoặc từ chối, kèm `expectedVersion`.
+
+`wifi` gồm `bssid`. `location` gồm `latitude`, `longitude`, `isMock`. Yêu cầu dùng `X-Device-Id` UUID. Check-in hoặc check-out chưa được máy chủ ghi nhận sau `scheduledEndAt + 24h` bị trả `422 OFFLINE_SYNC_EXPIRED`. Truy vấn phát lại kết quả đã ghi nhận trước khi kiểm tra hạn. Check-out tới sau tự đóng ca trả kết quả `CHECKED_OUT` khi có thể cập nhật, hoặc `PENDING_REVIEW` khi bảng công đã duyệt điều chỉnh hoặc chốt. Trường `status` mô tả trạng thái phiên và trường `outcome` mô tả kết quả xử lý. Đồng bộ gửi check-in trước, dùng `clientSessionId` để tìm đúng phiên. Thời điểm nhận dựa trên đồng hồ máy chủ.
+
+Các endpoint thực của M3 giới hạn JSON gửi lên ở 64 KiB và trả `413 PAYLOAD_TOO_LARGE` khi vượt giới hạn. `break/start`, `break/end` và `heartbeat` xác thực thiết bị và phiên. Heartbeat nhận `insideBranchGeofence` và giữ trạng thái khi đang nghỉ hoặc ra ngoài có phép. Điểm tích hợp xác nhận quyền thiết bị, dữ liệu lịch ca và xử lý duyệt qua các hợp đồng liệt kê trong [nhật ký M3](./MEMBER_3_TRACKING.md).
+
+Các sự kiện offline gửi đúng thứ tự với thời điểm trước lúc tự đóng vẫn có thể bổ sung timeline của ca. Phiên giữ trạng thái `PENDING_CORRECTION` cho đến khi xử lý check-out hợp lệ hoặc hoàn tất duyệt điều chỉnh.
 
 ### E. `requests_approvals` & `payroll`
 * `POST /api/v1/requests` (`LEAVE` | `OVERTIME` | `SHIFT_SWAP` | `CORRECTION` | `RESIGNATION`), `POST /api/v1/requests/{id}/cancel`, `POST /api/v1/approvals/{id}/decision` (`APPROVE` | `REJECT` kèm `expectedVersion` chống race condition).

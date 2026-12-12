@@ -6,7 +6,6 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
@@ -35,9 +34,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Màn hình 02 / Home Dashboard (Shift-Based) — khớp Figma 02 + REQ-UX-COPY.
- */
+/** Màn hình 02 / Home Dashboard (Shift-Based) — khớp Figma 02 + REQ-UX-COPY. */
 public class HomeActivity extends AppCompatActivity {
     private ActivityHomeBinding binding;
     private SecureSessionManager sessionManager;
@@ -51,35 +48,88 @@ public class HomeActivity extends AppCompatActivity {
         setContentView(binding.getRoot());
 
         sessionManager = new SecureSessionManager(this);
-        attendanceRepository = new AttendanceRepository(
-                this,
-                ApiClient.createSlice2Api(this, sessionManager, ApiClient.DEFAULT_BASE_URL),
-                sessionManager
-        );
+        attendanceRepository =
+                new AttendanceRepository(
+                        this,
+                        ApiClient.createSlice2Api(this, sessionManager, ApiClient.DEFAULT_BASE_URL),
+                        sessionManager);
 
         BottomNavHelper.bind(this, binding.getRoot(), BottomNavHelper.TAB_HOME);
         bindUserHeaderAndRbac();
         bindActions();
         refreshShifts();
+        restoreOpenSession();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        com.smartattendance.mobile.core.sync.SyncWorker.enqueueNow(this);
         updateAttendanceCtaState();
+    }
+
+    private void restoreOpenSession() {
+        if (isCurrentlyCheckedIn()) return;
+        ApiClient.createSlice2Api(this, sessionManager, ApiClient.DEFAULT_BASE_URL)
+                .activeSession()
+                .enqueue(
+                        new retrofit2.Callback<
+                                com.smartattendance.mobile.core.network.ApiEnvelope<
+                                        com.smartattendance.mobile.core.network.Slice2Api
+                                                .ActiveSession>>() {
+                            public void onResponse(
+                                    retrofit2.Call<
+                                                    com.smartattendance.mobile.core.network
+                                                                    .ApiEnvelope<
+                                                            com.smartattendance.mobile.core.network
+                                                                    .Slice2Api.ActiveSession>>
+                                            call,
+                                    retrofit2.Response<
+                                                    com.smartattendance.mobile.core.network
+                                                                    .ApiEnvelope<
+                                                            com.smartattendance.mobile.core.network
+                                                                    .Slice2Api.ActiveSession>>
+                                            res) {
+                                if (isFinishing()
+                                        || isDestroyed()
+                                        || isCurrentlyCheckedIn()
+                                        || !res.isSuccessful()
+                                        || res.body() == null) return;
+                                var active = res.body().data;
+                                if (active != null && active.sessionId != null) {
+                                    sessionManager.saveActiveShiftSession(
+                                            active.sessionId,
+                                            active.clientSessionId,
+                                            active.branchId,
+                                            false);
+                                    updateAttendanceCtaState();
+                                }
+                            }
+
+                            public void onFailure(
+                                    retrofit2.Call<
+                                                    com.smartattendance.mobile.core.network
+                                                                    .ApiEnvelope<
+                                                            com.smartattendance.mobile.core.network
+                                                                    .Slice2Api.ActiveSession>>
+                                            call,
+                                    Throwable t) {}
+                        });
     }
 
     private void bindUserHeaderAndRbac() {
         String name = sessionManager.getUserName();
         String code = sessionManager.getUserCode();
         Slice1Api.BranchDto branch = sessionManager.resolveBranch(null);
-        String workplace = branch != null && branch.name != null ? branch.name : "Quán Cafe / Văn phòng";
+        String workplace =
+                branch != null && branch.name != null ? branch.name : "Quán Cafe / Văn phòng";
 
         binding.tvGreeting.setText("Xin chào, " + name);
         binding.tvSubGreeting.setText(code + " • " + workplace);
 
         boolean isManager = sessionManager.isManagerOrOwner();
-        boolean isHourly = SecureSessionManager.isHourlyShiftWorker(sessionManager.getEmploymentType());
+        boolean isHourly =
+                SecureSessionManager.isHourlyShiftWorker(sessionManager.getEmploymentType());
         if (isManager) {
             binding.tvPayrollTileSub.setText("Lương tháng / Lương giờ");
         } else if (isHourly) {
@@ -99,45 +149,59 @@ public class HomeActivity extends AppCompatActivity {
     }
 
     private void bindActions() {
-        binding.btnNotifications.setOnClickListener(v ->
-                startActivity(new Intent(this, NotificationsActivity.class)));
+        binding.btnNotifications.setOnClickListener(
+                v -> startActivity(new Intent(this, NotificationsActivity.class)));
 
-        binding.btnViewWeeklySchedule.setOnClickListener(v ->
-                startActivity(new Intent(this, WeeklyShiftScheduleActivity.class)));
+        binding.btnViewWeeklySchedule.setOnClickListener(
+                v -> startActivity(new Intent(this, WeeklyShiftScheduleActivity.class)));
 
-        binding.btnMainAttendanceAction.setOnClickListener(v -> {
-            if (isCurrentlyCheckedIn()) {
-                performCheckOut();
-            } else {
-                Intent i = new Intent(this, FaceVerificationActivity.class);
-                i.putExtra(FaceVerificationActivity.EXTRA_MODE, FaceVerificationActivity.MODE_CHECK_IN);
-                if (selectedShift != null) {
-                    i.putExtra(FaceVerificationActivity.EXTRA_SHIFT_ID, selectedShift.shiftId);
-                    i.putExtra(FaceVerificationActivity.EXTRA_BRANCH_ID, selectedShift.branchId);
-                    i.putExtra(FaceVerificationActivity.EXTRA_SHIFT_TITLE, selectedShift.title);
-                }
-                startActivity(i);
-            }
-        });
+        binding.btnMainAttendanceAction.setOnClickListener(
+                v -> {
+                    if (isCurrentlyCheckedIn()) {
+                        performCheckOut();
+                    } else {
+                        Intent i = new Intent(this, FaceVerificationActivity.class);
+                        i.putExtra(
+                                FaceVerificationActivity.EXTRA_MODE,
+                                FaceVerificationActivity.MODE_CHECK_IN);
+                        if (selectedShift != null) {
+                            i.putExtra(
+                                    FaceVerificationActivity.EXTRA_SHIFT_ID, selectedShift.shiftId);
+                            i.putExtra(
+                                    FaceVerificationActivity.EXTRA_BRANCH_ID,
+                                    selectedShift.branchId);
+                            i.putExtra(
+                                    FaceVerificationActivity.EXTRA_SHIFT_TITLE,
+                                    selectedShift.title);
+                        }
+                        startActivity(i);
+                    }
+                });
 
-        binding.btnQuickBreak.setOnClickListener(v -> startActivity(new Intent(this, BreakTempOutActivity.class)));
-        binding.btnQuickTempOut.setOnClickListener(v -> startActivity(new Intent(this, BreakTempOutActivity.class)));
+        binding.btnQuickBreak.setOnClickListener(
+                v -> startActivity(new Intent(this, BreakTempOutActivity.class)));
+        binding.btnQuickTempOut.setOnClickListener(
+                v -> startActivity(new Intent(this, BreakTempOutActivity.class)));
 
-        binding.cardHistory.setOnClickListener(v -> startActivity(new Intent(this, InOutHistoryActivity.class)));
-        binding.cardRequests.setOnClickListener(v -> startActivity(new Intent(this, RequestMenuActivity.class)));
-        binding.cardPayslip.setOnClickListener(v -> startActivity(new Intent(this, MonthlyTimesheetActivity.class)));
-        binding.cardApprovalsOrAppeal.setOnClickListener(v -> {
-            if (sessionManager.isManagerOrOwner()) {
-                startActivity(new Intent(this, ApprovalListActivity.class));
-            } else {
-                startActivity(new Intent(this, AttendanceCorrectionActivity.class));
-            }
-        });
+        binding.cardHistory.setOnClickListener(
+                v -> startActivity(new Intent(this, InOutHistoryActivity.class)));
+        binding.cardRequests.setOnClickListener(
+                v -> startActivity(new Intent(this, RequestMenuActivity.class)));
+        binding.cardPayslip.setOnClickListener(
+                v -> startActivity(new Intent(this, MonthlyTimesheetActivity.class)));
+        binding.cardApprovalsOrAppeal.setOnClickListener(
+                v -> {
+                    if (sessionManager.isManagerOrOwner()) {
+                        startActivity(new Intent(this, ApprovalListActivity.class));
+                    } else {
+                        startActivity(new Intent(this, AttendanceCorrectionActivity.class));
+                    }
+                });
 
-        binding.btnLivePresence.setOnClickListener(v ->
-                startActivity(new Intent(this, ManagerLivePresenceActivity.class)));
-        binding.btnPinBranch.setOnClickListener(v ->
-                startActivity(new Intent(this, BranchLocationSetupActivity.class)));
+        binding.btnLivePresence.setOnClickListener(
+                v -> startActivity(new Intent(this, ManagerLivePresenceActivity.class)));
+        binding.btnPinBranch.setOnClickListener(
+                v -> startActivity(new Intent(this, BranchLocationSetupActivity.class)));
     }
 
     private boolean isCurrentlyCheckedIn() {
@@ -150,8 +214,10 @@ public class HomeActivity extends AppCompatActivity {
         if (isCurrentlyCheckedIn()) {
             binding.tvShiftStatusPill.setText("• Đang trong ca");
             binding.tvShiftStatusPill.setBackgroundResource(R.drawable.bg_pill_success);
-            binding.tvShiftStatusPill.setTextColor(ContextCompat.getColor(this, R.color.success_dark));
-            binding.tvCheckInTime.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
+            binding.tvShiftStatusPill.setTextColor(
+                    ContextCompat.getColor(this, R.color.success_dark));
+            binding.tvCheckInTime.setText(
+                    new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
             binding.btnMainAttendanceAction.setText("Ra ca làm việc (Check-out)");
             binding.btnMainAttendanceAction.setBackgroundTintList(
                     ColorStateList.valueOf(ContextCompat.getColor(this, R.color.warning)));
@@ -166,7 +232,8 @@ public class HomeActivity extends AppCompatActivity {
     }
 
     private void refreshShifts() {
-        attendanceRepository.syncUpcomingShifts(shifts -> runOnUiThread(() -> renderShiftPills(shifts)));
+        attendanceRepository.syncUpcomingShifts(
+                shifts -> runOnUiThread(() -> renderShiftPills(shifts)));
     }
 
     private void renderShiftPills(List<WorkShiftEntity> shifts) {
@@ -182,45 +249,30 @@ public class HomeActivity extends AppCompatActivity {
             pill.setText("• " + shift.title);
             pill.setTextSize(12f);
             pill.setPadding(30, 16, 30, 16);
-            pill.setBackgroundResource(active ? R.drawable.bg_pill_teal_solid : R.drawable.bg_pill_neutral);
-            pill.setTextColor(ContextCompat.getColor(this, active ? R.color.white : R.color.text_body));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            pill.setBackgroundResource(
+                    active ? R.drawable.bg_pill_teal_solid : R.drawable.bg_pill_neutral);
+            pill.setTextColor(
+                    ContextCompat.getColor(this, active ? R.color.white : R.color.text_body));
+            LinearLayout.LayoutParams lp =
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.rightMargin = 16;
             pill.setLayoutParams(lp);
-            pill.setOnClickListener(v -> {
-                selectedShift = shift;
-                binding.tvActiveShiftTitle.setText(shift.title.toUpperCase(Locale.ROOT));
-                renderShiftPills(shifts);
-            });
+            pill.setOnClickListener(
+                    v -> {
+                        selectedShift = shift;
+                        binding.tvActiveShiftTitle.setText(shift.title.toUpperCase(Locale.ROOT));
+                        renderShiftPills(shifts);
+                    });
             binding.shiftSelectorStrip.addView(pill);
         }
         binding.tvActiveShiftTitle.setText(selectedShift.title.toUpperCase(Locale.ROOT));
     }
 
     private void performCheckOut() {
-        attendanceRepository.performSessionAction("CHECK_OUT", null, new AttendanceRepository.ActionCallback() {
-            @Override
-            public void onSuccess(String message) {
-                runOnUiThread(() -> {
-                    binding.tvCheckOutTime.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
-                    Toast.makeText(HomeActivity.this, message, Toast.LENGTH_SHORT).show();
-                    updateAttendanceCtaState();
-                });
-            }
-
-            @Override
-            public void onSavedOffline(String message) {
-                runOnUiThread(() -> {
-                    Toast.makeText(HomeActivity.this, message, Toast.LENGTH_SHORT).show();
-                    updateAttendanceCtaState();
-                });
-            }
-
-            @Override
-            public void onError(String message) {
-                runOnUiThread(() -> Toast.makeText(HomeActivity.this, message, Toast.LENGTH_LONG).show());
-            }
-        });
+        Intent verify = new Intent(this, FaceVerificationActivity.class);
+        verify.putExtra(FaceVerificationActivity.EXTRA_MODE, "CHECK_OUT");
+        startActivity(verify);
     }
 }

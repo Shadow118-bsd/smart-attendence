@@ -1,31 +1,39 @@
 package com.smartattendance.mobile.core.network;
 
-import java.math.BigDecimal;
-import java.util.List;
-
 import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.GET;
 import retrofit2.http.POST;
 import retrofit2.http.Path;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 /**
- * Retrofit contract cho Slice 3 — khớp 100% docs/API_CONTRACTS.md
- * và Backend Stub (com.smartattendance.stub.Slice3StubController).
+ * Retrofit contract cho Slice 3 — khớp 100% docs/API_CONTRACTS.md và Backend Stub
+ * (com.smartattendance.stub.Slice3StubController).
  */
 public interface Slice3Api {
 
     class CorrectionRequest {
         public final String sessionId;
-        public final String clientSessionId;
+        public final String workShiftId, kind, evidenceId;
         public final String requestedCheckIn;
         public final String requestedCheckOut;
         public final String reason;
 
-        public CorrectionRequest(String sessionId, String clientSessionId, String requestedCheckIn,
-                                 String requestedCheckOut, String reason) {
+        public CorrectionRequest(
+                String sessionId,
+                String workShiftId,
+                String kind,
+                String evidenceId,
+                String requestedCheckIn,
+                String requestedCheckOut,
+                String reason) {
             this.sessionId = sessionId;
-            this.clientSessionId = clientSessionId;
+            this.workShiftId = workShiftId;
+            this.kind = kind;
+            this.evidenceId = evidenceId;
             this.requestedCheckIn = requestedCheckIn;
             this.requestedCheckOut = requestedCheckOut;
             this.reason = reason;
@@ -39,7 +47,8 @@ public interface Slice3Api {
         public final String endAt;
         public final String reason;
 
-        public SubmitRequest(String requestType, String summary, String startAt, String endAt, String reason) {
+        public SubmitRequest(
+                String requestType, String summary, String startAt, String endAt, String reason) {
             this.requestType = requestType;
             this.summary = summary;
             this.startAt = startAt;
@@ -97,7 +106,8 @@ public interface Slice3Api {
     }
 
     @POST("attendance/corrections")
-    Call<ApiEnvelope<HrRequestDto>> submitCorrection(@Body CorrectionRequest request);
+    Call<ApiEnvelope<HrRequestDto>> submitCorrection(
+            @retrofit2.http.Header("Idempotency-Key") String key, @Body CorrectionRequest request);
 
     @POST("requests")
     Call<ApiEnvelope<HrRequestDto>> submitRequest(@Body SubmitRequest request);
@@ -113,9 +123,7 @@ public interface Slice3Api {
 
     @POST("approvals/{id}/decision")
     Call<ApiEnvelope<HrRequestDto>> decideApproval(
-            @Path("id") String id,
-            @Body ApprovalDecisionRequest request
-    );
+            @Path("id") String id, @Body ApprovalDecisionRequest request);
 
     @GET("payroll/my-timesheets")
     Call<ApiEnvelope<TimesheetDto>> getMyTimesheets();

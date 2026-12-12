@@ -17,8 +17,8 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Lưu trữ an toàn JWT, Refresh Token, Device ID, Role & cấu hình đa Chi nhánh
- * bằng EncryptedSharedPreferences (AES-256-GCM Keystore) theo BR-002.
+ * Lưu trữ an toàn JWT, Refresh Token, Device ID, Role & cấu hình đa Chi nhánh bằng
+ * EncryptedSharedPreferences (AES-256-GCM Keystore) theo BR-002.
  */
 public class SecureSessionManager {
     private static final String PREF_FILE = "sa_v2_secure_prefs";
@@ -47,16 +47,16 @@ public class SecureSessionManager {
 
     private SharedPreferences createEncryptedPrefs(Context appContext) {
         try {
-            MasterKey masterKey = new MasterKey.Builder(appContext)
-                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                    .build();
+            MasterKey masterKey =
+                    new MasterKey.Builder(appContext)
+                            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                            .build();
             return EncryptedSharedPreferences.create(
                     appContext,
                     PREF_FILE,
                     masterKey,
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            );
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
         } catch (Exception e) {
             throw new IllegalStateException("Không thể khởi tạo EncryptedSharedPreferences", e);
         }
@@ -78,27 +78,97 @@ public class SecureSessionManager {
                 .apply();
     }
 
-    public String getAccessToken() { return prefs.getString(KEY_ACCESS_TOKEN, null); }
-    public String getRefreshToken() { return prefs.getString(KEY_REFRESH_TOKEN, null); }
+    public String getAccessToken() {
+        return prefs.getString(KEY_ACCESS_TOKEN, null);
+    }
 
-    public void saveUserProfile(String role, String employmentType, List<Slice1Api.BranchDto> branches) {
+    private org.json.JSONObject claims() throws Exception {
+        String[] parts = getAccessToken().split("\\.");
+        return new org.json.JSONObject(
+                new String(
+                        android.util.Base64.decode(parts[1], android.util.Base64.URL_SAFE),
+                        java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    public String tenantId() throws Exception {
+        org.json.JSONObject c = claims();
+        return UUID.fromString(
+                        c.has("tenant_id") ? c.getString("tenant_id") : c.getString("tenantId"))
+                .toString();
+    }
+
+    public String subjectId() throws Exception {
+        return UUID.fromString(claims().getString("sub")).toString();
+    }
+
+    public String queueOwner() {
+        try {
+            return java.util
+                    .UUID
+                    .nameUUIDFromBytes(
+                            pendingKey().getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    .toString();
+        } catch (Exception unavailable) {
+            return null;
+        }
+    }
+
+    public String pendingKey() throws Exception {
+        return "enroll." + tenantId() + "." + subjectId() + "." + getOrCreateDeviceId();
+    }
+
+    public String pending(String key) {
+        return prefs.getString(key, null);
+    }
+
+    public void savePending(String key, String value) {
+        if (!prefs.edit().putString(key, value).commit())
+            throw new IllegalStateException("Không thể lưu mẫu chờ gửi");
+    }
+
+    public String getRefreshToken() {
+        return prefs.getString(KEY_REFRESH_TOKEN, null);
+    }
+
+    public void saveUserProfile(
+            String role, String employmentType, List<Slice1Api.BranchDto> branches) {
         saveUserProfile(role, employmentType, null, branches);
     }
 
-    public void saveUserProfile(String role, String employmentType, String fullName, List<Slice1Api.BranchDto> branches) {
-        String normalizedRole = (role == null || role.trim().isEmpty()) ? "EMPLOYEE" : role.trim().toUpperCase(Locale.ROOT);
-        String normalizedType = (employmentType == null || employmentType.trim().isEmpty()) ? "MONTHLY_FIXED" : employmentType.trim().toUpperCase(Locale.ROOT);
+    public void saveUserProfile(
+            String role,
+            String employmentType,
+            String fullName,
+            List<Slice1Api.BranchDto> branches) {
+        String normalizedRole =
+                (role == null || role.trim().isEmpty())
+                        ? "EMPLOYEE"
+                        : role.trim().toUpperCase(Locale.ROOT);
+        String normalizedType =
+                (employmentType == null || employmentType.trim().isEmpty())
+                        ? "MONTHLY_FIXED"
+                        : employmentType.trim().toUpperCase(Locale.ROOT);
         prefs.edit()
                 .putString(KEY_USER_ROLE, normalizedRole)
                 .putString(KEY_EMPLOYMENT_TYPE, normalizedType)
                 .putString(KEY_USER_NAME, fullName != null ? fullName : "")
-                .putString(KEY_ASSIGNED_BRANCHES, gson.toJson(branches != null ? branches : Collections.emptyList()))
+                .putString(
+                        KEY_ASSIGNED_BRANCHES,
+                        gson.toJson(branches != null ? branches : Collections.emptyList()))
                 .apply();
     }
 
-    public String getUserRole() { return prefs.getString(KEY_USER_ROLE, "EMPLOYEE"); }
-    public String getEmploymentType() { return prefs.getString(KEY_EMPLOYMENT_TYPE, "MONTHLY_FIXED"); }
-    public String getUserName() { return prefs.getString(KEY_USER_NAME, "Nhân viên"); }
+    public String getUserRole() {
+        return prefs.getString(KEY_USER_ROLE, "EMPLOYEE");
+    }
+
+    public String getEmploymentType() {
+        return prefs.getString(KEY_EMPLOYMENT_TYPE, "MONTHLY_FIXED");
+    }
+
+    public String getUserName() {
+        return prefs.getString(KEY_USER_NAME, "Nhân viên");
+    }
 
     public void saveUserIdentityMeta(String employeeCode, String email) {
         prefs.edit()
@@ -107,17 +177,36 @@ public class SecureSessionManager {
                 .apply();
     }
 
-    public String getUserCode() { return prefs.getString(KEY_USER_CODE, "NV8888"); }
-    public String getUserEmail() { return prefs.getString(KEY_USER_EMAIL, ""); }
+    public String getUserCode() {
+        return prefs.getString(KEY_USER_CODE, "NV8888");
+    }
+
+    public String getUserEmail() {
+        return prefs.getString(KEY_USER_EMAIL, "");
+    }
+
     public void saveOrgType(String orgType) {
-        String normalized = (orgType == null || orgType.trim().isEmpty()) ? "HYBRID" : orgType.trim().toUpperCase(Locale.ROOT);
+        String normalized =
+                (orgType == null || orgType.trim().isEmpty())
+                        ? "HYBRID"
+                        : orgType.trim().toUpperCase(Locale.ROOT);
         prefs.edit().putString(KEY_ORG_TYPE, normalized).apply();
     }
-    public String getOrgType() { return prefs.getString(KEY_ORG_TYPE, "HYBRID"); }
-    public void setFaceEnrolled(boolean enrolled) { prefs.edit().putBoolean(KEY_FACE_ENROLLED, enrolled).apply(); }
-    public boolean isFaceEnrolled() { return prefs.getBoolean(KEY_FACE_ENROLLED, true); }
 
-    public void saveActiveShiftSession(String sessionId, String clientSessionId, String branchId, boolean heartbeatEnabled) {
+    public String getOrgType() {
+        return prefs.getString(KEY_ORG_TYPE, "HYBRID");
+    }
+
+    public void setFaceEnrolled(boolean enrolled) {
+        prefs.edit().putBoolean(KEY_FACE_ENROLLED, enrolled).apply();
+    }
+
+    public boolean isFaceEnrolled() {
+        return prefs.getBoolean(KEY_FACE_ENROLLED, false);
+    }
+
+    public void saveActiveShiftSession(
+            String sessionId, String clientSessionId, String branchId, boolean heartbeatEnabled) {
         prefs.edit()
                 .putString(KEY_ACTIVE_SESSION_ID, sessionId)
                 .putString(KEY_ACTIVE_CLIENT_SESSION_ID, clientSessionId)
@@ -139,10 +228,21 @@ public class SecureSessionManager {
                 .apply();
     }
 
-    public String getActiveSessionId() { return prefs.getString(KEY_ACTIVE_SESSION_ID, null); }
-    public String getActiveClientSessionId() { return prefs.getString(KEY_ACTIVE_CLIENT_SESSION_ID, null); }
-    public String getActiveBranchId() { return prefs.getString(KEY_ACTIVE_BRANCH_ID, null); }
-    public boolean isHeartbeatEnabled() { return prefs.getBoolean(KEY_HEARTBEAT_ENABLED, true); }
+    public String getActiveSessionId() {
+        return prefs.getString(KEY_ACTIVE_SESSION_ID, null);
+    }
+
+    public String getActiveClientSessionId() {
+        return prefs.getString(KEY_ACTIVE_CLIENT_SESSION_ID, null);
+    }
+
+    public String getActiveBranchId() {
+        return prefs.getString(KEY_ACTIVE_BRANCH_ID, null);
+    }
+
+    public boolean isHeartbeatEnabled() {
+        return prefs.getBoolean(KEY_HEARTBEAT_ENABLED, true);
+    }
 
     public Slice1Api.BranchDto resolveBranch(String branchId) {
         List<Slice1Api.BranchDto> list = getAssignedBranches();

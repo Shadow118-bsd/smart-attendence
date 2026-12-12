@@ -122,13 +122,13 @@
       "inlineReq": false,
       "actors": [
         { "id": "MobileApp", "label": "App Android" },
-        { "id": "BackendAPI", "label": "Spring Boot API" },
+        { "id": "Attendance", "label": "Attendance (Spring Boot API)" },
         { "id": "Biometrics", "label": "Sinh Trắc 1:1" },
         { "id": "PostgresDB", "label": "PostgreSQL" },
         { "id": "LocalQueue", "label": "Room DB Offline" }
       ],
       "steps": [
-        { "from": "MobileApp", "to": "MobileApp", "label": "Thu thập GPS 4 tầng, Wi-Fi BSSID & MLKit Face Pose/Liveness", "req": "BR-001" },
+        { "from": "MobileApp", "to": "MobileApp", "label": "Thu thập GPS, Wi-Fi BSSID và lượt quét mặt liên tục", "req": "BR-001" },
         {
           "block": "alt",
           "branches": [
@@ -141,16 +141,17 @@
             {
               "condition": "Tiền kiểm đạt & thiết bị ĐANG CÓ MẠNG",
               "steps": [
-                { "from": "MobileApp", "to": "BackendAPI", "label": "Gửi Check-in (JWT, DeviceId, eventId, clientSessionId, shiftId)", "req": "FR-004" },
-                { "from": "BackendAPI", "to": "Biometrics", "label": "Kiểm tra Device Binding, Geofence chi nhánh & Face 1:1", "req": "BR-001" },
-                { "from": "BackendAPI", "to": "PostgresDB", "label": "Mở phiên chấm công (ACID) & ghi Audit Log 6 trường", "req": "BR-006" },
-                { "from": "BackendAPI", "to": "MobileApp", "arrow": "-->>", "label": "Trả sessionId & BreakPolicy, bật Vé điện tử", "req": "FR-004" }
+                { "from": "MobileApp", "to": "Attendance", "label": "Gửi check-in kèm định danh ca, GPS, Wi-Fi và FaceEvidence có chữ ký", "req": "FR-004" },
+                { "from": "Attendance", "to": "Attendance", "label": "Kiểm tra GPS trong geofence và BSSID Wi-Fi của chi nhánh", "req": "BR-001" },
+                { "from": "Attendance", "to": "Biometrics", "label": "Kiểm tra thiết bị đã liên kết và xác minh khuôn mặt 1:1", "req": "BR-001" },
+                { "from": "Attendance", "to": "PostgresDB", "label": "Mở phiên chấm công (ACID) & ghi Audit Log 6 trường", "req": "BR-006" },
+                { "from": "Attendance", "to": "MobileApp", "arrow": "-->>", "label": "Trả sessionId & BreakPolicy, bật Vé điện tử", "req": "FR-004" }
               ]
             },
             {
               "condition": "Mất mạng hoặc Server lỗi 5xx / Timeout",
               "steps": [
-                { "from": "MobileApp", "to": "LocalQueue", "label": "Lưu hàng đợi FIFO kèm clientSessionId để SyncWorker đẩy bù", "req": "BR-005" }
+                { "from": "MobileApp", "to": "LocalQueue", "label": "Lưu bằng chứng đã mã hóa trong hàng đợi FIFO, giữ eventId và clientSessionId", "req": "BR-005" }
               ]
             }
           ]
@@ -210,12 +211,14 @@
       { "from": "Scheduled", "to": "Present", "guard": "Check-in 3 yếu tố hợp lệ", "detail": "DeviceBound && WifiBssidMatch && GpsInBranchRadius && !isMock && FaceMatch >= 0.85" },
       { "from": "Present", "to": "OnBreak", "guard": "Vào giờ nghỉ giữa ca", "detail": "BreakPolicy == FIXED_WINDOW (Auto) || FLEXIBLE_DURATION (StartBreak)" },
       { "from": "OnBreak", "to": "Present", "guard": "Hết giờ nghỉ giữa ca", "detail": "EndBreak || BreakWindowEnded" },
-      { "from": "Present", "to": "TemporarilyAway", "guard": "Xin ra ngoài hoặc rời vùng", "detail": "TEMP_OUT(FaceID + Reason) || HeartbeatOutsideBranch" },
-      { "from": "TemporarilyAway", "to": "Present", "guard": "Quay lại chi nhánh hợp lệ", "detail": "TEMP_IN(Strict 3-Factor) || HeartbeatBackInside" },
-      { "from": "TemporarilyAway", "to": "OutOfBounds", "guard": "Vắng quá hạn không phép", "detail": "AwayMinutes > GraceMinutes && !hasTempOut && !isOnBreak" },
+      { "from": "Present", "to": "TemporarilyAway", "guard": "Xin ra ngoài tạm thời", "detail": "TEMP_OUT với thiết bị liên kết, lượt quét mới và lý do" },
+      { "from": "TemporarilyAway", "to": "Present", "guard": "TEMP_IN đã xác minh", "detail": "TEMP_IN với lượt quét mới, thiết bị hợp lệ và GPS/Wi-Fi đúng chi nhánh của phiên" },
+      { "from": "Present", "to": "OutOfBounds", "guard": "Heartbeat báo ngoài vùng", "detail": "Heartbeat đang bật và điện thoại ngoài vùng của chi nhánh" },
       { "from": "OutOfBounds", "to": "Present", "guard": "Quay lại vùng làm việc", "detail": "HeartbeatBackInsideBranch" },
       { "from": "Present", "to": "CheckedOut", "guard": "Check-out thành công", "detail": "CheckOutVerified(sessionId) -> StopMonitoring && UnlockNextSplitShift" },
-      { "from": "Present", "to": "PendingCorrection", "guard": "Quên Check-out (tự đóng ca)", "detail": "AutoCloseTimeout -> EmployeeSubmitsAttendanceCorrection" },
+      { "from": "Present", "to": "PendingCorrection", "guard": "Quên Check-out (tự đóng ca)", "detail": "Đến giờ tự đóng ca" },
+      { "from": "PendingCorrection", "to": "CheckedOut", "guard": "Check-out đến trong hạn, bảng công còn sửa được", "detail": "Check-out hợp lệ trong hạn 24 giờ từ giờ kết thúc ca theo lịch. Ghi giờ quét và bỏ trạng thái chờ giải trình." },
+      { "from": "PendingCorrection", "to": "PendingCorrection", "guard": "Check-out đến trong hạn, bảng công đã duyệt điều chỉnh hoặc đã chốt", "detail": "Tự chuyển lượt check-out cho quản lý xem xét. Nhân viên thực hiện check-out như bình thường." },
       { "from": "PendingCorrection", "to": "CheckedOut", "guard": "Quản lý duyệt giải trình", "detail": "ManagerApprovedCorrection && AuditLogRecorded" }
     ]
   },

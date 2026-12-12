@@ -1,32 +1,24 @@
 package com.smartattendance.mobile.core.evidence;
 
-import android.annotation.SuppressLint;
+import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.PointF;
-import android.media.Image;
+import android.graphics.Matrix;
+import android.os.SystemClock;
 
+import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.ImageProxy;
 
 import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.face.Face;
-import com.google.mlkit.vision.face.FaceDetection;
-import com.google.mlkit.vision.face.FaceDetector;
-import com.google.mlkit.vision.face.FaceDetectorOptions;
-import com.google.mlkit.vision.face.FaceLandmark;
+import com.google.mlkit.vision.face.*;
 
 import java.io.File;
-import java.util.Arrays;
+import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/**
- * Google MLKit Face Biometric Service (v2):
- * - Kiểm tra góc xoay đầu (Head Euler Y/Z <= 30 độ) -> FACE_POSE_INVALID
- * - Kiểm tra Eye Liveness (mở mắt)
- * - Sinh vector hình học chuẩn hóa gửi lên Backend 1:1 Matching / Enrollment
- * - Hỗ trợ Zero-Trash deleteTempPhoto()
- */
-public class FaceBiometricService {
-
+public final class FaceBiometricService implements AutoCloseable {
     public enum Status {
         FACE_VERIFIED,
         FACE_POSE_INVALID,
@@ -34,121 +26,161 @@ public class FaceBiometricService {
         FACE_NOT_DETECTED
     }
 
-    public static class FaceAnalysisResult {
+    public static final class FaceAnalysisResult {
         public final Status status;
         public final boolean livenessPassed;
         public final String message;
-        public final List<Double> embeddingVector;
+        public final List<Float> embeddingVector;
+        public final Instant capturedAt;
+        public final int maxAbsPoseDegrees;
 
-        public FaceAnalysisResult(Status status, boolean livenessPassed, String message, List<Double> embeddingVector) {
+        FaceAnalysisResult(
+                Status status, String message, List<Float> vector, Instant time, int pose) {
             this.status = status;
-            this.livenessPassed = livenessPassed;
             this.message = message;
-            this.embeddingVector = embeddingVector;
+            this.embeddingVector = vector;
+            this.capturedAt = time;
+            this.maxAbsPoseDegrees = pose;
+            this.livenessPassed = status == Status.FACE_VERIFIED;
         }
     }
 
-    public interface FaceCallback {
-        void onAnalyzed(FaceAnalysisResult result);
+    public interface Listener {
+        void hint(String text);
+
+        void complete(FaceAnalysisResult result);
     }
 
     private final FaceDetector detector;
+    private final SFaceEncoder encoder;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private volatile Listener listener;
+    private int step, direction, peakPose;
+    private Integer track;
+    private long start;
 
-    public FaceBiometricService() {
-        FaceDetectorOptions options = new FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-                .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
-                .setMinFaceSize(0.15f)
-                .build();
-        this.detector = FaceDetection.getClient(options);
+    public FaceBiometricService(Context context) {
+        encoder = new SFaceEncoder(context);
+        detector =
+                FaceDetection.getClient(
+                        new FaceDetectorOptions.Builder()
+                                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                                .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+                                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+                                .enableTracking()
+                                .build());
     }
 
-    @SuppressLint("UnsafeOptInUsageError")
-    public void analyzeImageProxy(ImageProxy imageProxy, FaceCallback callback) {
-        Image mediaImage = imageProxy.getImage();
-        if (mediaImage == null) {
-            imageProxy.close();
-            callback.onAnalyzed(new FaceAnalysisResult(Status.FACE_NOT_DETECTED, false, "Không lấy được khung hình Camera.", null));
+    public ImageAnalysis analyzer() {
+        ImageAnalysis analysis =
+                new ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build();
+        analysis.setAnalyzer(worker, this::frame);
+        return analysis;
+    }
+
+    public void start(Listener callback) {
+        step = 0;
+        track = null;
+        peakPose = 0;
+        start = SystemClock.elapsedRealtime();
+        direction = new SecureRandom().nextBoolean() ? 1 : -1;
+        callback.hint("Nhìn thẳng, giữ một khuôn mặt trong khung hình.");
+        listener = callback;
+    }
+
+    private void frame(ImageProxy proxy) {
+        Listener active = listener;
+        if (active == null) {
+            proxy.close();
             return;
         }
-        InputImage image = InputImage.fromMediaImage(mediaImage, imageProxy.getImageInfo().getRotationDegrees());
-        process(image, imageProxy::close, callback);
+        Instant captured = Instant.ofEpochMilli(System.currentTimeMillis());
+        Bitmap raw = null, frame = null;
+        try {
+            if (SystemClock.elapsedRealtime() - start > 20000) throw new IllegalStateException();
+            raw = proxy.toBitmap();
+            Matrix rotation = new Matrix();
+            rotation.postRotate(proxy.getImageInfo().getRotationDegrees());
+            frame = Bitmap.createBitmap(raw, 0, 0, raw.getWidth(), raw.getHeight(), rotation, true);
+            List<Face> faces =
+                    com.google.android.gms.tasks.Tasks.await(
+                            detector.process(InputImage.fromBitmap(frame, 0)));
+            if (faces.size() != 1) {
+                if (step != 0 || faces.size() > 1) throw new IllegalStateException();
+                return;
+            }
+            Face f = faces.get(0);
+            if (f.getBoundingBox().width() < frame.getWidth() * 0.2 || f.getTrackingId() == null)
+                return;
+            if (track != null && !track.equals(f.getTrackingId()))
+                throw new IllegalStateException();
+            float yaw = f.getHeadEulerAngleY();
+            int pose =
+                    (int)
+                            Math.ceil(
+                                    Math.max(
+                                            Math.abs(yaw),
+                                            Math.max(
+                                                    Math.abs(f.getHeadEulerAngleX()),
+                                                    Math.abs(f.getHeadEulerAngleZ()))));
+            if (pose > 30) throw new IllegalStateException();
+            peakPose = Math.max(peakPose, pose);
+            if (step == 0 && Math.abs(yaw) < 9) {
+                track = f.getTrackingId();
+                step++;
+                active.hint(direction > 0 ? "Quay nhẹ mặt sang phải" : "Quay nhẹ mặt sang trái");
+            } else if (step == 1 && direction * yaw > 12) {
+                step++;
+                active.hint("Quay nhẹ sang phía đối diện");
+            } else if (step == 2 && direction * yaw < -12) {
+                step++;
+                active.hint("Nhìn thẳng và mở mắt để hoàn tất");
+            } else if (step == 3
+                    && Math.abs(yaw) < 9
+                    && f.getLeftEyeOpenProbability() != null
+                    && f.getRightEyeOpenProbability() != null
+                    && f.getLeftEyeOpenProbability() > 0.6
+                    && f.getRightEyeOpenProbability() > 0.6) {
+                List<Float> vector = encoder.encode(frame, f);
+                if (listener == active) {
+                    listener = null;
+                    active.complete(
+                            new FaceAnalysisResult(
+                                    Status.FACE_VERIFIED, "Đã quét", vector, captured, peakPose));
+                }
+            }
+        } catch (Exception e) {
+            if (listener == active) {
+                listener = null;
+                active.complete(
+                        new FaceAnalysisResult(
+                                Status.LIVENESS_FAILED,
+                                "Lượt quét gián đoạn hoặc chưa đạt chất lượng. Hãy quét lại trong"
+                                        + " ánh sáng rõ.",
+                                null,
+                                captured,
+                                0));
+            }
+        } finally {
+            if (frame != null && frame != raw) frame.recycle();
+            if (raw != null) raw.recycle();
+            proxy.close();
+        }
     }
 
     public void close() {
-        detector.close();
-    }
-
-    public void analyzeBitmap(Bitmap bitmap, FaceCallback callback) {
-        if (bitmap == null) {
-            callback.onAnalyzed(new FaceAnalysisResult(Status.FACE_NOT_DETECTED, false, "Ảnh chụp trống.", null));
-            return;
-        }
-        process(InputImage.fromBitmap(bitmap, 0), () -> {}, callback);
-    }
-
-    private void process(InputImage image, Runnable onComplete, FaceCallback callback) {
-        detector.process(image)
-                .addOnSuccessListener(faces -> {
-                    onComplete.run();
-                    if (faces == null || faces.isEmpty()) {
-                        callback.onAnalyzed(new FaceAnalysisResult(Status.FACE_NOT_DETECTED, false,
-                                "Không tìm thấy khuôn mặt. Vui lòng nhìn thẳng vào camera.", null));
-                        return;
-                    }
-                    Face face = faces.get(0);
-                    if (Math.abs(face.getHeadEulerAngleY()) > 30f || Math.abs(face.getHeadEulerAngleZ()) > 30f) {
-                        callback.onAnalyzed(new FaceAnalysisResult(Status.FACE_POSE_INVALID, false,
-                                "Vui lòng giữ khuôn mặt thẳng trực diện (góc nghiêng <= 30 độ).", null));
-                        return;
-                    }
-                    Float leftEye = face.getLeftEyeOpenProbability();
-                    Float rightEye = face.getRightEyeOpenProbability();
-                    if (leftEye != null && rightEye != null && leftEye < 0.2f && rightEye < 0.2f) {
-                        callback.onAnalyzed(new FaceAnalysisResult(Status.LIVENESS_FAILED, false,
-                                "Xác thực sinh trắc thất bại: Vui lòng mở mắt.", null));
-                        return;
-                    }
-                    List<Double> vector = extractNormalizedGeometryVector(face);
-                    callback.onAnalyzed(new FaceAnalysisResult(Status.FACE_VERIFIED, true,
-                            "Xác thực khuôn mặt đạt chuẩn.", vector));
-                })
-                .addOnFailureListener(e -> {
-                    onComplete.run();
-                    callback.onAnalyzed(new FaceAnalysisResult(Status.FACE_NOT_DETECTED, false,
-                            "Lỗi MLKit: " + e.getMessage(), null));
+        listener = null;
+        worker.execute(
+                () -> {
+                    detector.close();
+                    encoder.close();
                 });
-    }
-
-    private List<Double> extractNormalizedGeometryVector(Face face) {
-        float w = Math.max(1f, face.getBoundingBox().width());
-        float h = Math.max(1f, face.getBoundingBox().height());
-        FaceLandmark leftEye = face.getLandmark(FaceLandmark.LEFT_EYE);
-        FaceLandmark rightEye = face.getLandmark(FaceLandmark.RIGHT_EYE);
-        FaceLandmark nose = face.getLandmark(FaceLandmark.NOSE_BASE);
-
-        double eyeDistRatio = 0.35;
-        if (leftEye != null && rightEye != null) {
-            PointF l = leftEye.getPosition();
-            PointF r = rightEye.getPosition();
-            eyeDistRatio = Math.hypot(r.x - l.x, r.y - l.y) / w;
-        }
-        double noseYRatio = nose != null ? (nose.getPosition().y - face.getBoundingBox().top) / h : 0.55;
-        return Arrays.asList(
-                Math.round(eyeDistRatio * 1000.0) / 1000.0,
-                Math.round(noseYRatio * 1000.0) / 1000.0,
-                Math.round((w / h) * 1000.0) / 1000.0
-        );
+        worker.shutdown();
     }
 
     public static void deleteTempPhoto(String path) {
-        if (path != null && !path.trim().isEmpty()) {
-            File f = new File(path);
-            if (f.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                f.delete();
-            }
-        }
+        if (path != null && !path.isEmpty()) new File(path).delete();
     }
 }

@@ -22,7 +22,9 @@
 ```powershell
 cd infra
 Copy-Item .env.example .env
-# Khởi chạy toàn bộ PostgreSQL + Redis + Adminer + Backend Docker (mặc định dùng dev-stub; đổi BACKEND_PROFILE=default khi M2/M3 nối DB thật)
+# Demo giao diện với backend dev-stub mặc định
 docker compose up --build -d
 ```
+Để chạy luồng sinh trắc thật, đặt `BACKEND_PROFILE=default` và `APP_BIOMETRICS_ENABLED=true` trong cấu hình Compose. Cấp `APP_BIOMETRICS_KEY_ID` và `APP_BIOMETRICS_KEYS` qua cấu hình bí mật, sau đó chạy lại `docker compose up --build -d`. Đăng ký và xác minh trên điện thoại cần adapter M2 cho JWT, khóa công khai của thiết bị và audit. [Điều kiện tích hợp và cấu hình keyring](docs/MEMBER_3_TRACKING.md#4-cấu-hình-và-phần-còn-phụ-thuộc)
+
 *(Dự án là đồ án môn học nên chỉ cần đóng gói Docker Compose để demo local, không cấu hình K8s/Cloud Deploy production.)*

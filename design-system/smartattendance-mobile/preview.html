@@ -528,7 +528,7 @@
       { id: '04', cat: 'CORE', title: '04 · Vé điện tử Vào ca', xml: 'dialog_attendance_ticket.xml', note: 'BottomSheet 6 dòng bằng chứng chấm công hợp lệ' },
       { id: '05', cat: 'CORE', title: '05 · Cảnh báo 3 yếu tố', xml: 'dialog_attendance_error.xml', note: 'Bắt Fake GPS / Sai Wi-Fi / Quá 30° kèm nút Giải trình' },
       { id: '06', cat: 'CORE', title: '06 · Nghỉ & Ra ngoài tạm', xml: 'activity_break_temp_out.xml', note: 'Tạm dừng Heartbeat GPS hợp lệ khi nghỉ giữa ca / mua đồ' },
-      { id: '07', cat: 'CORE', title: '07 · Lịch sử & Sync FIFO', xml: 'activity_in_out_history.xml', note: 'Log quét mặt trong ngày + Hàng đợi Offline Sync FIFO' },
+      { id: '07', cat: 'CORE', title: '07 · Lịch sử & Sync FIFO', xml: 'activity_in_out_history.xml', note: 'Lịch sử chấm công trong ngày + Hàng đợi Offline Sync FIFO' },
       { id: '08', cat: 'WORK', title: '08 · Tạo đơn từ', xml: 'activity_request_menu.xml', note: 'Nghỉ phép, Tăng ca OT, Đổi ca, Nghỉ việc' },
       { id: '09', cat: 'WORK', title: '09 · Lịch sử đơn từ', xml: 'activity_request_history.xml', note: 'Theo dõi trạng thái Chờ duyệt / Đã duyệt / Từ chối' },
       { id: '10', cat: 'MGR',  title: '10 · Phê duyệt RBAC', xml: 'activity_approval_list.xml', note: 'Chỉ hiện với OWNER/MANAGER · Lọc đơn & duyệt nhanh' },
@@ -536,12 +536,12 @@
       { id: '12', cat: 'WORK', title: '12 · Phiếu lương 3 trục', xml: 'activity_payslip.xml', note: 'Nhân viên chỉ thấy đúng chế độ hợp đồng; Quản lý chuyển tab + BLLĐ 2019' },
       { id: '13', cat: 'ACC',  title: '13 · Danh bạ nội bộ', xml: 'activity_internal_directory.xml', note: 'Tìm kiếm nhanh nhân sự Văn phòng & Chuỗi Cafe' },
       { id: '14', cat: 'ACC',  title: '14 · Hồ sơ & Tiện ích', xml: 'activity_profile.xml', note: 'Thông tin cá nhân, Face ID gốc, Bảo mật, Đăng xuất' },
-      { id: '15', cat: 'WORK', title: '15 · Giải trình công', xml: 'activity_attendance_correction.xml', note: 'Gửi giải trình rời vùng kèm ảnh hóa đơn / minh chứng' },
+      { id: '15', cat: 'WORK', title: '15 · Giải trình công', xml: 'activity_attendance_correction.xml', note: 'Giải trình theo ca, giờ đề nghị và lý do. Ảnh tùy chọn khi quá hạn đồng bộ hoặc mất máy cũ' },
       { id: '16', cat: 'WORK', title: '16 · Lịch ca tuần (6 mẫu)', xml: 'activity_weekly_shift_schedule.xml', note: 'Hiển thị cả Ca cố định, Xoay ca 8h FT, Ca gãy, Ca ngắn 4h, Ca mở, Flex' },
       { id: '17', cat: 'WORK', title: '17 · Xin đổi ca', xml: 'activity_shift_swap.xml', note: 'Chọn ca gốc và đồng nghiệp nhận ca thay thế' },
       { id: '18', cat: 'MGR',  title: '18 · Chi tiết duyệt & Ảnh', xml: 'activity_approval_detail.xml', note: 'Xem ảnh bằng chứng hóa đơn + Optimistic Locking 409' },
       { id: '19', cat: 'MGR',  title: '19 · Hiện diện trực tiếp', xml: 'activity_manager_live_presence.xml', note: 'Theo dõi nhân sự trong ca / nghỉ / cảnh báo rời vùng' },
-      { id: '20', cat: 'ACC',  title: '20 · Đăng ký Khuôn mặt', xml: 'activity_face_enrollment.xml', note: 'Onboarding 3 góc mặt MLKit chuẩn hóa Vector gốc' },
+      { id: '20', cat: 'ACC',  title: '20 · Đăng ký Khuôn mặt', xml: 'activity_face_enrollment.xml', note: 'Quét liên tục và gửi hồ sơ có chữ ký đến máy chủ' },
       { id: '21', cat: 'ACC',  title: '21 · Cài đặt & Đổi MK', xml: 'activity_settings_security.xml', note: 'Đổi mật khẩu, khóa thiết bị Device ID duy nhất' },
       { id: '22', cat: 'ACC',  title: '22 · Chi tiết Hồ sơ', xml: 'activity_personal_profile_detail.xml', note: 'Mã NV, Chi nhánh, Loại hợp đồng Full-time / Part-time' },
       { id: '23', cat: 'ACC',  title: '23 · Trung tâm Thông báo', xml: 'activity_notifications.xml', note: 'Nhắc vào ca, kết quả duyệt đơn, Dead-letter Sync' },
@@ -653,7 +653,7 @@
           </div>
         </div>
         <div class="m-card dark" style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;">
-          <div class="m-head"><span>1. Khuôn mặt + Liveness</span><span style="color:#4ADE80;font-weight:700;">✓ Khớp 98.4%</span></div>
+          <div class="m-head"><span>1. Khuôn mặt + Liveness</span><span style="color:#4ADE80;font-weight:700;">Chờ máy chủ so khớp 1:1</span></div>
           <div class="m-head"><span>2. GPS 4 tầng (Haversine)</span><span style="color:#4ADE80;font-weight:700;">✓ 38m / 150m</span></div>
           <div class="m-head"><span>3. Wi-Fi BSSID</span><span style="color:#4ADE80;font-weight:700;">✓ Cafe_Q1_5G</span></div>
         </div>
@@ -796,7 +796,7 @@
           <span>›</span>
         </div>
         <div class="m-card" style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;">
-          <div class="m-head" style="cursor:pointer;" onclick="openScreen('20')"><span>🙂 Đăng ký lại khuôn mặt gốc</span><span>›</span></div>
+          <div class="m-head" style="cursor:pointer;" onclick="toast('Yêu cầu đã gửi quản lý trong bản minh họa')"><span>🙂 Yêu cầu đăng ký lại khuôn mặt</span><span>›</span></div>
           <div class="m-head" style="cursor:pointer;" onclick="openScreen('12')"><span>₫ Phiếu lương &amp; Hợp đồng</span><span>›</span></div>
           <div class="m-head" style="cursor:pointer;" onclick="openScreen('21')"><span>🔒 Bảo mật &amp; Đổi mật khẩu</span><span>›</span></div>
           <div class="m-head" style="cursor:pointer;" onclick="openScreen('23')"><span>🔔 Thông báo hệ thống</span><span>›</span></div>
@@ -807,9 +807,12 @@
         <div class="m-head">${backBtn('02')}<b style="font-size:14px;">Giải trình vi phạm công</b><span></span></div>
         <div class="m-card danger-soft" style="font-size:11.5px;"><b>Cảnh báo lúc 10:15 – 10:42 (27 phút)</b><br/>Rời vùng Geofence khi chưa bấm Ra ngoài tạm.</div>
         <div class="m-card" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+          <b>Ca đã xếp và giờ cần bổ sung</b>
+          <div>Ca chiều 13:00–17:00 · Giờ ra đề nghị 17:00</div>
           <b>Lý do giải trình</b>
           <div style="background:var(--muted);padding:10px;border-radius:10px;">Quán hết đá đột xuất nên chạy ra đại lý mua gấp, có chụp hóa đơn.</div>
           <div style="border:1px dashed var(--border-strong);border-radius:10px;padding:12px;text-align:center;color:var(--ink-muted);">📎 hoa_don_mua_da_0112.jpg (1.2 MB)</div>
+          <div>Ảnh tùy chọn khi quá hạn đồng bộ hoặc mất máy cũ đã được duyệt đổi.</div>
           <button class="m-btn m-btn-primary" onclick="openScreen('09');toast('Đã gửi giải trình lên Quản lý')">Gửi giải trình ngay</button>
         </div>`;
 
@@ -846,9 +849,9 @@
         <div class="m-card" style="font-size:12px;"><div class="m-head"><b>Đỗ Minh Quân</b><span class="m-pill success">Đang trong ca</span></div><div style="font-size:11px;color:var(--ink-muted);margin-top:3px;">Văn phòng HQ · Office_HQ_5G</div></div>`;
 
       if (id === '20') return `
-        <div class="m-head"><button class="m-back" style="background:#18181B;color:#fff;border-color:#27272A;" onclick="openScreen('14')">←</button><b style="font-size:13px;">Đăng ký Khuôn mặt gốc</b><span class="m-pill dark-teal">1 / 3 góc</span></div>
-        <div style="flex:1;display:grid;place-items:center;"><div style="width:170px;height:220px;border-radius:999px;border:3px solid #0D9488;display:grid;place-items:center;text-align:center;color:#CCFBF1;font-size:12px;">Nhìn thẳng Camera<br/>không đeo khẩu trang</div></div>
-        <button class="m-btn m-btn-primary" onclick="openScreen('14');toast('Đã lưu Vector khuôn mặt an toàn')">Lưu Vector khuôn mặt</button>`;
+        <div class="m-head"><button class="m-back" style="background:#18181B;color:#fff;border-color:#27272A;" onclick="openScreen('14')">←</button><b style="font-size:13px;">Đăng ký Khuôn mặt gốc</b><span class="m-pill dark-teal">Quét liên tục</span></div>
+        <div style="flex:1;display:grid;place-items:center;"><div style="width:170px;height:220px;border-radius:999px;border:3px solid #0D9488;display:grid;place-items:center;text-align:center;color:#CCFBF1;font-size:12px;">Nhìn thẳng rồi quay đầu theo hướng dẫn</div></div>
+        <button class="m-btn m-btn-primary" onclick="toast('Đã quét. Chờ máy chủ xác nhận hồ sơ')">Bắt đầu quét</button>`;
 
       if (id === '21') return `
         <div class="m-head">${backBtn('14')}<b style="font-size:14px;">Cài đặt &amp; Bảo mật</b><span></span></div>

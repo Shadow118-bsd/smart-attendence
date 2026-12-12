@@ -6,6 +6,8 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 /**
  * CI Architecture Gate: Ngăn tuyệt đối các module truy cập trực tiếp vào gói internal/ của module khác.
@@ -13,6 +15,24 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  */
 @AnalyzeClasses(packages = "com.smartattendance", importOptions = ImportOption.DoNotIncludeTests.class)
 public class ModuleBoundaryArchitectureTest {
+
+    @ArchTest
+    static final ArchRule biometrics_internals_are_private = noClasses()
+            .that().resideOutsideOfPackage("..modules.biometrics..")
+            .should().dependOnClassesThat().resideInAPackage("..modules.biometrics.internal..");
+
+    @ArchTest
+    static final ArchRule attendance_internals_are_private = noClasses()
+            .that().resideOutsideOfPackage("..modules.attendance..")
+            .should().dependOnClassesThat().resideInAPackage("..modules.attendance.internal..");
+
+    @ArchTest
+    static final ArchRule feature_modules_are_acyclic = slices().matching("..modules.(*)..").should().beFreeOfCycles();
+
+    @ArchTest
+    static final ArchRule m3_domain_stays_framework_free = classes()
+            .that().resideInAnyPackage("..biometrics.internal.domain..", "..attendance.internal.domain..")
+            .should().onlyDependOnClassesThat().resideInAnyPackage("java..", "..contracts..", "..internal.domain..");
 
     @ArchTest
     static final ArchRule modules_must_not_access_other_module_internals =

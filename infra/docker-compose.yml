@@ -44,6 +44,9 @@ services:
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: ${BACKEND_PROFILE:-dev-stub}
+      APP_BIOMETRICS_ENABLED: ${APP_BIOMETRICS_ENABLED:-false}
+      APP_BIOMETRICS_KEY_ID: ${APP_BIOMETRICS_KEY_ID:-}
+      APP_BIOMETRICS_KEYS: ${APP_BIOMETRICS_KEYS:-}
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-smart_attendance_v2}
       DB_USERNAME: ${POSTGRES_USER:-sa_app}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-change_me_local_only}

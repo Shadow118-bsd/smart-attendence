@@ -1,0 +1,46 @@
+name: M3 backend verification
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/m3-backend.yml'
+      - 'docs/API_CONTRACTS.md'
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: m3_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: m3_test_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d m3_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      M3_TEST_POSTGRES_URL: jdbc:postgresql://localhost:5432/m3_test
+      M3_TEST_POSTGRES_USER: postgres
+      M3_TEST_POSTGRES_PASSWORD: m3_test_only
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Run backend, API, PostgreSQL and architecture tests
+        run: mvn --batch-mode --no-transfer-progress verify

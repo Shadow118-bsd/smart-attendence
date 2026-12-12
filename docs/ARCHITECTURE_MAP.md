@@ -76,20 +76,21 @@ flowchart LR
 sequenceDiagram
   autonumber
   participant MobileApp as App Android
-  participant BackendAPI as Spring Boot API
+  participant Attendance as Attendance (Spring Boot API)
   participant Biometrics as Sinh Trắc 1:1
   participant PostgresDB as PostgreSQL
   participant LocalQueue as Room DB Offline
-  MobileApp->>MobileApp: Thu thập GPS 4 tầng, Wi-Fi BSSID & MLKit Face Pose/Liveness
+  MobileApp->>MobileApp: Thu thập GPS, Wi-Fi BSSID và lượt quét mặt liên tục
   alt Tiền kiểm cục bộ KHÔNG đạt
     MobileApp->>MobileApp: Xóa ảnh tạm ngay (Zero-Trash) & báo nguyên nhân lỗi
   else Tiền kiểm đạt & thiết bị ĐANG CÓ MẠNG
-    MobileApp->>BackendAPI: Gửi Check-in (JWT, DeviceId, eventId, clientSessionId, shiftId)
-    BackendAPI->>Biometrics: Kiểm tra Device Binding, Geofence chi nhánh & Face 1:1
-    BackendAPI->>PostgresDB: Mở phiên chấm công (ACID) & ghi Audit Log 6 trường
-    BackendAPI-->>MobileApp: Trả sessionId & BreakPolicy, bật Vé điện tử
+    MobileApp->>Attendance: Gửi check-in kèm định danh ca, GPS, Wi-Fi và FaceEvidence có chữ ký
+    Attendance->>Attendance: Kiểm tra GPS trong geofence và BSSID Wi-Fi của chi nhánh
+    Attendance->>Biometrics: Kiểm tra thiết bị đã liên kết và xác minh khuôn mặt 1:1
+    Attendance->>PostgresDB: Mở phiên chấm công (ACID) & ghi Audit Log 6 trường
+    Attendance-->>MobileApp: Trả sessionId & BreakPolicy, bật Vé điện tử
   else Mất mạng hoặc Server lỗi 5xx / Timeout
-    MobileApp->>LocalQueue: Lưu hàng đợi FIFO kèm clientSessionId để SyncWorker đẩy bù
+    MobileApp->>LocalQueue: Lưu bằng chứng đã mã hóa trong hàng đợi FIFO, giữ eventId và clientSessionId
   end
 ```
 
@@ -129,12 +130,14 @@ stateDiagram-v2
   Scheduled --> Present : Check-in 3 yếu tố hợp lệ
   Present --> OnBreak : Vào giờ nghỉ giữa ca
   OnBreak --> Present : Hết giờ nghỉ giữa ca
-  Present --> TemporarilyAway : Xin ra ngoài hoặc rời vùng
-  TemporarilyAway --> Present : Quay lại chi nhánh hợp lệ
-  TemporarilyAway --> OutOfBounds : Vắng quá hạn không phép
+  Present --> TemporarilyAway : Xin ra ngoài tạm thời
+  TemporarilyAway --> Present : TEMP_IN đã xác minh
+  Present --> OutOfBounds : Heartbeat báo ngoài vùng
   OutOfBounds --> Present : Quay lại vùng làm việc
   Present --> CheckedOut : Check-out thành công
   Present --> PendingCorrection : Quên Check-out (tự đóng ca)
+  PendingCorrection --> CheckedOut : Check-out trong hạn, bảng công còn sửa được
+  PendingCorrection --> PendingCorrection : Check-out trong hạn, tự chuyển quản lý nếu bảng công đã duyệt điều chỉnh hoặc đã chốt
   PendingCorrection --> CheckedOut : Quản lý duyệt giải trình
 ```
 
@@ -143,12 +146,14 @@ stateDiagram-v2
 | **Đã xếp ca** | **Đang làm việc** | Check-in 3 yếu tố hợp lệ | DeviceBound && WifiBssidMatch && GpsInBranchRadius && !isMock && FaceMatch >= 0.85 |
 | **Đang làm việc** | **Đang nghỉ giữa ca** | Vào giờ nghỉ giữa ca | BreakPolicy == FIXED_WINDOW (Auto) \|\| FLEXIBLE_DURATION (StartBreak) |
 | **Đang nghỉ giữa ca** | **Đang làm việc** | Hết giờ nghỉ giữa ca | EndBreak \|\| BreakWindowEnded |
-| **Đang làm việc** | **Ra ngoài tạm thời** | Xin ra ngoài hoặc rời vùng | TEMP_OUT(FaceID + Reason) \|\| HeartbeatOutsideBranch |
-| **Ra ngoài tạm thời** | **Đang làm việc** | Quay lại chi nhánh hợp lệ | TEMP_IN(Strict 3-Factor) \|\| HeartbeatBackInside |
-| **Ra ngoài tạm thời** | **Vượt ranh giới (Vi phạm)** | Vắng quá hạn không phép | AwayMinutes > GraceMinutes && !hasTempOut && !isOnBreak |
+| **Đang làm việc** | **Ra ngoài tạm thời** | Xin ra ngoài tạm thời | TEMP_OUT với thiết bị liên kết, lượt quét mới và lý do |
+| **Ra ngoài tạm thời** | **Đang làm việc** | TEMP_IN đã xác minh | TEMP_IN với lượt quét mới, thiết bị hợp lệ và GPS/Wi-Fi đúng chi nhánh của phiên |
+| **Đang làm việc** | **Vượt ranh giới (Vi phạm)** | Heartbeat báo ngoài vùng | Heartbeat đang bật và điện thoại ngoài vùng của chi nhánh |
 | **Vượt ranh giới (Vi phạm)** | **Đang làm việc** | Quay lại vùng làm việc | HeartbeatBackInsideBranch |
 | **Đang làm việc** | **Đã kết thúc ca** | Check-out thành công | CheckOutVerified(sessionId) -> StopMonitoring && UnlockNextSplitShift |
-| **Đang làm việc** | **Chờ giải trình công** | Quên Check-out (tự đóng ca) | AutoCloseTimeout -> EmployeeSubmitsAttendanceCorrection |
+| **Đang làm việc** | **Chờ giải trình công** | Quên Check-out (tự đóng ca) | Đến giờ tự đóng ca |
+| **Chờ giải trình công** | **Đã kết thúc ca** | Check-out đến trong hạn, bảng công còn sửa được | Check-out hợp lệ trong hạn 24 giờ từ giờ kết thúc ca theo lịch. Ghi giờ quét và bỏ trạng thái chờ giải trình. |
+| **Chờ giải trình công** | **Chờ giải trình công** | Check-out đến trong hạn, bảng công đã duyệt điều chỉnh hoặc đã chốt | Tự chuyển lượt check-out cho quản lý xem xét. Nhân viên thực hiện check-out như bình thường. |
 | **Chờ giải trình công** | **Đã kết thúc ca** | Quản lý duyệt giải trình | ManagerApprovedCorrection && AuditLogRecorded |
 
 ## 4. Active Rules vs Disabled Packs (Anti-Context-Rot)

@@ -1,22 +1,24 @@
 package com.smartattendance.mobile.core.network;
 
-import java.util.List;
-
 import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.POST;
 import retrofit2.http.PUT;
 import retrofit2.http.Path;
 
+import java.util.List;
+
 /**
- * Retrofit contract cho Slice 1 — khớp 100% docs/API_CONTRACTS.md
- * và Backend Stub (com.smartattendance.stub.Slice1StubController).
+ * Retrofit contract cho Slice 1 — khớp 100% docs/API_CONTRACTS.md và Backend Stub
+ * (com.smartattendance.stub.Slice1StubController).
  */
 public interface Slice1Api {
 
     class LoginRequest {
         public final String email;
         public final String password;
+        public String devicePublicKey;
+
         public LoginRequest(String email, String password) {
             this.email = email;
             this.password = password;
@@ -25,6 +27,7 @@ public interface Slice1Api {
 
     class RefreshRequest {
         public final String refreshToken;
+
         public RefreshRequest(String refreshToken) {
             this.refreshToken = refreshToken;
         }
@@ -35,7 +38,12 @@ public interface Slice1Api {
         public final double longitude;
         public final int geofenceRadiusMeters;
         public final List<String> approvedBssids;
-        public BranchLocationWifiRequest(double latitude, double longitude, int geofenceRadiusMeters, List<String> approvedBssids) {
+
+        public BranchLocationWifiRequest(
+                double latitude,
+                double longitude,
+                int geofenceRadiusMeters,
+                List<String> approvedBssids) {
             this.latitude = latitude;
             this.longitude = longitude;
             this.geofenceRadiusMeters = geofenceRadiusMeters;
@@ -44,13 +52,10 @@ public interface Slice1Api {
     }
 
     class FaceEnrollRequest {
-        public final boolean livenessPassed;
-        public final List<Double> faceEmbedding;
-        public final String modelVersion;
-        public FaceEnrollRequest(boolean livenessPassed, List<Double> faceEmbedding, String modelVersion) {
-            this.livenessPassed = livenessPassed;
-            this.faceEmbedding = faceEmbedding;
-            this.modelVersion = modelVersion;
+        public com.smartattendance.mobile.core.evidence.SignedFace face;
+
+        public FaceEnrollRequest(com.smartattendance.mobile.core.evidence.SignedFace face) {
+            this.face = face;
         }
     }
 
@@ -87,6 +92,7 @@ public interface Slice1Api {
 
     class FaceEnrollData {
         public String faceProfileId;
+        public boolean reenrollmentApproved;
         public String status;
         public String modelVersion;
     }
@@ -99,10 +105,12 @@ public interface Slice1Api {
 
     @PUT("branches/{branchId}/location-wifi")
     Call<ApiEnvelope<BranchDto>> updateBranchLocationWifi(
-            @Path("branchId") String branchId,
-            @Body BranchLocationWifiRequest request
-    );
+            @Path("branchId") String branchId, @Body BranchLocationWifiRequest request);
+
+    @retrofit2.http.GET("biometrics/status")
+    Call<ApiEnvelope<FaceEnrollData>> faceStatus();
 
     @POST("biometrics/enroll")
-    Call<ApiEnvelope<FaceEnrollData>> enrollFace(@Body FaceEnrollRequest request);
+    Call<ApiEnvelope<FaceEnrollData>> enrollFace(
+            @retrofit2.http.Header("Idempotency-Key") String key, @Body FaceEnrollRequest request);
 }

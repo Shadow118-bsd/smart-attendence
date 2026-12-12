@@ -26,11 +26,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Màn hình 07 / In-Out History & Offline Sync (Figma):
- * - Header nút quay lại + pill ngày
- * - Banner cloud-off cảnh báo lượt chấm công lưu tạm
- * - Thẻ log kèm 3 badge xanh (Wi-Fi ✓, GPS ✓, Face ✓) + tên Wi-Fi
- * - Tuân thủ REQ-UX-COPY: không hiển thị enum thô CHECK_IN/CHECK_OUT
+ * Màn hình 07 / In-Out History & Offline Sync (Figma): - Header nút quay lại + pill ngày - Banner
+ * cloud-off cảnh báo lượt chấm công lưu tạm - Thẻ log kèm 3 badge xanh (Wi-Fi ✓, GPS ✓, Face ✓) +
+ * tên Wi-Fi - Tuân thủ REQ-UX-COPY: không hiển thị enum thô CHECK_IN/CHECK_OUT
  */
 public class InOutHistoryActivity extends AppCompatActivity {
     private ActivityInOutHistoryBinding binding;
@@ -42,40 +40,73 @@ public class InOutHistoryActivity extends AppCompatActivity {
         setContentView(binding.getRoot());
 
         binding.btnBackHistory.setOnClickListener(v -> finish());
-        binding.tvHistoryDatePill.setText(new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(new Date()));
-        binding.btnRetrySyncNow.setOnClickListener(v -> {
-            SyncWorker.enqueueNow(this);
-            Toast.makeText(this, "Đang đồng bộ dữ liệu chấm công...", Toast.LENGTH_SHORT).show();
-            loadHistory();
-        });
+        binding.tvHistoryDatePill.setText(
+                new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(new Date()));
+        binding.btnRetrySyncNow.setOnClickListener(
+                v -> {
+                    SyncWorker.enqueueNow(this);
+                    Toast.makeText(this, "Đang đồng bộ dữ liệu chấm công...", Toast.LENGTH_SHORT)
+                            .show();
+                    loadHistory();
+                });
 
         loadHistory();
     }
 
     private void loadHistory() {
-        new Thread(() -> {
-            SmartAttendanceDao dao = SmartAttendanceDb.getInstance(this).dao();
-            List<AttendanceRecordEntity> records = dao.getAllRecordsDesc();
-            List<PendingEventEntity> pending = dao.getPendingEventsFifo();
-            int deadLetter = dao.countFailedDeadLetterEvents();
+        new Thread(
+                        () -> {
+                            SmartAttendanceDao dao = SmartAttendanceDb.getInstance(this).dao();
+                            List<AttendanceRecordEntity> records = dao.getAllRecordsDesc();
+                            List<PendingEventEntity> pending = dao.getPendingEventsFifo();
+                            int deadLetter = dao.countFailedDeadLetterEvents();
 
-            Map<String, String> pendingMap = new HashMap<>();
-            if (pending != null) {
-                for (PendingEventEntity p : pending) {
-                    pendingMap.put(p.eventId, p.status);
-                }
-            }
+                            Map<String, String> pendingMap = new HashMap<>();
+                            for (String id : dao.checkoutsSentForReview()) pendingMap.put(id, "PENDING_REVIEW");
+                            if (pending != null) {
+                                for (PendingEventEntity p : pending) {
+                                    pendingMap.put(p.eventId, p.status);
+                                }
+                            }
 
-            runOnUiThread(() -> render(records, pending != null ? pending.size() : 0, deadLetter, pendingMap));
-        }).start();
+                            for (PendingEventEntity failed : dao.failedEvents()) {
+                                String reason = failed.payloadJson;
+                                // Legacy dead letters may contain the original request.
+                                pendingMap.put(
+                                        failed.eventId,
+                                        reason != null && reason.startsWith("Đã quá hạn")
+                                                ? "EXPIRED"
+                                                : "FAILED");
+                            }
+                            runOnUiThread(
+                                    () ->
+                                            render(
+                                                    records,
+                                                    pending != null ? pending.size() : 0,
+                                                    deadLetter,
+                                                    pendingMap));
+                        })
+                .start();
     }
 
-    private void render(List<AttendanceRecordEntity> records, int pendingCount, int deadLetterCount, Map<String, String> pendingMap) {
+    private void render(
+            List<AttendanceRecordEntity> records,
+            int pendingCount,
+            int deadLetterCount,
+            Map<String, String> pendingMap) {
         if (pendingCount > 0 || deadLetterCount > 0) {
             binding.offlineBannerBox.setVisibility(View.VISIBLE);
-            binding.tvOfflineBanner.setText(deadLetterCount > 0
-                    ? "Có " + deadLetterCount + " lượt chấm công chưa gửi được sau nhiều lần thử. Vui lòng gửi giải trình công."
-                    : "Có " + pendingCount + " lượt chấm công lưu tạm trên máy và sẽ tự động gửi lên hệ thống ngay khi có mạng (trong vòng 24 giờ).");
+            binding.tvOfflineBanner.setText(
+                    deadLetterCount > 0
+                            ? "Có "
+                                    + deadLetterCount
+                                    + " lượt chấm công chưa gửi được sau nhiều lần thử. Vui lòng"
+                                    + " gửi giải trình công."
+                            : "Có "
+                                    + pendingCount
+                                    + " lượt chấm công lưu tạm trên máy và sẽ tự động gửi lên hệ"
+                                    + " thống ngay khi có mạng (hạn gửi bù là 24 giờ từ khi ca kết"
+                                    + " thúc theo lịch).");
         } else {
             binding.offlineBannerBox.setVisibility(View.GONE);
         }
@@ -91,18 +122,21 @@ public class InOutHistoryActivity extends AppCompatActivity {
         }
 
         for (AttendanceRecordEntity rec : records) {
-            boolean isWaitingSync = pendingMap.containsKey(rec.eventId);
-            binding.containerHistoryCards.addView(buildRecordCard(rec, isWaitingSync));
+            String state = pendingMap.get(rec.eventId);
+            binding.containerHistoryCards.addView(buildRecordCard(rec, state));
         }
     }
 
-    private View buildRecordCard(AttendanceRecordEntity rec, boolean isWaitingSync) {
+    private View buildRecordCard(AttendanceRecordEntity rec, String state) {
+        boolean isWaitingSync = state != null;
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackgroundResource(R.drawable.bg_card_zinc);
         card.setPadding(36, 30, 36, 30);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams lp =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = 24;
         card.setLayoutParams(lp);
 
@@ -112,15 +146,24 @@ public class InOutHistoryActivity extends AppCompatActivity {
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView tvShift = new TextView(this);
-        tvShift.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tvShift.setLayoutParams(
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         tvShift.setText("CA LÀM VIỆC • " + (rec.dateStr != null ? rec.dateStr : ""));
         tvShift.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         tvShift.setTextSize(11f);
 
         TextView pillStatus = new TextView(this);
-        pillStatus.setText(isWaitingSync ? "• Chờ gửi" : "• Đã đồng bộ");
-        pillStatus.setBackgroundResource(isWaitingSync ? R.drawable.bg_pill_warning : R.drawable.bg_pill_success);
-        pillStatus.setTextColor(ContextCompat.getColor(this, isWaitingSync ? R.color.warning_dark : R.color.success_dark));
+        pillStatus.setText(
+                "PENDING_REVIEW".equals(state) ? "• Đã chuyển quản lý xem xét" : "EXPIRED".equals(state)
+                        ? "• Đã quá hạn đồng bộ"
+                        : "FAILED".equals(state)
+                                ? "• Cần giải trình"
+                                : isWaitingSync ? "• Chờ máy chủ xác nhận" : "• Đã đồng bộ");
+        pillStatus.setBackgroundResource(
+                isWaitingSync ? R.drawable.bg_pill_warning : R.drawable.bg_pill_success);
+        pillStatus.setTextColor(
+                ContextCompat.getColor(
+                        this, isWaitingSync ? R.color.warning_dark : R.color.success_dark));
         pillStatus.setTextSize(11f);
         pillStatus.setPadding(24, 8, 24, 8);
 
@@ -135,9 +178,10 @@ public class InOutHistoryActivity extends AppCompatActivity {
         midRow.setPadding(0, 14, 0, 14);
 
         TextView tvAction = new TextView(this);
-        tvAction.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tvAction.setLayoutParams(
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         String label = humanActionLabel(rec.eventType);
-        tvAction.setText(isWaitingSync ? label + " (Lưu tạm)" : label);
+        tvAction.setText(isWaitingSync && !"PENDING_REVIEW".equals(state) ? label + " (Lưu tạm)" : label);
         tvAction.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         tvAction.setTextSize(15f);
         tvAction.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -175,12 +219,16 @@ public class InOutHistoryActivity extends AppCompatActivity {
     private TextView makeFactorPill(String name, boolean passed) {
         TextView pill = new TextView(this);
         pill.setText(name + (passed ? " ✓" : " ✕"));
-        pill.setBackgroundResource(passed ? R.drawable.bg_pill_success : R.drawable.bg_pill_warning);
-        pill.setTextColor(ContextCompat.getColor(this, passed ? R.color.success_dark : R.color.warning_dark));
+        pill.setBackgroundResource(
+                passed ? R.drawable.bg_pill_success : R.drawable.bg_pill_warning);
+        pill.setTextColor(
+                ContextCompat.getColor(this, passed ? R.color.success_dark : R.color.warning_dark));
         pill.setTextSize(11f);
         pill.setPadding(20, 8, 20, 8);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams lp =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = 14;
         pill.setLayoutParams(lp);
         return pill;
@@ -189,13 +237,20 @@ public class InOutHistoryActivity extends AppCompatActivity {
     public static String humanActionLabel(String eventType) {
         if (eventType == null) return "Chấm công";
         switch (eventType) {
-            case "CHECK_IN": return "Vào ca làm việc";
-            case "CHECK_OUT": return "Ra ca làm việc";
-            case "BREAK_START": return "Bắt đầu nghỉ giữa ca";
-            case "BREAK_END": return "Kết thúc nghỉ giữa ca";
-            case "TEMP_OUT": return "Ra ngoài tạm thời";
-            case "TEMP_IN": return "Quay lại làm việc";
-            default: return "Ghi nhận hiện diện";
+            case "CHECK_IN":
+                return "Vào ca làm việc";
+            case "CHECK_OUT":
+                return "Ra ca làm việc";
+            case "BREAK_START":
+                return "Bắt đầu nghỉ giữa ca";
+            case "BREAK_END":
+                return "Kết thúc nghỉ giữa ca";
+            case "TEMP_OUT":
+                return "Ra ngoài tạm thời";
+            case "TEMP_IN":
+                return "Quay lại làm việc";
+            default:
+                return "Ghi nhận hiện diện";
         }
     }
 }
