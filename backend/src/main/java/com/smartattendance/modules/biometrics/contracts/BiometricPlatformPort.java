@@ -24,5 +24,7 @@ public interface BiometricPlatformPort {
     record Actor(UUID tenantId, UUID userId) {}
 
     record AuditEntry(UUID actor, String action, UUID resource, Instant timestamp,
-                      String result, Map<String, String> context) {}
+                      String result, Map<String, String> context) {
+        public AuditEntry { context=Map.copyOf(context); }
+    }
 }

@@ -9,9 +9,19 @@ import com.smartattendance.modules.attendance.internal.application.AttendanceSer
 import com.smartattendance.modules.biometrics.contracts.BiometricPlatformPort;
 import com.smartattendance.modules.biometrics.contracts.BiometricReenrollmentPort;
 import com.smartattendance.modules.biometrics.contracts.FaceEvidence;
+import com.smartattendance.modules.payroll.contracts.PayrollAccess;
+import com.smartattendance.modules.payroll.contracts.PayrollContextPort;
+import com.smartattendance.modules.payroll.contracts.PayrollQueryPort;
+import com.smartattendance.modules.payroll.internal.application.Commands;
+import com.smartattendance.modules.payroll.internal.application.PayrollRunService;
+import com.smartattendance.modules.payroll.internal.infrastructure.PayrollStore;
+import com.smartattendance.modules.payroll.internal.infrastructure.Vault;
+import com.smartattendance.modules.attendance.contracts.AttendancePayrollPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -48,16 +58,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
-        "spring.datasource.url=${M3_TEST_POSTGRES_URL}",
-        "spring.datasource.username=${M3_TEST_POSTGRES_USER:postgres}",
-        "spring.datasource.password=${M3_TEST_POSTGRES_PASSWORD:}",
         "app.biometrics.enabled=true", "app.biometrics.model=fixture", "app.biometrics.dimensions=2",
         "app.biometrics.key-id=test-fixture", "app.biometrics.keys=test-fixture:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration"
 })
 @AutoConfigureMockMvc(addFilters = false)
-@EnabledIfEnvironmentVariable(named = "M3_TEST_POSTGRES_URL", matches = "jdbc:postgresql:.*")
+@EnabledIf("com.smartattendance.m3.M3TestDatabase#enabled")
 class M3PostgresTest {
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry properties) {
+        properties.add("spring.datasource.url", M3TestDatabase::url);
+        properties.add("spring.datasource.username", M3TestDatabase::user);
+        properties.add("spring.datasource.password", M3TestDatabase::password);
+    }
+
     @Autowired MockMvc api;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
@@ -65,6 +79,7 @@ class M3PostgresTest {
     @Autowired BiometricReenrollmentPort reenrollment;
     @Autowired AttendanceCorrectionPort corrections;
     @Autowired AttendanceService attendance;
+    @Autowired AttendancePayrollPort payrollAttendance;
     @Autowired Platform platform;
 
     private UUID tenant, user, manager, branch, device, shift;
@@ -94,6 +109,8 @@ class M3PostgresTest {
         platform.device = device;
         platform.key = (ECPublicKey) signingKey.getPublic();
         platform.review = false;
+        platform.lockLookup = null;
+        platform.forwarded = 0;
         platform.replaced = false;
         platform.failAudit = false;
         platform.queuedReviews = 0;
@@ -386,8 +403,7 @@ class M3PostgresTest {
     void migrationFromPopulatedV5KeepsOldCorrectionReadable() {
         String schema = "upgrade_" + UUID.randomUUID().toString().replace("-","");
         var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(
-                System.getenv("M3_TEST_POSTGRES_URL"), System.getenv().getOrDefault("M3_TEST_POSTGRES_USER","postgres"),
-                System.getenv().getOrDefault("M3_TEST_POSTGRES_PASSWORD",""));
+                M3TestDatabase.url(), M3TestDatabase.user(), M3TestDatabase.password());
         org.flywaydb.core.Flyway.configure().dataSource(source).schemas(schema).target("5").load().migrate();
         var config = new java.util.Properties();
         config.setProperty("currentSchema",schema);
@@ -621,6 +637,170 @@ class M3PostgresTest {
         }
     }
 
+    @Test
+    void signedEnrollmentConflictsAndEarlierCaptureCannotConsumeGrant() throws Exception {
+        UUID key=UUID.randomUUID();
+        send("/biometrics/enroll",key,Map.of("face",face("ENROLL",key,now,1,0,UUID.randomUUID())),200);
+        assertCode(send("/biometrics/enroll",key,Map.of("face",
+                face("ENROLL",key,now,0,1,UUID.randomUUID())),409),"IDEMPOTENCY_CONFLICT");
+        UUID approval=UUID.randomUUID();
+        tx.executeWithoutResult(x->reenrollment.approve(tenant,user,manager,approval));
+        UUID next=UUID.randomUUID();
+        assertCode(send("/biometrics/enroll",next,Map.of("face",
+                face("ENROLL",next,now.minusSeconds(1),0,1,UUID.randomUUID())),422),"INVALID_FACE_EVIDENCE");
+        assertCode(send("/biometrics/enroll",next,Map.of("face",
+                signedFace("ENROLL",next,Instant.now().truncatedTo(ChronoUnit.MILLIS),UUID.randomUUID(),
+                        "different-model",List.of(0f,1f))),422),"FACE_MODEL_MISMATCH");
+        assertCode(send("/biometrics/enroll",next,Map.of("face",
+                signedFace("ENROLL",next,Instant.now().truncatedTo(ChronoUnit.MILLIS),UUID.randomUUID(),
+                        "fixture",List.of(0f,1f,0f))),422),"FACE_MODEL_MISMATCH");
+        enroll(0,1,200);
+        assertThat(count("audit_logs")).isEqualTo(3);
+    }
+
+    @Test
+    void oneReplacementGrantHasExactlyOneConcurrentWinner() throws Exception {
+        enroll(1,0,200);
+        tx.executeWithoutResult(x->reenrollment.approve(tenant,user,manager,UUID.randomUUID()));
+        var gate=new java.util.concurrent.CyclicBarrier(2);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Integer> replace=()->{
+                UUID key=UUID.randomUUID();
+                var evidence=face("ENROLL",key,Instant.now().truncatedTo(ChronoUnit.MILLIS),0,1,UUID.randomUUID());
+                gate.await(10,java.util.concurrent.TimeUnit.SECONDS);
+                return call("/biometrics/enroll",key,Map.of("face",evidence)).getResponse().getStatus();
+            };
+            var attempts=pool.invokeAll(List.of(replace,replace),20,java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(List.of(attempts.get(0).get(),attempts.get(1).get())).containsExactlyInAnyOrder(200,409);
+            assertThat(jdbc.queryForObject("select revision from face_profiles where tenant_id=?",Long.class,tenant)).isEqualTo(2L);
+            assertThat(count("audit_logs")).isEqualTo(3);
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test
+    void competingCorrectionDecisionsApplyExactlyOnce() throws Exception {
+        var body=Map.of("workShiftId",shift,"reason","missing","kind","OTHER","evidenceId",platform.photo,
+                "requestedCheckIn",now.minusSeconds(300),"requestedCheckOut",now);
+        UUID id=UUID.fromString(data(send("/attendance/corrections",UUID.randomUUID(),body,200))
+                .path("correctionId").asText());
+        var pool=Executors.newFixedThreadPool(2);
+        var gate=new java.util.concurrent.CyclicBarrier(2);
+        try {
+            var attempts=List.of(true,false).stream().map(approve->pool.submit(()->{
+                gate.await(10,java.util.concurrent.TimeUnit.SECONDS);
+                try {
+                    tx.executeWithoutResult(x->corrections.decide(tenant,id,manager,0,approve,"reviewed"));
+                    return approve?"APPROVED":"REJECTED";
+                } catch (com.smartattendance.modules.attendance.internal.domain.AttendanceFailure failure) {
+                    return failure.code().name();
+                }
+            })).toList();
+            String status=attempts.get(0).get(15,java.util.concurrent.TimeUnit.SECONDS);
+            String other=attempts.get(1).get(15,java.util.concurrent.TimeUnit.SECONDS);
+            String stored=jdbc.queryForObject("select status from attendance_corrections where id=?",String.class,id);
+            assertThat(stored).isIn("APPROVED","REJECTED");
+            assertThat(List.of(status,other)).containsExactlyInAnyOrder(stored,"CORRECTION_VERSION_CONFLICT");
+            assertThat(count("attendance_sessions")).isEqualTo(stored.equals("APPROVED")?1:0);
+            assertThat(count("audit_logs")).isEqualTo(1);
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test
+    void delayedHeartbeatAndReplayDoNotOverrideNewerSignal() throws Exception {
+        enroll(1,0,200);
+        UUID client=UUID.randomUUID();
+        send("/attendance/check-in",null,action("CHECK_IN",client,branch,now.minusSeconds(1800),1,0),200);
+        var old=Map.of("eventId",UUID.randomUUID(),"clientSessionId",client,
+                "clientTimestamp",now.minusSeconds(360),"insideBranchGeofence",false);
+        send("/attendance/heartbeat",null,old,200);
+        send("/attendance/heartbeat",null,Map.of("eventId",UUID.randomUUID(),"clientSessionId",client,
+                "clientTimestamp",now.minusSeconds(180),"insideBranchGeofence",true),200);
+        send("/attendance/heartbeat",null,old,200);
+        assertCode(send("/attendance/heartbeat",null,Map.of("eventId",UUID.randomUUID(),"clientSessionId",client,
+                "clientTimestamp",now.minusSeconds(240),"insideBranchGeofence",false),422),"EVENT_OUT_OF_ORDER");
+        var pair=new com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.RosterPair(user,shift);
+        var current=attendance.presence(tenant,branch,List.of(pair),now).get(0);
+        assertThat(current.lastHeartbeatAt()).isEqualTo(now.minusSeconds(180));
+        assertThat(current.signalLost()).isFalse();
+        assertThat(count("attendance_events")).isEqualTo(3);
+    }
+
+    @Test
+    void shiftStartBurstKeepsOneSessionAndOneVerifiedEvent() throws Exception {
+        enroll(1,0,200);
+        var gate=new java.util.concurrent.CyclicBarrier(8);
+        var pool=Executors.newFixedThreadPool(8);
+        try {
+            var tasks=new java.util.ArrayList<java.util.concurrent.Callable<Integer>>();
+            for (int i=0;i<32;i++) {
+                var attempt=action("CHECK_IN",UUID.randomUUID(),branch,now,1,0);
+                tasks.add(()->{
+                    gate.await(15,java.util.concurrent.TimeUnit.SECONDS);
+                    return call("/attendance/check-in",null,attempt).getResponse().getStatus();
+                });
+            }
+            long start=System.nanoTime();
+            var results=pool.invokeAll(tasks,45,java.util.concurrent.TimeUnit.SECONDS);
+            int accepted=0;
+            for (var result:results) {
+                int code=result.get();
+                assertThat(code).isIn(200,409);
+                if (code==200) accepted++;
+            }
+            assertThat(accepted).isOne();
+            assertThat(count("attendance_sessions")).isOne();
+            assertThat(count("attendance_events")).isOne();
+            System.out.printf("M3 burst: 32 attempts, 8 workers, %d ms%n",(System.nanoTime()-start)/1_000_000);
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test
+    void lateExceptionUsesRealPayrollLockAndCannotReplaceSettledAttendance() throws Exception {
+        var from=java.time.LocalDate.of(2025,12,1);
+        var to=from.plusDays(30);
+        var start=Instant.parse("2025-12-01T08:00:00Z");
+        var end=start.plusSeconds(28800);
+        setShift(start,end);
+        var id=UUID.randomUUID();
+        jdbc.update("""
+            insert into attendance_sessions(id,tenant_id,work_shift_id,user_id,branch_id,status,check_in_at,check_out_at,
+                scheduled_start_at,scheduled_end_at,break_policy,last_event_at,worked_minutes)
+            values (?,?,?,?,?,'CHECKED_OUT',?,?,?,?,'NONE',?,480)
+            """,id,tenant,shift,user,branch,Timestamp.from(start),Timestamp.from(end),Timestamp.from(start),
+                Timestamp.from(end),Timestamp.from(end));
+        platform.visibleAt=now.minusSeconds(49*3600);
+        var form=Map.of("sessionId",id,"workShiftId",shift,"reason","fixture","requestedCheckOut",end.minusSeconds(3600),
+                "kind","OTHER","evidenceId",platform.photo,"lateSubmissionReason","late fixture");
+        var correction=UUID.fromString(data(send("/attendance/corrections",UUID.randomUUID(),form,200))
+                .path("correctionId").asText());
+        var admin=new PayrollAccess.Actor(tenant,manager,"ADMIN",Set.of(branch),null);
+        var employee=new PayrollAccess.Actor(tenant,user,"EMPLOYEE",Set.of(branch),device);
+        var source=org.mockito.Mockito.mock(PayrollContextPort.class);
+        var segment=new PayrollContextPort.Shift(shift,shift,branch,start,end,28800,28800,28800,
+                false,false,false,false,null,List.of(),List.of(),List.of());
+        var cycle=new PayrollContextPort.Cycle(user,branch,from,to,to,"MONTHLY_FIXED",List.of(segment),List.of(),List.of());
+        org.mockito.Mockito.when(source.branchesForAssignments(tenant,Set.of(user),from,to)).thenReturn(Set.of(branch));
+        for (boolean lock:List.of(false,true))
+            org.mockito.Mockito.when(source.load(admin,from,to,null,lock)).thenReturn(
+                    new PayrollContextPort.Snapshot("v",java.time.ZoneOffset.UTC,true,List.of(cycle)));
+        var service=new PayrollRunService(new PayrollStore(jdbc,new Vault(json,Base64.getEncoder().encodeToString(new byte[32]))),
+                payrollAttendance,source,mobile->mobile?employee:admin);
+        platform.lockLookup=service;
+        var policy=new Commands.Policy("fixture",Commands.Mode.MONTHLY_FIXED,java.math.BigDecimal.valueOf(12000000),
+                Commands.Rule.ACTUAL_MINUTES,from,to,List.of(user),0L);
+        tx.executeWithoutResult(x->service.policy(UUID.randomUUID(),policy,UUID.randomUUID()));
+        tx.executeWithoutResult(x->service.close(new Commands.Run(from,to,null,null,null),UUID.randomUUID()));
+        var before=service.slips(device);
+        assertThat(before).hasSize(1);
+        assertThat(before.get(0).regularMinutes()).isEqualTo(480);
+        tx.executeWithoutResult(x->corrections.decide(tenant,correction,manager,0,true));
+        assertThat(platform.forwarded).isOne();
+        assertThat(service.slips(device)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("select worked_minutes from attendance_sessions where id=?",Integer.class,id))
+                .isEqualTo(480);
+    }
+
     private void enroll(float x, float y, int status) throws Exception {
         UUID request = UUID.randomUUID();
         send("/biometrics/enroll", request, Map.of("face", face("ENROLL", request,
@@ -636,14 +816,21 @@ class M3PostgresTest {
     }
 
     private FaceEvidence face(String operation, UUID request, Instant captured, float x, float y, UUID capture) throws Exception {
-        byte[] vector = ByteBuffer.allocate(8).putFloat(x).putFloat(y).array();
+        return signedFace(operation,request,captured,capture,"fixture",List.of(x,y));
+    }
+
+    private FaceEvidence signedFace(String operation, UUID request, Instant captured, UUID capture,
+                                    String model,List<Float> values) throws Exception {
+        var buffer=ByteBuffer.allocate(values.size()*Float.BYTES);
+        values.forEach(buffer::putFloat);
+        byte[] vector=buffer.array();
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(vector));
         String body = String.join("\n", "smartattendance-face-v1", tenant.toString(), user.toString(), device.toString(),
-                operation, request.toString(), capture.toString(), Long.toString(captured.toEpochMilli()), "fixture", "true", "0", hash);
+                operation, request.toString(), capture.toString(), Long.toString(captured.toEpochMilli()), model, "true", "0", hash);
         Signature signature = Signature.getInstance("SHA256withECDSA");
         signature.initSign(signingKey.getPrivate());
         signature.update(body.getBytes(StandardCharsets.UTF_8));
-        return new FaceEvidence(capture, captured, "fixture", List.of(x, y), true, 0,
+        return new FaceEvidence(capture, captured, model, values, true, 0,
                 Base64.getUrlEncoder().withoutPadding().encodeToString(signature.sign()));
     }
 
@@ -782,7 +969,16 @@ class M3PostgresTest {
         @Override public boolean mayDecide(UUID tenantId, UUID approver, UUID givenBranch) {
             return tenant.equals(tenantId) && manager.equals(approver) && branch.equals(givenBranch);
         }
-        @Override public boolean forwardIfPeriodLocked(Adjustment adjustment) { appliedCorrections++; return false; }
+        PayrollQueryPort lockLookup;
+        int forwarded;
+        @Override public boolean forwardIfPeriodLocked(Adjustment adjustment) {
+            if (lockLookup!=null && lockLookup.locked(adjustment.tenant(),adjustment.user(),adjustment.shift())) {
+                forwarded++;
+                return true;
+            }
+            appliedCorrections++;
+            return false;
+        }
         @Override public boolean forwardIntervalIfPeriodLocked(UUID tenant,UUID user,UUID shift,UUID session,UUID decision,
                                                               UUID alert,UUID approver,Instant start,Instant end) {
             return review;

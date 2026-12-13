@@ -46,7 +46,10 @@ public interface AttendanceLedger {
     void storeEvent(UUID tenant, UUID user, UUID device, Event event, UUID eventId, Instant captured,
                     Instant received, byte[] fingerprint, AttendanceResult result, String reason);
 
-    record Receipt(UUID device, Event event, byte[] fingerprint, AttendanceResult result) {}
+    record Receipt(UUID device, Event event, byte[] fingerprint, AttendanceResult result) {
+        public Receipt { fingerprint=fingerprint==null?null:fingerprint.clone(); }
+        @Override public byte[] fingerprint() { return fingerprint==null?null:fingerprint.clone(); }
+    }
     record DueSession(UUID user, AttendanceSession session) {}
 
     record AttendanceResult(UUID sessionId, UUID clientSessionId, String status, String breakPolicy,

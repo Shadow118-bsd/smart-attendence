@@ -1,4 +1,90 @@
-# Nhật ký triển khai M3 — Sinh trắc, chấm công và hiện diện
+# Nhật ký triển khai M3 — Sinh trắc, chấm công, hiện diện và tiền lương
+
+## Nghiệm thu kỹ thuật M3 ngày 13/12/2026 sau lượt 99 ca
+
+| Hạng mục | Kết quả, phạm vi và giới hạn |
+| --- | --- |
+| Backend | Người dùng duyệt chạy lại toàn bộ. `mvn -o --batch-mode --no-transfer-progress verify` trên Java 17 và PostgreSQL 16.11 riêng đạt **105/105 ca** trong 22 lớp, không bỏ qua. Có 39 ca PostgreSQL thuộc 4 lớp, 6 ArchUnit, 5 stub và 1 ca xuất OpenAPI. JAR có 73 thư viện, không đóng gói Springdoc, Swagger hay Testcontainers. |
+| Testcontainers | Đã nối cả 4 lớp với PostgreSQL 16 qua `mvn "-Dm3.testcontainers=true" "-Dtest=*PostgresTest" test`. Chế độ này dùng container riêng và không chuyển sang DB ngoài khi lỗi. Ca PayrollStoragePostgresTest dừng trước migration do không tìm thấy Docker. Máy không có Docker, Podman hay bản phân phối WSL. **Chưa nghiệm thu Testcontainers.** |
+| Hợp đồng | Springdoc 2.6.0 trong phạm vi test xuất 21 endpoint. Spectral 6.15.0 không báo lỗi hoặc cảnh báo. oasdiff 1.43.0 so với mã nguồn `origin/Develop` cục bộ tại `a08e435` bằng cùng bộ xuất, giữ 14 endpoint Biometrics và Attendance, thêm 7 Payroll. Bản gốc chưa có controller Payroll thực. Không dùng stub làm chuẩn. Đây là so sánh cấu trúc API, không xác nhận tương thích nghiệp vụ với client thật. |
+| Kiểm tra âm | Trên bản sao tạm, Spectral chặn tên đường dẫn sai, mất phản hồi lỗi mặc định và thiếu retryable. oasdiff chặn xóa heartbeat và đổi kiểu embedding. |
+| CI | [Workflow M3](../.github/workflows/m3-backend.yml) giữ PostgreSQL service, thêm lượt Testcontainers độc lập, kiểm tra báo cáo, lint và so với SHA gốc của PR. actionlint 1.7.12 đạt. Hai bước đọc báo cáo đã thử trên kết quả PostgreSQL cục bộ. **Chưa chạy GitHub Actions trên PR.** |
+| Quét lại | SpotBugs 4.10.5 trên 196 lớp M3 không có cảnh báo P2 trở lên, lỗi phân tích hoặc lớp thiếu. Trivy không phát hiện bí mật trong backend/src. Chưa giải quyết thay M2 các cảnh báo thư viện trong [bàn giao SCA](M2_BACKEND_SECURITY_HANDOFF.md). |
+
+Bằng chứng cục bộ trong `backend/target` gồm `m3-verify.log`, `m3-testcontainers.log`, `m3-openapi.json`, `m3-base-a08e435/backend/target/m3-openapi.json`, `m3-spotbugs-gate.xml` và `m3-gate-secret.json`. Có thể mất khi dọn build. PostgreSQL tạm đã dừng.
+
+## Kết quả sau xử lý SpotBugs M3 ngày 13/12/2026
+
+**10 → 0 cảnh báo P2 trở lên.** SpotBugs 4.10.5 chạy với `-effort:max -medium` trên Biometrics, Attendance, Payroll và M3PayloadLimit. Báo cáo mới có đủ 194 lớp cũ cùng hai lớp mới Model và Dependencies. Không thiếu lớp, không lỗi phân tích, không tắt quy tắc hay thêm bộ lọc loại trừ. Mốc này thay thế kết quả SpotBugs trước đó trong nhật ký.
+
+| Nhóm | Xử lý và điều kiện được giữ lại |
+| --- | --- |
+| 6 EI_EXPOSE_REP | Bảo vệ danh sách trả ra của FaceEvidence, Request, Snapshot, Cycle, Run và Policy. Giữ phân biệt null với danh sách rỗng khi xác nhận khoản điều chỉnh. Vector có tọa độ null vẫn đi qua bước kiểm tra dữ liệu sinh trắc. |
+| 3 EI_EXPOSE_REP2 | Giới hạn thao tác JDBC qua các interface Spring, dùng cùng kết nối giao dịch cho khóa chấm công và xác thực các phụ thuộc trước khi tạo dịch vụ Payroll. Giữ nguyên đối tượng do Spring cấp và hợp đồng M2. |
+| 1 CT_CONSTRUCTOR_THROW | Kiểm tra phiên bản và số chiều trong Model trước khi khởi tạo dịch vụ sinh trắc. Cấu hình sai vẫn bị từ chối. |
+
+Maven ngoại tuyến chạy một lượt **99/99 ca đạt** trong 18 lớp kiểm thử M3 và ArchUnit trên Java 17, PostgreSQL 16.11 cục bộ. Không lỗi hay bỏ qua. M3SnapshotTest và BiometricsStatusTest bổ sung 5 ca. Trivy quét bí mật ngoại tuyến trên `backend/src` không phát hiện bí mật. Bằng chứng cục bộ trong `backend/target` gồm `m3-spotbugs.xml`, `m3-spotbugs-after.xml`, `m3-spotbugs-regression.log` và `m3-secret.json`. Các tệp này có thể mất khi dọn build.
+
+Kết quả giới hạn ở phạm vi M3. Vẫn cần CI toàn dự án và tích hợp M1/M2. [46 cảnh báo thư viện M2](M2_BACKEND_SECURITY_HANDOFF.md) thuộc lượt SCA riêng.
+
+## Rà soát cả ba module ngày 13/12/2026
+
+Kết quả này cập nhật các mốc kiểm thử trước bên dưới. Trên Java 17 và PostgreSQL 16.11 cục bộ, 18 lớp kiểm thử M3 và kiến trúc có **94/94 ca đạt**, không bỏ qua. Tổng hợp theo từng lớp từ báo cáo Surefire mới nhất của các lượt `m3-review.log`, `m3-snapshot.log` và `m3-final.log` trong `backend/target`, không cộng trùng các lượt chạy lại. Lượt cuối chạy 50 ca. Không chạy lại toàn bộ backend ở mốc này.
+
+| Phạm vi | Bằng chứng bổ sung |
+| --- | --- |
+| Biometrics FR002, BR001/002/006 | M3PostgresTest kiểm tra chữ ký, khóa thiết bị, mẫu thu trước khi được duyệt, sai mô hình hoặc số chiều. Hai yêu cầu thay mẫu đồng thời chỉ dùng được quyền duyệt một lần. M3SnapshotTest kiểm tra bảo toàn dữ liệu khi bên gọi sửa mảng và tập hợp. |
+| Attendance 1.6, 2.24, 4.4, 4.8, 4.10 | CorrectionDeadlineTest kiểm tra đúng 48 giờ và lệch 1 ms hai phía. M3PostgresTest kiểm tra hai quyết định đồng thời, heartbeat đến muộn và gửi lại. Đơn ngoại lệ quá hạn đang chờ không tự chặn chốt. Sau khi khóa, duyệt đơn chuyển sang điều chỉnh và giữ nguyên 480 phút trong ca thử. Thiếu công hoặc đơn thông thường đang chờ vẫn được xét riêng. |
+| Payroll 2.2–2.4, 3.1–3.5, 4.1–4.5 | PayrollEntitlementTest kiểm tra cộng các đoạn ở độ chính xác mili giây, biên 7 phút 30 giây và chuyển sang giờ đêm. Trong PayrollBatchPostgresTest, tám yêu cầu chốt khác khóa cho cùng 20 người chỉ tạo một đợt, 20 phiếu. AttendancePayloadLimitTest kiểm tra ngưỡng 65.536 và 65.537 byte, kể cả luồng không khai báo độ dài. |
+
+Số đo một lượt cục bộ với dữ liệu thử, chưa dùng để kết luận SLA hay p95. 32 lượt check-in trên 8 luồng mất 116 ms và tạo một phiên. Truy vấn hiện diện với 200 cặp phân ca mất 12 ms. Tám yêu cầu chốt đồng thời mất 624 ms. Với 100 người và 200 ca, gán chính sách mất 104 ms, xem trước 111 ms và chốt 307 ms.
+
+Ở mốc 94 ca, SpotBugs ghi nhận 10 cảnh báo M3. Xem kết quả xử lý ở đầu nhật ký.
+
+Chưa nghiệm thu tích hợp với quyền, lịch, audit và thông báo thật của M2 hoặc ứng dụng và thiết bị M1. Các kiểm thử giao dịch dùng PostgreSQL thật cùng các nguồn M2 giả lập. Vẫn cần đối soát trên các nguồn thật và kiểm tra CI trước khi merge.
+
+## Payroll ngày 13/12/2026
+
+Người dùng xác nhận “Tôi duyệt kế hoạch” ngay sau khi được hỏi về [Payroll M3 v1](modules/payroll/plans/2026-12-13-initial-implementation.md). Bản duyệt tại mốc Git `a08e435` có SHA-256 `4B1E58819D1192C635BD427BFBAD42EBD503BA00177548D29086EE0850C5D14D`. [22 yêu cầu](modules/payroll/REQUIREMENTS.md) có SHA-256 `6F12A5AF0D610B26AE849A27EFDCAC43A0B3F256036FD9A38DE65F2303AC9087`. Giữ nguyên cả hai tệp.
+
+| Yêu cầu và việc | Bằng chứng backend | Phạm vi còn phải xác minh |
+| --- | --- | --- |
+| 1.1–1.4, 4.1, 4.3 · T1, T5 | PayrollContractTest, PayrollHttpTest và PayrollRunPostgresTest kiểm tra vai trò, thiết bị, phạm vi, khóa UUID, phiên bản, gửi lại và DTO hai ngày. | M2 cung cấp PayrollAccess từ phiên đăng nhập thật, không lấy người dùng hoặc tenant từ body. Xác minh 401 và 403 qua chuỗi filter thực. Web Admin còn thiếu khóa. |
+| 2.1–2.4 · T2 | JdbcPayrollAttendance đọc mốc, nghỉ, khoảng đã duyệt và phiên bản theo lô. PayrollInputsTest, PayrollCycleTest và M3PostgresTest kiểm tra thiếu mốc, mâu thuẫn ca, chấm công và giải trình. | M2 cung cấp lịch sau đổi ca, phép, FLEXTIME, dung sai, ngày lễ, đơn đang chờ và xác nhận vắng. Cần thử duyệt và check-out đồng thời với chốt bằng adapter thật. |
+| 3.1–3.5 · T3 | PayrollCalculationTest, PayrollCycleTest và PayrollRunPostgresTest kiểm tra hai chế độ, OT và đêm, trùng phép, ca qua tuần, dòng tiền và thực lĩnh. | Cần dữ liệu đối chiếu M2 về đổi mức, hợp đồng giữa kỳ, khoán ca gãy, tiền thuế và bảo hiểm. Đối soát TC-006 cho cả hai loại trong một đợt, nhóm chốt bổ sung và tuần vắt tháng. |
+| 4.2–4.5, 4.9 · T4, T5 | PayrollStoragePostgresTest nâng V6 lên V7. PayrollRunPostgresTest kiểm tra đổi phiên bản sau xem trước, lỗi audit, hai kết nối cùng khóa, phiếu trùng, khóa ngày và hạn chế replay khi mất quyền. PayrollReadTest kiểm tra sai khóa và sai ngữ cảnh bản mã. | Audit và thông báo dùng mock. Cần kiểm tra audit sáu trường chỉ thêm, hàng đợi bền vững sau commit, tranh chấp khác khóa, lưu giữ biên nhận, mã hóa backup, luân chuyển khóa và phục hồi dữ liệu thật. |
+| 4.6–4.8 · T6 | PayrollController trả bốn API cá nhân. PayrollQueryPort giới hạn báo cáo theo phạm vi, ngày và chi nhánh. Phiếu DRAFT không xuất hiện trong lịch sử. Báo cáo một phần chỉ tham chiếu ID phiếu, không cộng lặp tiền cả kỳ. | M1 kiểm tra màn hình, M2 đối soát Excel/PDF và báo cáo TC-007. Xác minh tải, phân trang và chi phí truy vấn theo dữ liệu đại diện trước vận hành. |
+
+### Kiểm chứng T7 · Mốc 59 kiểm thử
+
+Lượt bổ sung ngày 13/12/2026 dùng Java 17, PostgreSQL 16.11 tạm và dữ liệu kiểm thử. Lệnh trong backend là `mvn -o "-Dtest=Payroll*Test,ModuleBoundaryArchitectureTest,M3PostgresTest" test` với biến môi trường M3_TEST_POSTGRES_URL, M3_TEST_POSTGRES_USER và M3_TEST_POSTGRES_PASSWORD trỏ vào DB kiểm thử riêng. **59/59 đạt**, gồm 31 Payroll, 22 hồi quy M3 và 6 ArchUnit. Không chạy thêm toàn bộ suite. Các bằng chứng sau cập nhật những mục còn thiếu trong bảng trên.
+
+| Yêu cầu | Bằng chứng mới |
+| --- | --- |
+| 1.1–1.4, 4.1, 4.3, 4.6–4.8 | PayrollBatchPostgresTest gọi 7 API qua MockMvc, phương thức Spring Security và giao dịch Spring. Kiểm tra 401, sai thiết bị, người quản lý thiếu quyền ở cơ sở thứ hai, khác tenant, bản tạm, phiếu đã khóa, gửi lại chính sách và rollback khi enqueue lỗi. Danh tính, quyền thực tế, nguồn công bổ sung, audit và enqueue do mock M2 cung cấp. Không thử JWT thật. |
+| 2.1–2.4, 3.1–3.5 | PayrollEntitlementTest kiểm tra mẫu số cả tháng khi vào hoặc nghỉ việc giữa tháng, thay đổi mức, thiếu hoặc chồng chính sách, khoán ca gãy hai cơ sở và khoản điều chỉnh trùng. PayrollBatchPostgresTest chốt chung hai chế độ, tuần vắt tháng, đối soát hai cơ sở và tránh cấp lại phiếu. Chặn ca còn đơn PENDING dù chưa có phiên, cho phép xét lại sau từ chối. |
+| 4.2–4.5 | Hai kết nối tranh khóa attendance khi thay đổi phiên bản công làm hủy chốt theo bản cũ. Chặn kỳ nguồn lặp trước xác nhận. PayrollContractTest xác minh không thể sửa danh sách sau khi tạo bản xem trước. Dọn biên nhận không giải phóng khóa ngày. Chưa thay thế thử nghiệm duyệt đơn, check-out và giao thông báo thật qua M2. |
+| 4.9 | PayrollReadTest và PayrollBatchPostgresTest kiểm tra sửa bản mã, đổi khóa, đọc lại phiếu cũ. PayrollStoragePostgresTest kiểm tra khóa ngoại chéo tenant với user và run đều tồn tại. Đã che thông tin ở chuỗi chẩn đoán chính. |
+
+**Đo theo lô.** Một lượt trên máy phát triển với 100 nhân viên, 200 ca, hai chi nhánh, 100 phiếu và 3.100 ngày khóa. Gán chính sách 137 ms, xem trước 145 ms, chốt 340 ms. Dùng cùng chính sách, số lần giải mã trong xem trước và chốt giảm từ 200 xuống 2. JDBC ghi theo lô tối đa 100 phiếu mỗi lô trong cùng giao dịch. Đây là số đo một lượt có mock và spy, chưa phải p95 hoặc chứng nhận tải giờ cao điểm.
+
+**Kiểm tra bảo mật.** Trivy 0.77.0 không báo secret trong backend/src. Quét SCA ngoại tuyến trên CycloneDX dựng từ 73 JAR backend đã đóng gói, đối chiếu 72 JAR với cache Maven và nhận diện spring-boot-jarmode-tools theo tên. Có 96 cảnh báo phiên bản gồm 10 Critical, 36 High, 35 Medium, 15 Low. Tám Critical thuộc tomcat-embed-core 10.1.31, một thuộc spring-webmvc 6.1.14 và một thuộc spring-security-web 6.3.4. Chưa xác minh mức ảnh hưởng trong cấu hình triển khai. Cần nhóm nền tảng xử lý trước phát hành. Không nâng thư viện chung trong phạm vi M3.
+
+SpotBugs 4.10.5 quét Payroll và adapter chấm công, không thiếu lớp. Còn 7 cảnh báo tham chiếu đã rà soát. Bốn trường danh sách có thể null (cycles, adjustments, hai employeeIds) sao chép bất biến khi có dữ liệu. Ba tham chiếu còn lại là hai JDBC template và PayrollContextPort dùng chung do Spring cấp. Không tắt quy tắc. Báo cáo cục bộ trong backend/target gồm payroll-m3-focused.log, payroll-secret.json, payroll-bom.cdx.json, payroll-sca.json và payroll-spotbugs.xml. Chúng có thể mất sau khi dọn build.
+
+**Đổi khóa.** app.payroll.key nhận một hoặc nhiều khóa AES 32 byte Base64 phân cách bằng dấu phẩy qua hệ thống quản lý bí mật. Khóa đầu dùng ghi mới, các khóa còn lại chỉ dùng đọc. Giữ khóa cũ đến khi đã bảo đảm đọc được toàn bộ dữ liệu và bản sao lưu cần giữ. M3 chưa xác minh dịch vụ quản lý khóa, audit đổi khóa hoặc phục hồi backup hạ tầng.
+
+### Bằng chứng của lượt tích hợp trước
+
+- Java 17, PostgreSQL 16.11 tạm trên localhost, Flyway V6 → V7. Maven offline `verify` theo mốc CI chạy 67 kiểm thử, không lỗi, không bỏ qua. Trong đó có 18 kiểm thử Payroll, 22 M3PostgresTest và 6 kiểm tra kiến trúc. Sau lượt này chỉ mở rộng PayrollRunPostgresTest và chạy riêng thành công. Hai người cùng tháng, một người thiếu mốc bị giữ lại, sau khi có mốc thì hai giao dịch khác khóa chỉ tạo thêm một phiếu, tổng cộng 62 ngày khóa. Đã dừng cụm tạm. Chưa chạy qua Testcontainers vì thiếu Docker.
+- Review đã sửa và kiểm thử lại trường hợp làm tròn một lần cho ca vắt tuần, giờ linh hoạt trùng phép, loại ngày thiếu, vắng mâu thuẫn với phiên và lọc dòng ngoài kỳ báo cáo. Không sửa bản duyệt, checkbox hay V1–V6.
+- Android `testDebugUnitTest lintDebug` thành công với cache Gradle. Web Admin `npm run typecheck` thành công. `npm run lint` thoát 1 do Next.js yêu cầu thiết lập ESLint. Không tự cấu hình thay M2. Chưa chạy Testcontainers do thiếu Docker, chưa có kết quả CI từ xa. Chưa nghiệm thu phát hành.
+
+### Điều kiện tích hợp
+
+Ngoài profile dev-stub, API Payroll trả lỗi 503 khi chưa có dịch vụ. Chỉ đặt `app.payroll.enabled=true` khi có PayrollAccess, PayrollContextPort và khóa AES 32 byte do hệ thống quản lý bí mật cấp qua `app.payroll.key` dạng Base64. Khi bật, thiếu dependency sẽ chặn khởi động. Dùng cùng cơ sở dữ liệu chính và giao dịch Spring cho dữ liệu nguồn, audit và enqueue. Không dùng dữ liệu mẫu thay thế. Cần đối soát phiếu cũ chưa mã hóa trước khi triển khai V7, thống nhất schema và hợp đồng với ba thành viên trước merge.
+
+M2 cần gọi PayrollQueryPort.locked trong giao dịch của checkoutRequiresReview, forwardIfPeriodLocked và forwardIntervalIfPeriodLocked. Các luồng này dùng chung khóa giao dịch attendance theo tenant và nhân viên. Khi đã khóa, chuyển xét duyệt theo TC-010. Cần cung cấp đầy đủ các đoạn của cùng ca khoán hoặc làm tròn khi giao tuần. Bộ phận vận hành xác nhận hạn retry trước khi lên lịch gọi PayrollStore.expire theo lô. Không xóa payroll_locked_days khi hết hạn biên nhận.
 
 ## Attendance ngày 13/12/2026
 

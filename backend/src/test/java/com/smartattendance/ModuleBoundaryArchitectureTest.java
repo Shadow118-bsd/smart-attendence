@@ -31,8 +31,13 @@ public class ModuleBoundaryArchitectureTest {
 
     @ArchTest
     static final ArchRule m3_domain_stays_framework_free = classes()
-            .that().resideInAnyPackage("..biometrics.internal.domain..", "..attendance.internal.domain..")
+            .that().resideInAnyPackage("..biometrics.internal.domain..", "..attendance.internal.domain..", "..payroll.internal.domain..")
             .should().onlyDependOnClassesThat().resideInAnyPackage("java..", "..contracts..", "..internal.domain..");
+
+    @ArchTest
+    static final ArchRule payroll_internals_are_private = noClasses()
+            .that().resideOutsideOfPackage("..modules.payroll..")
+            .should().dependOnClassesThat().resideInAPackage("..modules.payroll.internal..");
 
     @ArchTest
     static final ArchRule modules_must_not_access_other_module_internals =

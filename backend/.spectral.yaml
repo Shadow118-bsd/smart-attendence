@@ -1,0 +1,37 @@
+extends: spectral:oas
+rules:
+  m3-path:
+    description: M3 paths must use v1 and lowercase kebab-case segments or named parameters.
+    given: $.paths
+    then:
+      field: "@key"
+      function: pattern
+      functionOptions:
+        match: '^/api/v1/(attendance|biometrics|payroll)(/([a-z][a-z0-9-]*|\{[a-zA-Z][a-zA-Z0-9]*\}))+$'
+    severity: error
+  m3-error-envelope:
+    description: Every operation must expose the common error envelope.
+    given: $.paths.*.*.responses
+    resolved: false
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          required: [default]
+          properties:
+            default:
+              type: object
+              required: [$ref]
+              properties:
+                $ref: {enum: ['#/components/responses/Error']}
+    severity: error
+  m3-error-fields:
+    description: Keep all error fields of the common envelope.
+    given: $.components.schemas.ApiError.properties
+    then:
+      - {field: code, function: defined}
+      - {field: message, function: defined}
+      - {field: retryable, function: defined}
+      - {field: details, function: defined}
+    severity: error

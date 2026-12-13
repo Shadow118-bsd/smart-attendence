@@ -37,15 +37,25 @@ public class BiometricsService implements BiometricVerificationPort, BiometricRe
     public BiometricsService(BiometricLedger ledger, FaceEncryption encryption,
                              Optional<BiometricPlatformPort> platformPort, Clock clock,
                              String model, int dimensions) {
-        if (!FaceSamples.VERSION.matcher(model).matches() || dimensions < 2 || dimensions > FaceSamples.MAX_DIMENSIONS) {
-            throw new IllegalStateException("Biometrics requires a supported model version and vector length");
+        this(ledger, encryption, platformPort, clock, new Model(model, dimensions));
+    }
+
+    private record Model(String version, int dimensions) {
+        private Model {
+            if (!FaceSamples.VERSION.matcher(version).matches() || dimensions < 2 || dimensions > FaceSamples.MAX_DIMENSIONS) {
+                throw new IllegalStateException("Biometrics requires a supported model version and vector length");
+            }
         }
+    }
+
+    private BiometricsService(BiometricLedger ledger, FaceEncryption encryption,
+                              Optional<BiometricPlatformPort> platformPort, Clock clock, Model configuration) {
         this.ledger = ledger;
         this.encryption = encryption;
         this.platformPort = platformPort;
         this.clock = clock;
-        this.model = model;
-        this.dimensions = dimensions;
+        this.model = configuration.version();
+        this.dimensions = configuration.dimensions();
     }
 
     @Transactional(readOnly = true)

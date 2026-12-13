@@ -104,6 +104,16 @@ Các sự kiện offline gửi đúng thứ tự với thời điểm trước l
 * `POST /api/v1/requests` (`LEAVE` | `OVERTIME` | `SHIFT_SWAP` | `CORRECTION` | `RESIGNATION`), `POST /api/v1/requests/{id}/cancel`, `POST /api/v1/approvals/{id}/decision` (`APPROVE` | `REJECT` kèm `expectedVersion` chống race condition).
 * `POST /api/v1/payroll/runs` (Web Admin chốt lương kỳ), `GET /api/v1/payroll/my-timesheets`, `GET /api/v1/payroll/my-timesheet-details`, `GET /api/v1/payroll/my-payslips`, `GET /api/v1/payroll/my-payslip-details`.
 
+**Payroll M3 v1** — Dùng envelope chung, ngày ISO theo múi giờ tổ chức, hai đầu kỳ tính cả ngày. Tenant và người dùng lấy từ xác thực. Không nhận tenant từ body.
+
+Hai API POST xem trước và chốt lương cùng API PUT chính sách nhận tối đa 65.536 byte JSON. Vượt giới hạn trả `413 PAYLOAD_TOO_LARGE`, kể cả khi thiếu `Content-Length`. Theo [Attendance 4.10](modules/attendance/REQUIREMENTS.md), đơn ngoại lệ nộp quá hạn đang chờ duyệt không tự chặn chốt. Các điều kiện về dữ liệu công vẫn áp dụng. Khi duyệt sau khi khóa, hệ thống chuyển sang quy trình điều chỉnh kỳ đã khóa.
+
+* OWNER, ADMIN, HR, ACCOUNTANT, MANAGER có quyền mọi chi nhánh liên quan dùng `POST /api/v1/payroll/runs/preview` với `{periodStart, periodEnd, branchId?}` cho tuần thứ Hai hoặc tháng lịch. Trả `{previewVersion, employees:[{employeeId, due, issues:[{shiftId, reason}]}]}`. Danh sách lỗi rỗng là đủ điều kiện. Xem trước chỉ đọc.
+* `POST /api/v1/payroll/runs` cùng hai ngày, tùy chọn branchId, previewVersion và employeeIds. Chọn người cần phiên bản xem trước, bỏ danh sách nghĩa là chốt toàn bộ nhóm còn lại khi đủ điều kiện. Trả 201 với payrollRunId, periodStart, periodEnd, payslipCount, status. Web Admin M2 cần gửi Idempotency-Key UUID cho chốt và cập nhật.
+* OWNER/ADMIN dùng `PUT /api/v1/payroll/policies/{id}` với name, employmentType (MONTHLY_FIXED/HOURLY_SHIFT), baseRate (VND/tháng, giờ hoặc ca), roundingRule (ACTUAL_MINUTES/ROUND_15_MIN/PER_SHIFT_FLAT), effectiveFrom, effectiveTo, employeeIds và version (0 khi tạo). Trả id, version. Không ghi đè lịch sử đã khóa.
+* Mobile dùng thiết bị liên kết. Hai API công trả đối tượng tháng hiện tại, đánh dấu DRAFT khi tạm tính. Hai API phiếu trả mảng lịch sử LOCKED/PAID, không có dữ liệu trả []. Phút tính theo thời gian, số tiền VND. Trường chi tiết tương thích MobileExtendedApi.
+* 400 sai định dạng/thiếu khóa, 401 chưa xác thực, 403 sai quyền hoặc thiết bị, 409 dữ liệu thay đổi hoặc khóa trùng khác nội dung, 422 chưa đủ điều kiện, 503 thiếu nguồn. Cùng actor, thao tác, khóa và nội dung đã chốt trả lại kết quả sau khi kiểm quyền.
+
 ### F. Extended Mobile UX Contracts (Đồng bộ 24 màn hình Figma)
 * `GET /api/v1/users/me`, `POST /api/v1/auth/change-password`, `POST /api/v1/auth/logout` — Hồ sơ chi tiết, bảo mật tài khoản & đăng xuất.
 * `GET /api/v1/directory/employees` — Danh bạ nội bộ kèm trạng thái hiện diện trực tiếp.
