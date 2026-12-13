@@ -41,7 +41,9 @@ class BiometricPayloadLimit extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"POST".equals(request.getMethod()) || !PATHS.contains(request.getServletPath());
+        String path = request.getServletPath();
+        return !"POST".equals(request.getMethod()) || !(PATHS.contains(path)
+                || path.startsWith("/api/v1/attendance/corrections/") && path.endsWith("/supplement"));
     }
 
     @Override

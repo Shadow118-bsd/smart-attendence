@@ -65,7 +65,41 @@ public class AttendanceService implements AttendanceQueryPort {
                 session.shift(), session.branch(), session.statusAt(clock.instant()).name(), session.breakPolicy(), session.checkIn()));
     }
 
-    // FR-004 / BR-005. Receive time is held fixed across database waits; receipts precede expiry.
+    @Transactional(readOnly = true)
+    public java.util.List<Violation> violations(Principal principal, UUID device) {
+        Actor actor = authenticatedDevice(principal, device);
+        Instant asOf = clock.instant();
+        var result = new java.util.ArrayList<>(ledger.violations(actor.tenantId(), actor.userId(), asOf));
+        var roster = context().employeePresenceRoster(actor.tenantId(), actor.userId(), asOf);
+        for (var branch : roster.entrySet()) {
+            var pairs = branch.getValue().stream().filter(pair -> actor.userId().equals(pair.userId())).toList();
+            for (Presence row : presence(actor.tenantId(), branch.getKey(), pairs, asOf)) {
+                if (row.sessionStatus() == null) continue;
+                String title = switch (row.sessionStatus()) {
+                    case "NO_CHECK_IN" -> "Chưa ghi nhận check-in";
+                    case "ABSENCE_REVIEW" -> "Cần xác minh vắng mặt";
+                    case "ABSENT" -> "Vắng mặt";
+                    default -> null;
+                };
+                if (title != null) result.add(presenceFlag(row, row.sessionStatus(), title));
+                if (row.signalLost()) result.add(presenceFlag(row, "SIGNAL_LOST", "Mất tín hiệu"));
+                if (row.returnOverdue()) result.add(presenceFlag(row, "RETURN_DUE", "Đến giờ quay lại, chưa ghi nhận trở về"));
+            }
+        }
+        return result;
+    }
+
+    private static Violation presenceFlag(Presence row, String code, String title) {
+        return new Violation(row.shiftId()+"/"+code, row.shiftId(),code,title,null,
+                row.lastHeartbeatAt()==null ? null : row.lastHeartbeatAt().toString(),null,null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<Presence> presence(UUID tenant, UUID branch, java.util.List<RosterPair> roster, Instant asOf) {
+        return roster.isEmpty() ? java.util.List.of() : ledger.presence(tenant, branch, roster, asOf);
+    }
+
     @Transactional
     public AttendanceResult apply(Principal principal, UUID device, Event event, UUID idempotencyKey, Action action) {
         Instant now = clock.instant();
@@ -89,6 +123,11 @@ public class AttendanceService implements AttendanceQueryPort {
                 : continueSession(actor, device, event, action, now);
         ledger.storeEvent(tenant, user, device, event, action.eventId(), action.clientTimestamp(), now,
                 fingerprint, result, action.reason());
+        if (event != Event.CHECK_IN && !"PENDING_REVIEW".equals(result.outcome())) {
+            ledger.updateGeofenceAlert(tenant, result.sessionId(), action.eventId(), action.clientTimestamp())
+                    .ifPresent(notice -> context().enqueueGeofenceNotice(tenant, user, notice.branch(), notice.shift(),
+                            notice.alertId(), action.clientTimestamp(), notice.confirmed()));
+        }
         if ("PENDING_REVIEW".equals(result.outcome())) {
             AttendanceSession session = ledger.session(tenant, user, result.sessionId(), null).orElseThrow();
             context().enqueueLateCheckoutReview(tenant, user, session.branch(), session.id(), action.eventId(), action.clientTimestamp());
@@ -128,7 +167,8 @@ public class AttendanceService implements AttendanceQueryPort {
             }
         }
         verify(actor, device, Event.CHECK_IN, session.branch(), action);
-        ledger.create(tenant, user, session);
+        ledger.create(tenant, user, session, shift.policy());
+        if (session.autoClosedAt() != null) context().enqueueMissingCheckout(tenant,user,session.branch(),shift.id(),session.id());
         return result(session, "ACCEPTED");
     }
 
@@ -175,6 +215,7 @@ public class AttendanceService implements AttendanceQueryPort {
     private void closeOverdue(UUID tenant, UUID user, AttendanceSession session, Instant now) {
         AttendanceSession closed = session.autoClose(now);
         ledger.update(tenant, user, closed);
+        context().enqueueMissingCheckout(tenant,user,closed.branch(),closed.shift(),closed.id());
         platform().appendAudit(tenant, new AuditEntry(context().systemActor(tenant), "ATTENDANCE_AUTO_CLOSED",
                 closed.id(), now, "SUCCESS", Map.of()));
     }

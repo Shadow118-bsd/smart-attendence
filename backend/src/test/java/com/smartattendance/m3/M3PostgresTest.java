@@ -98,6 +98,9 @@ class M3PostgresTest {
         platform.failAudit = false;
         platform.queuedReviews = 0;
         platform.appliedCorrections = 0;
+        platform.visibleAt = null;
+        platform.photo = UUID.randomUUID();
+        platform.document = UUID.randomUUID();
     }
 
     @Test
@@ -199,6 +202,70 @@ class M3PostgresTest {
     }
 
     @Test
+    void outsideHeartbeatDoesNotDeductTimeEvenIfNextSignalIsMissing() throws Exception {
+        Instant start = now.minusSeconds(9 * 3600);
+        setShift(start, now.plusSeconds(60));
+        enroll(1f, 0f, 200);
+        UUID client = UUID.randomUUID();
+        send("/attendance/check-in", null, action("CHECK_IN", client, branch, start, 1f, 0f), 200);
+        platform.geofenceStages.clear();
+        for (int offset : List.of(0, 180, 360)) {
+            send("/attendance/heartbeat", null, Map.of("eventId", UUID.randomUUID(),
+                    "clientSessionId", client, "clientTimestamp", start.plusSeconds(6 * 3600 + offset),
+                    "insideBranchGeofence", false), 200);
+        }
+        assertThat(platform.geofenceStages).containsExactly(false, true);
+        assertThat(count("attendance_geofence_alerts")).isEqualTo(1);
+        assertThat(attendance.violations(() -> "employee",device)).anyMatch(v -> v.code().equals("OUT_OF_BOUNDS"));
+        var pair = new com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.RosterPair(user, shift);
+        var presence = attendance.presence(tenant, branch, List.of(pair), now).get(0);
+        assertThat(presence.signalLost()).isTrue();
+        assertThat(presence.lastHeartbeatAt()).isEqualTo(start.plusSeconds(6 * 3600 + 360));
+        assertThat(attendance.presence(tenant, UUID.randomUUID(), List.of(pair), now).get(0).sessionId()).isNull();
+        send("/attendance/check-out", null, action("CHECK_OUT", client, branch, now, 1f, 0f), 200);
+        assertThat(jdbc.queryForObject("SELECT worked_minutes FROM attendance_sessions WHERE tenant_id=?",
+                Integer.class, tenant)).isEqualTo(540);
+        UUID decision = UUID.randomUUID();
+        Runnable approve = () -> tx.executeWithoutResult(s -> corrections.applyVerifiedInterval(tenant, decision,
+                presence.confirmedGeofenceAlert(),manager,start.plusSeconds(21600),start.plusSeconds(22500)));
+        platform.failAudit = true;
+        assertThatThrownBy(approve::run).hasMessageContaining("fixture audit failure");
+        assertThat(count("attendance_verified_intervals")).isZero();
+        platform.failAudit = false;
+        approve.run();
+        approve.run();
+        assertThat(jdbc.queryForObject("SELECT worked_minutes FROM attendance_sessions WHERE tenant_id=?",
+                Integer.class, tenant)).isEqualTo(525);
+    }
+
+    @Test
+    void lockedPeriodApprovalForwardsOnlyOnceAndPreservesMinutes() throws Exception {
+        Instant start = now.minusSeconds(3600);
+        setShift(start,now.plusSeconds(60));
+        enroll(1f,0f,200);
+        UUID client = UUID.randomUUID();
+        send("/attendance/check-in",null,action("CHECK_IN",client,branch,start,1f,0f),200);
+        UUID alert = UUID.randomUUID();
+        send("/attendance/heartbeat",null,Map.of("clientSessionId",client,"clientTimestamp",start.plusSeconds(600),
+                "insideBranchGeofence",false,"eventId",alert),200);
+        send("/attendance/heartbeat",null,Map.of("clientSessionId",client,"clientTimestamp",start.plusSeconds(780),
+                "insideBranchGeofence",false,"eventId",UUID.randomUUID()),200);
+        send("/attendance/check-out",null,action("CHECK_OUT",client,branch,now,1f,0f),200);
+        platform.review = true;
+        UUID decision = UUID.randomUUID();
+        for (int retry=0; retry<2; retry++) {
+            tx.executeWithoutResult(s -> corrections.applyVerifiedInterval(tenant,decision,alert,manager,
+                    start.plusSeconds(600),start.plusSeconds(900)));
+        }
+        assertThat(jdbc.queryForObject("SELECT worked_minutes FROM attendance_sessions WHERE tenant_id=?",
+                Integer.class,tenant)).isEqualTo(60);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM attendance_verified_intervals WHERE tenant_id=? AND forwarded",
+                Integer.class,tenant)).isOne();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE tenant_id=? AND action='ATTENDANCE_LOCKED_INTERVAL_FORWARDED'",
+                Integer.class,tenant)).isOne();
+    }
+
+    @Test
     void checkoutDeductsFixedBreakFromWorkedMinutes() throws Exception {
         Instant start = now.minusSeconds(3600);
         Instant end = now.plusSeconds(600);
@@ -269,11 +336,272 @@ class M3PostgresTest {
                 .path("correctionId").asText());
         assertThat(count("attendance_sessions")).isZero();
         assertThat(platform.appliedCorrections).isZero();
-        tx.executeWithoutResult(status -> corrections.decide(tenant, correctionId, manager, 0, true));
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> corrections.decide(tenant, correctionId, manager, 0, true)))
+                .hasMessage("INVALID_REQUEST");
+        tx.executeWithoutResult(status -> corrections.requestSupplement(tenant, correctionId, manager, 0));
+        send("/attendance/corrections/" + correctionId + "/supplement", null,
+                Map.of("expectedVersion", 1, "checkIn", end.minusSeconds(3600)), 200);
+        tx.executeWithoutResult(status -> corrections.decide(tenant, correctionId, manager, 2, true));
+        assertThat(jdbc.queryForObject("SELECT worked_minutes FROM attendance_sessions WHERE tenant_id=?", Integer.class, tenant))
+                .isEqualTo(60);
         assertThat(platform.appliedCorrections).isEqualTo(1);
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> corrections.decide(tenant, correctionId, manager, 0, true)))
                 .hasMessage("CORRECTION_VERSION_CONFLICT");
         assertThat(count("attendance_corrections")).isEqualTo(1);
+    }
+
+    @Test
+    void shiftPolicyUsesCapturedTimesAndSurvivesScheduleChanges() throws Exception {
+        Instant scheduledStart = now.minusSeconds(8*3600);
+        Instant scheduledEnd = now.plusSeconds(600);
+        setShift(scheduledStart, scheduledEnd);
+        var policy = new AttendanceContextPort.Policy(5,5,5,10,10,null);
+        platform.shift = new AttendanceContextPort.Shift(shift,branch,scheduledStart,scheduledEnd,"FLEXIBLE_DURATION",
+                null,null,true,false,policy);
+        enroll(1f,0f,200);
+        UUID client = UUID.randomUUID();
+        send("/attendance/check-in",null,action("CHECK_IN",client,branch,scheduledStart.plusSeconds(300),1f,0f),200);
+        setShift(scheduledStart,scheduledEnd);
+        for (int i=0; i<2; i++) {
+            Instant begin = scheduledStart.plusSeconds(1800L*(i+1));
+            send("/attendance/break/start",null,Map.of("eventId",UUID.randomUUID(),"clientSessionId",client,
+                    "clientTimestamp",begin),200);
+            send("/attendance/break/end",null,Map.of("eventId",UUID.randomUUID(),"clientSessionId",client,
+                    "clientTimestamp",begin.plusSeconds(360)),200);
+        }
+        var outside = action("TEMP_OUT",client,branch,now.minusSeconds(1200),1f,0f);
+        outside.put("reason","Delivery");
+        send("/attendance/temp-out",null,outside,200);
+        var pair = new com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.RosterPair(user,shift);
+        assertThat(attendance.presence(tenant,branch,List.of(pair),now.minusSeconds(600)).get(0).returnOverdue()).isTrue();
+        send("/attendance/temp-in",null,action("TEMP_IN",client,branch,now.minusSeconds(300),1f,0f),200);
+        send("/attendance/check-out",null,action("CHECK_OUT",client,branch,now,1f,0f),200);
+        var flags = attendance.violations(() -> "employee",device);
+        assertThat(flags).extracting(v -> v.code()).containsExactlyInAnyOrder("EARLY_LEAVE","BREAK_OVERRUN","TEMP_OUT_OVERRUN");
+        assertThat(flags).filteredOn(v -> v.code().equals("BREAK_OVERRUN")).extracting(v -> v.awayMinutes()).containsExactly(2);
+        assertThat(flags).filteredOn(v -> v.code().equals("TEMP_OUT_OVERRUN")).extracting(v -> v.awayMinutes()).containsExactly(5);
+    }
+
+    @Test
+    void migrationFromPopulatedV5KeepsOldCorrectionReadable() {
+        String schema = "upgrade_" + UUID.randomUUID().toString().replace("-","");
+        var source = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                System.getenv("M3_TEST_POSTGRES_URL"), System.getenv().getOrDefault("M3_TEST_POSTGRES_USER","postgres"),
+                System.getenv().getOrDefault("M3_TEST_POSTGRES_PASSWORD",""));
+        org.flywaydb.core.Flyway.configure().dataSource(source).schemas(schema).target("5").load().migrate();
+        var config = new java.util.Properties();
+        config.setProperty("currentSchema",schema);
+        source.setConnectionProperties(config);
+        var old = new JdbcTemplate(source);
+        old.update("INSERT INTO organizations(id,name,org_type) VALUES (?,'old','OFFICE')",tenant);
+        old.update("INSERT INTO branches(id,tenant_id,name,latitude,longitude,branch_type) VALUES (?,?,'B',0,0,'OFFICE')",
+                branch,tenant);
+        old.update("""
+                INSERT INTO users(id,tenant_id,default_branch_id,employee_code,full_name,email,password_hash,role,employment_type)
+                VALUES (?,?,?,'old','old','old@example.test','fixture','EMPLOYEE','MONTHLY_FIXED')
+                """,user,tenant,branch);
+        UUID correction = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        old.update("""
+                INSERT INTO attendance_sessions(id,tenant_id,user_id,branch_id,status,check_in_at)
+                VALUES (?,?,?,?,'PRESENT',?)
+                """,session,tenant,user,branch,Timestamp.from(now.minusSeconds(900)));
+        for (int i=0; i<3; i++) {
+            String state = i==2 ? "PRESENT" : "OUT_OF_BOUNDS";
+            old.update("""
+                    INSERT INTO attendance_events(id,tenant_id,session_id,event_id,event_type,client_timestamp,
+                        evidence_json,result_status,event_state) VALUES (?,?,?,?,'HEARTBEAT',?,'{}',?,?)
+                    """,UUID.randomUUID(),tenant,session,UUID.randomUUID(),Timestamp.from(now.minusSeconds(540-i*180)),state,state);
+        }
+        old.update("""
+                INSERT INTO attendance_corrections(id,tenant_id,user_id,reason,status,evidence_id)
+                VALUES (?,?,?,'old','PENDING',?)
+                """,correction,tenant,user,platform.photo);
+        org.flywaydb.core.Flyway.configure().dataSource(source).schemas(schema).load().migrate();
+        assertThat(old.queryForObject("SELECT evidence_id FROM attendance_corrections WHERE id=?", UUID.class,correction))
+                .isEqualTo(platform.photo);
+        assertThat(old.queryForObject("SELECT evidence_id FROM attendance_correction_evidence WHERE correction_id=?",
+                UUID.class,correction)).isEqualTo(platform.photo);
+        assertThat(old.queryForObject("SELECT signal_count FROM attendance_geofence_alerts WHERE session_id=?",
+                Long.class,session)).isEqualTo(2L);
+        assertThat(old.queryForObject("SELECT ended_at FROM attendance_geofence_alerts WHERE session_id=?",
+                Timestamp.class,session).toInstant()).isEqualTo(now.minusSeconds(180));
+    }
+
+    @Test
+    void twoAutoCloseWorkersRacingCheckoutRetainOneAcceptedCheckout() throws Exception {
+        enroll(1f,0f,200);
+        UUID client = UUID.randomUUID();
+        send("/attendance/check-in",null,action("CHECK_IN",client,branch,now.minusSeconds(600),1f,0f),200);
+        jdbc.update("UPDATE attendance_sessions SET scheduled_end_at=? WHERE tenant_id=?",Timestamp.from(now),tenant);
+        var checkout = action("CHECK_OUT",client,branch,now,1f,0f);
+        var pool = Executors.newFixedThreadPool(3);
+        var gate = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.Callable<Void> close = () -> {
+            gate.await();
+            attendance.autoClose(tenant);
+            return null;
+        };
+        try {
+            var first = pool.submit(close);
+            var second = pool.submit(close);
+            var exit = pool.submit(() -> { gate.await(); return send("/attendance/check-out",null,checkout,200); });
+            gate.countDown();
+            first.get(10,java.util.concurrent.TimeUnit.SECONDS);
+            second.get(10,java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(data(exit.get(10,java.util.concurrent.TimeUnit.SECONDS)).path("outcome").asText()).isEqualTo("CHECKED_OUT");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("SELECT worked_minutes FROM attendance_sessions WHERE tenant_id=?",
+                Integer.class,tenant)).isEqualTo(10);
+        assertThat(count("attendance_events")).isEqualTo(2);
+    }
+
+    @Test
+    void measuresWaitOnTheEmployeeLockDuringCheckIn() throws Exception {
+        enroll(1f,0f,200);
+        var body = action("CHECK_IN",UUID.randomUUID(),branch,now,1f,0f);
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            var waiting = tx.execute(status -> {
+                jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", rs -> null,
+                        "attendance/"+tenant+"/"+user);
+                var checkIn = executor.submit(() -> send("/attendance/check-in",null,body,200));
+                long deadline = System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                for (;;) {
+                    Long waitMicros = jdbc.queryForObject("""
+                            SELECT max(extract(epoch FROM (clock_timestamp()-l.waitstart))*1000000)::bigint
+                            FROM pg_locks l WHERE l.locktype='advisory' AND NOT l.granted
+                            AND pg_backend_pid()=ANY(pg_blocking_pids(l.pid))
+                            """,Long.class);
+                    if (waitMicros != null) {
+                        System.out.printf("M3 blocked employee check-in observed after %d microseconds%n",waitMicros);
+                        return checkIn;
+                    }
+                    if (System.nanoTime()>=deadline) throw new AssertionError("Expected blocked check-in");
+                    java.util.concurrent.locks.LockSupport.parkNanos(1_000_000);
+                }
+            });
+            assertThat(waiting.get(10,java.util.concurrent.TimeUnit.SECONDS)).contains("sessionId");
+            assertThat(count("attendance_sessions")).isOne();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void branchPresenceBatchAndConcurrentShiftStart() throws Exception {
+        // Run two different check-ins against the same user and shift, as during shift handover.
+        enroll(1f,0f,200);
+        var first = action("CHECK_IN", UUID.randomUUID(),branch,now,1f,0f);
+        var second = action("CHECK_IN", UUID.randomUUID(),branch,now,1f,0f);
+        var gate = new java.util.concurrent.CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var a = pool.submit(() -> { gate.await(); return call("/attendance/check-in",null,first).getResponse().getStatus(); });
+            var b = pool.submit(() -> { gate.await(); return call("/attendance/check-in",null,second).getResponse().getStatus(); });
+            gate.countDown();
+            assertThat(List.of(a.get(10,java.util.concurrent.TimeUnit.SECONDS), b.get(10,java.util.concurrent.TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200,409);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(count("attendance_sessions")).isOne();
+        var pairs = new java.util.ArrayList<com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.RosterPair>();
+        pairs.add(new com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.RosterPair(user,shift));
+        for (int i = 1; i < 200; i++) {
+            pairs.add(new com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.RosterPair(
+                    UUID.randomUUID(),UUID.randomUUID(),now.minusSeconds(60),now.plusSeconds(3600),true));
+        }
+        long beforeQuery = System.nanoTime();
+        var rows = attendance.presence(tenant,branch,pairs,now);
+        long queryMillis = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-beforeQuery);
+        assertThat(rows).hasSize(200);
+        assertThat(rows).filteredOn(row -> "NO_CHECK_IN".equals(row.sessionStatus())).hasSize(199);
+        System.out.printf("M3 presence fixture: 200 roster pairs, one active session, %d ms%n",queryMillis);
+    }
+
+    @Test
+    void concurrentCheckInReplayCreatesOneEventAndOneSession() throws Exception {
+        enroll(1f,0f,200);
+        var checkIn = action("CHECK_IN",UUID.randomUUID(),branch,now,1f,0f);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<JsonNode> run = () -> {
+                start.await();
+                return data(send("/attendance/check-in",null,checkIn,200));
+            };
+            var first = pool.submit(run);
+            var second = pool.submit(run);
+            start.countDown();
+            var a = first.get(10,java.util.concurrent.TimeUnit.SECONDS);
+            var b = second.get(10,java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(a.path("sessionId")).isEqualTo(b.path("sessionId"));
+            assertThat(a.path("idempotentReplay").asBoolean()).isNotEqualTo(b.path("idempotentReplay").asBoolean());
+            assertThat(count("attendance_sessions")).isOne();
+            assertThat(count("attendance_events")).isOne();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void oneOutsideSignalThenReturnKeepsFullTimeAndReplaysWithoutNotifyingAgain() throws Exception {
+        Instant start = now.minusSeconds(32400);
+        setShift(start,now.plusSeconds(60));
+        enroll(1f,0f,200);
+        UUID client = UUID.randomUUID();
+        send("/attendance/check-in",null,action("CHECK_IN",client,branch,start,1f,0f),200);
+        var first = Map.of("eventId",UUID.randomUUID(),"clientSessionId",client,
+                "clientTimestamp",start.plusSeconds(21600),"insideBranchGeofence",false);
+        platform.geofenceStages.clear();
+        send("/attendance/heartbeat",null,first,200);
+        send("/attendance/heartbeat",null,first,200);
+        send("/attendance/heartbeat",null,Map.of("eventId",UUID.randomUUID(),"clientSessionId",client,
+                "clientTimestamp",start.plusSeconds(21780),"insideBranchGeofence",true),200);
+        assertThat(platform.geofenceStages).containsExactly(false);
+        send("/attendance/check-out",null,action("CHECK_OUT",client,branch,now,1f,0f),200);
+        assertThat(jdbc.queryForObject("SELECT worked_minutes FROM attendance_sessions WHERE tenant_id=?",
+                Integer.class,tenant)).isEqualTo(540);
+    }
+
+    @Test
+    void lateCorrectionKeepsNoticeTimeAndMultipleEvidenceAcrossReplay() throws Exception {
+        platform.visibleAt = now.minusSeconds(49 * 3600);
+        Map<String,Object> form = new HashMap<>(Map.of("workShiftId",shift,"reason","Missing event",
+                "requestedCheckOut",now,"kind","OTHER","evidenceId",platform.photo,
+                "additionalEvidenceIds",List.of(platform.document,platform.photo,platform.document)));
+        UUID key = UUID.randomUUID();
+        assertCode(send("/attendance/corrections",key,form,400),"INVALID_REQUEST");
+        form.put("lateSubmissionReason","Device unavailable");
+        String first = data(send("/attendance/corrections",key,form,200)).path("correctionId").asText();
+        assertThat(data(send("/attendance/corrections",key,form,200)).path("correctionId").asText()).isEqualTo(first);
+        assertThat(count("attendance_correction_evidence")).isEqualTo(1);
+        assertThat(count("attendance_corrections")).isEqualTo(1);
+        var details = corrections.review(tenant,UUID.fromString(first),manager);
+        assertThat(details.evidenceIds()).containsExactlyInAnyOrder(platform.photo,platform.document);
+        assertThat(details.notificationVisibleAt()).isEqualTo(platform.visibleAt);
+        assertThatThrownBy(() -> corrections.review(tenant,UUID.fromString(first),UUID.randomUUID())).hasMessage("FORBIDDEN");
+        form.put("additionalEvidenceIds",List.of(UUID.randomUUID()));
+        assertCode(send("/attendance/corrections",UUID.randomUUID(),form,422),"CORRECTION_EVIDENCE_REQUIRED");
+    }
+
+    @Test
+    void verifiesAbsenceOnlyAfterSyncWindowAndAuthorizedConfirmation() {
+        Instant end = now.minusSeconds(90_000);
+        setShift(end.minusSeconds(3600),end);
+        var pair = new com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.RosterPair(
+                user,shift,end.minusSeconds(3600),end,true);
+        assertThat(attendance.presence(tenant,branch,List.of(pair),end.plusSeconds(86400)).get(0).sessionStatus())
+                .isEqualTo("NO_CHECK_IN");
+        assertThat(attendance.presence(tenant,branch,List.of(pair),now).get(0).sessionStatus()).isEqualTo("ABSENCE_REVIEW");
+        UUID decision = UUID.randomUUID();
+        assertThatThrownBy(() -> tx.executeWithoutResult(s -> corrections.confirmAbsence(tenant,user,shift,user,decision)))
+                .hasMessage("FORBIDDEN");
+        tx.executeWithoutResult(s -> corrections.confirmAbsence(tenant,user,shift,manager,decision));
+        assertThat(attendance.presence(tenant,branch,List.of(pair),now).get(0).sessionStatus()).isEqualTo("ABSENT");
     }
 
     @Test
@@ -424,13 +752,40 @@ class M3PostgresTest {
         @Override public boolean checkoutRequiresReview(UUID tenant, UUID user, UUID shift, UUID session) { return review; }
         @Override public void enqueueLateCheckoutReview(UUID tenant, UUID user, UUID branch, UUID session, UUID event, Instant when) { queuedReviews++; }
         @Override public List<UUID> tenantsForAutoClose() { return List.of(); }
+        @Override public boolean eligibleForAbsence(UUID tenant, UUID user, UUID shift) { return true; }
+        @Override public Map<UUID,List<com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.RosterPair>>
+        employeePresenceRoster(UUID tenant, UUID user, Instant asOf) {
+            if (!this.tenant.equals(tenant) || !this.user.equals(user)) return Map.of();
+            return Map.of(branch,List.of(new com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.RosterPair(
+                    user,shift.id(),shift.startsAt(),shift.endsAt(),true)));
+        }
+        @Override public void enqueueMissingCheckout(UUID tenant, UUID user, UUID branch, UUID shift, UUID session) {}
         @Override public UUID systemActor(UUID tenant) { return manager; }
         @Override public boolean previousDeviceWasReplaced(UUID tenant, UUID user, UUID currentDevice) { return replaced; }
-        @Override public boolean ownsEvidence(UUID tenant, UUID user, UUID evidenceId) { return false; }
+        UUID photo, document;
+        Instant visibleAt;
+        @Override public boolean ownsEvidence(UUID tenant, UUID user, UUID evidenceId) {
+            return this.tenant.equals(tenant) && this.user.equals(user) && (photo.equals(evidenceId) || document.equals(evidenceId));
+        }
+        @Override public boolean ownsPhoto(UUID tenant, UUID user, UUID evidenceId) {
+            return ownsEvidence(tenant,user,evidenceId) && photo.equals(evidenceId);
+        }
+        final java.util.List<Boolean> geofenceStages = new java.util.ArrayList<>();
+        @Override public void enqueueGeofenceNotice(UUID tenant, UUID user, UUID branch, UUID shift, UUID alert,
+                                                   Instant captured, boolean confirmed) {
+            geofenceStages.add(confirmed);
+        }
+        @Override public Optional<Instant> firstCorrectionNoticeVisibleAt(UUID tenant, UUID user, UUID shift) {
+            return Optional.ofNullable(visibleAt);
+        }
         @Override public void enqueue(Adjustment adjustment) {}
         @Override public boolean mayDecide(UUID tenantId, UUID approver, UUID givenBranch) {
             return tenant.equals(tenantId) && manager.equals(approver) && branch.equals(givenBranch);
         }
-        @Override public void applyApprovedAdjustment(Adjustment adjustment) { appliedCorrections++; }
+        @Override public boolean forwardIfPeriodLocked(Adjustment adjustment) { appliedCorrections++; return false; }
+        @Override public boolean forwardIntervalIfPeriodLocked(UUID tenant,UUID user,UUID shift,UUID session,UUID decision,
+                                                              UUID alert,UUID approver,Instant start,Instant end) {
+            return review;
+        }
     }
 }

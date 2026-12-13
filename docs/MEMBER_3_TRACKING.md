@@ -1,4 +1,22 @@
-# Nhật ký triển khai M3 — Sinh trắc khuôn mặt
+# Nhật ký triển khai M3 — Sinh trắc, chấm công và hiện diện
+
+## Attendance ngày 13/12/2026
+
+Huy đã duyệt [kế hoạch attendance bản 11](modules/attendance/plans/2026-12-13-initial-implementation.md) trong cuộc trò chuyện này. SHA-256 của bản duyệt là `65CA115A477706F678D5E0FF407FA98AED5051DFCB78C6BCF79CBF8DD20B97C2`. Phần backend kế thừa commit `738c5d8` trên nhánh Huy.
+
+| Yêu cầu và việc | Hiện trạng M3 | Bằng chứng và giới hạn |
+| --- | --- | --- |
+| 1.1–1.6, 2.25 · T1 | Giữ kiểm tra danh tính, thiết bị, bằng chứng sinh trắc, chi nhánh và vị trí. Áp dụng giới hạn 64 KiB cả khi bổ sung đơn. | AttendancePayloadLimitTest kiểm tra đúng ngưỡng và vượt một byte. M3PostgresTest kiểm tra API và dữ liệu ghi khi sai thiết bị hoặc bằng chứng. Hướng dẫn thử lại trên điện thoại cần M1. |
+| 2.1–2.8, 2.11–2.12, 2.16–2.20 · T2 | V6 lưu chính sách khi mở phiên. Tính thời gian theo mốc quét, cộng nghỉ linh hoạt, xét giới hạn từng lượt ra ngoài và dung sai theo ca. Vượt vùng chỉ giảm phút công qua khoảng đã xác minh và duyệt. | AttendancePolicyTest và M3PostgresTest bao phủ nghỉ cố định, nghỉ linh hoạt, ca qua ngày, nhiều lượt nghỉ, thay đổi chính sách sau check-in và kết quả 540 → 525 phút sau duyệt. Ca cũ thiếu chính sách cần dữ liệu lịch sử từ chủ sở hữu trước khi phân loại theo ngưỡng. |
+| 3.1–3.6 · T3 | Giữ biên nhận trước kiểm tra hết hạn, khóa giao dịch người dùng và khóa phiên. Check-out muộn vào kỳ bị khóa chuyển sang xem xét. | Kiểm thử check-in đồng thời cùng hoặc khác eventId, phát lại sau hạn, sự kiện offline trước tự đóng và tranh chấp giữa hai worker tự đóng với check-out. |
+| 4.1–4.13 · T4 | Kiểm tra ảnh chính và các tệp bổ trợ qua hợp đồng. Lưu thời điểm thông báo, lý do nộp trễ, yêu cầu bổ sung và quyết định. Áp dụng đủ hai giờ đã xác minh hoặc chuyển kỳ khóa qua M2. | Fixture xác minh đơn chỉ khai giờ ra, bổ sung trên chính đơn, từ chối phiên bản cũ, quyền xem bằng chứng, chống gửi trùng, rollback lỗi audit và chuyển tiếp quyết định kỳ khóa. Chờ dịch vụ bằng chứng, xác nhận hiển thị lần đầu trên Android và quy trình kỳ khóa thật. |
+| 2.9–2.10, 2.13–2.15, 2.21–2.24, 2.26 · T5 | API cảnh báo cho nhân viên, truy vấn hiện diện theo nhóm cho M2 và xác nhận vắng mặt trong đúng phạm vi. M3 gửi giai đoạn nhắc và xác nhận qua hợp đồng thông báo trong giao dịch. | Kiểm thử hai giai đoạn, mất tín hiệu, cô lập chi nhánh, xác nhận vắng mặt sau 24 giờ và nâng cấp dữ liệu V5. Việc chuyển thông báo tới người nhận và phân quyền roster đầu vào cần adapter M2 thật. |
+
+**Điều kiện nghiệm thu tích hợp.** Các test PostgreSQL dùng dữ liệu và adapter M2 thử nghiệm. Còn E2E-06–11 và E2E-13 ở mục 5.4, gồm thiết bị thật, chạy nền Android, thông báo khi offline, quyền trên dịch vụ tệp và điều chỉnh kỳ khóa thật. CI trên pull request, lint hợp đồng, SCA, SAST và quét bí mật chưa có kết quả của lần thay đổi này. Bộ Maven có kiểm tra ranh giới module bằng ArchUnit.
+
+**Kết quả chạy cục bộ.** Ngày 13/12/2026, `mvn --batch-mode --no-transfer-progress verify` thành công với Java 17 và PostgreSQL 16.11 trên cluster riêng. Tổng cộng 48 test đạt, gồm 22 test API/PostgreSQL và 5 test ranh giới module, 0 test bỏ qua. Kiểm thử nâng từ V5 có dữ liệu xác nhận mã bằng chứng cũ và lịch sử hai heartbeat ngoài vùng được giữ sau V6. Một lượt truy vấn 200 cặp người–ca với một phiên đang mở mất 8 ms trên máy kiểm thử. Khi cố ý giữ khóa của nhân viên, PostgreSQL ghi nhận truy vấn check-in đang chờ tại thời điểm đo 246 µs. Cả hai số đo thuộc fixture cục bộ. Báo cáo Surefire nằm trong `backend/target/surefire-reports/`. PostgreSQL thử nghiệm đã dừng.
+
+### Nhật ký trước bản 11
 
 **Cập nhật ngày 11/12/2026.** M3 đã triển khai backend sinh trắc và các luồng phiên chấm công trong kế hoạch. Trạng thái demo đầu cuối còn phụ thuộc vào Android của M1 và các hợp đồng nghiệp vụ của M2. [Phân công nhóm](TEAM_MODULE_SPLIT.md) · [Đặc tả nghiệp vụ](BUSINESS_MODULES.md) · [Hợp đồng API](API_CONTRACTS.md)
 

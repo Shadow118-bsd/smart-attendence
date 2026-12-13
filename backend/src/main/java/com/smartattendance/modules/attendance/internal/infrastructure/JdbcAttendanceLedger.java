@@ -1,6 +1,9 @@
 package com.smartattendance.modules.attendance.internal.infrastructure;
 
 import com.smartattendance.modules.attendance.internal.application.AttendanceLedger;
+import com.smartattendance.modules.attendance.contracts.AttendanceContextPort.Policy;
+import com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.*;
+import java.util.Set;
 import com.smartattendance.modules.attendance.internal.domain.AttendanceFailure;
 import com.smartattendance.modules.attendance.internal.domain.AttendanceSession;
 import com.smartattendance.modules.attendance.internal.domain.AttendanceSession.Event;
@@ -49,6 +52,104 @@ final class JdbcAttendanceLedger implements AttendanceLedger {
     }
 
     @Override
+    public List<Presence> presence(UUID tenant, UUID branch, List<RosterPair> roster, Instant asOf) {
+        UUID[] users = roster.stream().map(RosterPair::userId).toArray(UUID[]::new);
+        UUID[] shifts = roster.stream().map(RosterPair::shiftId).toArray(UUID[]::new);
+        return jdbc.query("""
+                SELECT p.user_id,p.shift_id,s.id,s.status,s.fixed_break_start_at,s.fixed_break_end_at,
+                    h.last_heartbeat,a.id AS alert_id,c.decision_id,p.ordinality,
+                    s.status='TEMPORARILY_AWAY' AND ?>=o.left_at + make_interval(mins=>s.max_temp_out_minutes) AS overdue,
+                    s.heartbeat_enabled AND s.status IN ('PRESENT','OUT_OF_BOUNDS','ON_BREAK')
+                    AND NOT (s.status = 'ON_BREAK' AND s.break_policy = 'FLEXIBLE_DURATION')
+                    AND NOT coalesce(? BETWEEN s.fixed_break_start_at AND s.fixed_break_end_at - interval '1 microsecond',false)
+                    AND ? >= greatest(coalesce(h.last_heartbeat,s.check_in_at),
+                        CASE WHEN s.fixed_break_end_at <= ? THEN s.fixed_break_end_at END, r.resumed)
+                        + make_interval(mins => 2 * s.heartbeat_interval_minutes) AS signal_lost
+                FROM unnest(?::uuid[],?::uuid[]) WITH ORDINALITY AS p(user_id,shift_id,ordinality)
+                LEFT JOIN attendance_sessions s ON s.tenant_id = ? AND s.branch_id = ?
+                    AND s.user_id = p.user_id AND s.work_shift_id = p.shift_id
+                LEFT JOIN attendance_absence_confirmations c ON c.user_id=p.user_id AND c.work_shift_id=p.shift_id
+                    AND c.tenant_id=? AND c.branch_id=?
+                LEFT JOIN LATERAL (SELECT max(client_timestamp) AS left_at FROM attendance_events
+                    WHERE tenant_id=s.tenant_id AND session_id=s.id AND event_type='TEMP_OUT') o ON true
+                LEFT JOIN LATERAL (SELECT max(client_timestamp) AS last_heartbeat FROM attendance_events
+                    WHERE session_id = s.id AND tenant_id = s.tenant_id AND event_type = 'HEARTBEAT') h ON true
+                LEFT JOIN LATERAL (SELECT max(client_timestamp) AS resumed FROM attendance_events
+                    WHERE session_id = s.id AND tenant_id = s.tenant_id AND event_type IN ('BREAK_END','TEMP_IN')) r ON true
+                LEFT JOIN attendance_geofence_alerts a ON a.tenant_id = s.tenant_id AND a.session_id = s.id
+                    AND a.ended_at IS NULL AND a.signal_count >= 2
+                    AND s.status IN ('PRESENT','OUT_OF_BOUNDS')
+                    AND (s.fixed_break_start_at IS NULL OR a.last_outside_at >= s.fixed_break_start_at OR ? < s.fixed_break_start_at)
+                """, (rs, row) -> {
+                    String status = rs.getString("status");
+                    RosterPair pair = roster.get(rs.getInt("ordinality")-1);
+                    if (status == null && pair.eligible() && pair.startsAt()!=null && !asOf.isBefore(pair.startsAt())) {
+                        status = "NO_CHECK_IN";
+                        if (pair.endsAt()!=null && asOf.isAfter(pair.endsAt().plus(java.time.Duration.ofHours(24)))) {
+                            status = rs.getObject("decision_id")==null ? "ABSENCE_REVIEW" : "ABSENT";
+                        }
+                    }
+                    Instant start = instant(rs, "fixed_break_start_at");
+                    Instant end = instant(rs, "fixed_break_end_at");
+                    if (start != null && Set.of("PRESENT","OUT_OF_BOUNDS","ON_BREAK").contains(status)) {
+                        if (!asOf.isBefore(start) && asOf.isBefore(end)) status = "ON_BREAK";
+                        else if ("ON_BREAK".equals(status)) status = "PRESENT";
+                    }
+                    return new Presence(uuid(rs,"user_id"), uuid(rs,"shift_id"), uuid(rs,"id"), status,
+                            instant(rs,"last_heartbeat"), rs.getBoolean("signal_lost"), uuid(rs,"alert_id"),rs.getBoolean("overdue"));
+                }, timestamp(asOf),timestamp(asOf), timestamp(asOf), timestamp(asOf), users, shifts, tenant, branch,tenant,branch,
+                timestamp(asOf));
+    }
+
+    @Override
+    public List<Violation> violations(UUID tenant, UUID user, Instant asOf) {
+        return jdbc.query("""
+                WITH mine AS (SELECT * FROM attendance_sessions WHERE tenant_id=? AND user_id=?),
+                timeline AS (
+                    SELECT e.*,lead(client_timestamp) OVER events AS next_at,lead(event_type) OVER events AS next_type
+                    FROM attendance_events e JOIN mine s ON s.id=e.session_id WHERE e.tenant_id=s.tenant_id
+                    AND e.event_type IN ('BREAK_START','BREAK_END','TEMP_OUT','TEMP_IN','CHECK_OUT')
+                    WINDOW events AS (PARTITION BY session_id ORDER BY client_timestamp,server_received_at,e.id)
+                ), totals AS (
+                    SELECT e.session_id,sum(extract(epoch FROM (coalesce(e.next_at,s.check_out_at,
+                        least(s.auto_closed_at,?::timestamptz))-e.client_timestamp)))/60 AS break_minutes
+                    FROM timeline e JOIN mine s ON s.id=e.session_id WHERE e.event_type='BREAK_START' GROUP BY e.session_id
+                ), flags AS (
+                    SELECT s.id,s.work_shift_id,s.check_in_at,v.code,v.title,v.minutes,NULL::text AS window
+                    FROM mine s LEFT JOIN totals t ON t.session_id=s.id
+                    CROSS JOIN LATERAL (VALUES
+                        ('LATE','Đi muộn',CASE WHEN s.check_in_at > s.scheduled_start_at +
+                             make_interval(mins=>s.late_grace_minutes) THEN s.late_minutes END),
+                        ('EARLY_LEAVE','Về sớm',CASE WHEN s.check_out_at IS NOT NULL AND
+                            (s.required_work_minutes IS NULL AND s.check_out_at < s.scheduled_end_at -
+                              make_interval(mins=>s.early_leave_grace_minutes) OR s.worked_minutes < s.required_work_minutes)
+                            THEN coalesce(s.required_work_minutes-s.worked_minutes,s.early_leave_minutes) END),
+                        ('BREAK_OVERRUN','Nghỉ quá giờ',CASE WHEN s.break_policy='FLEXIBLE_DURATION' AND
+                            t.break_minutes>s.max_break_minutes THEN floor(t.break_minutes-s.max_break_minutes)::int END),
+                        ('MISSING_CHECKOUT','Thiếu giờ ra',CASE WHEN s.status='PENDING_CORRECTION' THEN 0 END)
+                    ) AS v(code,title,minutes) WHERE minutes IS NOT NULL
+                    UNION ALL SELECT a.id,s.work_shift_id,s.check_in_at,'OUT_OF_BOUNDS','Vượt vùng',NULL,
+                        concat(a.started_at,' – ',a.last_outside_at)
+                        FROM mine s JOIN attendance_geofence_alerts a ON s.id=a.session_id AND s.tenant_id=a.tenant_id
+                        WHERE a.signal_count>=2
+                    UNION ALL SELECT e.event_id,s.work_shift_id,s.check_in_at,'TEMP_OUT_OVERRUN','Ra ngoài quá giờ',
+                        floor(extract(epoch FROM (e.next_at-e.client_timestamp))/60)::int-s.max_temp_out_minutes,NULL
+                        FROM mine s JOIN timeline e ON s.id=e.session_id WHERE e.event_type='TEMP_OUT' AND e.next_type='TEMP_IN'
+                        AND e.next_at>e.client_timestamp+make_interval(mins=>s.max_temp_out_minutes)
+                )
+                SELECT f.*,greatest(0,ceil(extract(epoch FROM (n.first_visible_at + interval '48 hours' - ?))/3600))
+                    AS remaining_hours,n.first_visible_at
+                FROM flags f LEFT JOIN attendance_correction_notices n ON n.tenant_id=? AND n.user_id=?
+                    AND n.work_shift_id=f.work_shift_id AND f.code='MISSING_CHECKOUT'
+                ORDER BY check_in_at DESC,code,id
+                """, (rs,row) -> new Violation(rs.getString("id")+"/"+rs.getString("code"),uuid(rs,"work_shift_id"),
+                        rs.getString("code"),rs.getString("title"),instant(rs,"check_in_at").toString(),
+                        rs.getString("window"),rs.getObject("minutes",Integer.class),
+                        rs.getTimestamp("first_visible_at")==null ? null : rs.getInt("remaining_hours")),
+                tenant,user,timestamp(asOf),timestamp(asOf),tenant,user);
+    }
+
+    @Override
     public boolean shiftHasSession(UUID tenant, UUID user, UUID shift) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM attendance_sessions WHERE tenant_id = ? AND user_id = ? AND work_shift_id = ?)
@@ -84,7 +185,107 @@ final class JdbcAttendanceLedger implements AttendanceLedger {
     }
 
     @Override
-    public int nonWorkMinutes(UUID tenant, AttendanceSession session, Instant checkOut) {
+    public Optional<GeofenceNotice> updateGeofenceAlert(UUID tenant, UUID session, UUID eventId, Instant capturedAt) {
+        Timestamp captured = timestamp(capturedAt);
+        // Close the previous episode on return, break, temp-out or checkout, including a scheduled break
+        // crossed while offline. Use the historical event state, not the response status after auto-close.
+        jdbc.update("""
+                UPDATE attendance_geofence_alerts a SET ended_at =
+                    CASE WHEN a.last_outside_at < s.fixed_break_start_at AND s.fixed_break_start_at <= ?
+                         THEN s.fixed_break_start_at ELSE ? END
+                FROM attendance_sessions s, attendance_events e
+                WHERE a.session_id = s.id AND a.tenant_id = ? AND a.session_id = ? AND a.ended_at IS NULL
+                  AND e.tenant_id = a.tenant_id AND e.event_id = ?
+                  AND (e.event_state IS DISTINCT FROM 'OUT_OF_BOUNDS'
+                       OR (a.last_outside_at < s.fixed_break_start_at AND s.fixed_break_start_at <= ?))
+                """, captured, captured, tenant, session, eventId, captured);
+        return jdbc.query("""
+                WITH episode AS (
+                    INSERT INTO attendance_geofence_alerts(tenant_id,id,session_id,started_at,last_outside_at)
+                    SELECT tenant_id,event_id,session_id,client_timestamp,client_timestamp FROM attendance_events
+                    WHERE tenant_id = ? AND event_id = ? AND event_type = 'HEARTBEAT' AND event_state = 'OUT_OF_BOUNDS'
+                    ON CONFLICT (tenant_id,session_id) WHERE ended_at IS NULL DO UPDATE
+                    SET last_outside_at = excluded.last_outside_at, signal_count = attendance_geofence_alerts.signal_count + 1
+                    RETURNING id,session_id,signal_count
+                )
+                SELECT s.branch_id,s.work_shift_id,a.id,a.signal_count FROM episode a
+                JOIN attendance_sessions s ON s.id = a.session_id WHERE a.signal_count <= 2
+                """, (rs, row) -> new GeofenceNotice(uuid(rs, "branch_id"), uuid(rs, "work_shift_id"),
+                        uuid(rs, "id"), rs.getLong("signal_count") == 2), tenant, eventId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<AttendanceSession> sessionByShift(UUID tenant, UUID user, UUID shift) {
+        return jdbc.query("SELECT * FROM attendance_sessions WHERE tenant_id=? AND user_id=? AND work_shift_id=? FOR UPDATE",
+                JdbcAttendanceLedger::mapSession, tenant, user, shift).stream().findFirst();
+    }
+
+    @Override
+    public void applyCorrection(UUID tenant, UUID user, AttendanceSession session, Instant start, Instant end, int worked) {
+        jdbc.update("""
+                UPDATE attendance_sessions SET check_in_at=?,check_out_at=?,worked_minutes=?,status='CHECKED_OUT',
+                  late_minutes=greatest(0,floor(extract(epoch FROM (?::timestamptz-scheduled_start_at))/60)),
+                  early_leave_minutes=greatest(0,floor(extract(epoch FROM (scheduled_end_at-?::timestamptz))/60)),
+                  version=version+1 WHERE tenant_id=? AND user_id=? AND id=?
+                """, timestamp(start),timestamp(end),worked,timestamp(start),timestamp(end),tenant,user,session.id());
+    }
+
+    @Override
+    public boolean confirmAbsence(UUID tenant, UUID user, UUID shift, UUID branch, UUID approver, UUID decision, Instant now) {
+        int inserted = jdbc.update("""
+                INSERT INTO attendance_absence_confirmations(tenant_id,user_id,work_shift_id,branch_id,approver_id,
+                decision_id,confirmed_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING
+                """,tenant,user,shift,branch,approver,decision,timestamp(now));
+        if (inserted == 1) return true;
+        Boolean replay = jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM attendance_absence_confirmations WHERE tenant_id=? AND user_id=?
+                AND work_shift_id=? AND branch_id=? AND approver_id=? AND decision_id=?)
+                """,Boolean.class,tenant,user,shift,branch,approver,decision);
+        if (!Boolean.TRUE.equals(replay)) throw new AttendanceFailure(IDEMPOTENCY_CONFLICT);
+        return false;
+    }
+
+    @Override
+    public Optional<AlertTarget> confirmedAlert(UUID tenant, UUID alert) {
+        return jdbc.query("""
+                SELECT s.user_id,s.branch_id,s.id FROM attendance_geofence_alerts a
+                JOIN attendance_sessions s ON s.tenant_id = a.tenant_id AND s.id = a.session_id
+                WHERE a.tenant_id = ? AND a.id = ? AND a.signal_count >= 2
+                """, (rs, row) -> new AlertTarget(uuid(rs,"user_id"),uuid(rs,"branch_id"),uuid(rs,"id")),
+                tenant, alert).stream().findFirst();
+    }
+
+    @Override
+    public boolean recordInterval(UUID tenant, UUID decision, UUID alert, UUID approver, UUID session,
+                                  Instant start, Instant end) {
+        int inserted = jdbc.update("""
+                INSERT INTO attendance_verified_intervals
+                (tenant_id,decision_id,alert_id,approver_id,session_id,started_at,ended_at)
+                VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING
+                """, tenant, decision, alert, approver, session, timestamp(start), timestamp(end));
+        if (inserted == 1) return true;
+        Boolean same = jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM attendance_verified_intervals
+                WHERE tenant_id=? AND decision_id=? AND alert_id=? AND approver_id=? AND started_at=? AND ended_at=?)
+                """, Boolean.class, tenant, decision, alert, approver, timestamp(start), timestamp(end));
+        if (!Boolean.TRUE.equals(same)) throw new AttendanceFailure(IDEMPOTENCY_CONFLICT);
+        return false;
+    }
+
+    @Override
+    public void markIntervalForwarded(UUID tenant, UUID decision) {
+        jdbc.update("UPDATE attendance_verified_intervals SET forwarded=true WHERE tenant_id=? AND decision_id=?",
+                tenant,decision);
+    }
+
+    @Override
+    public void updateWorkedMinutes(UUID tenant, UUID session, int minutes) {
+        jdbc.update("UPDATE attendance_sessions SET worked_minutes=?, version=version+1 WHERE tenant_id=? AND id=?",
+                minutes, tenant, session);
+    }
+
+    @Override
+    public int nonWorkMinutes(UUID tenant, AttendanceSession session, Instant checkOut, Instant checkIn) {
         FixedBreak fixedBreak = session.fixedBreak();
         Integer minutes = jdbc.queryForObject("""
                 WITH states AS (
@@ -98,35 +299,42 @@ final class JdbcAttendanceLedger implements AttendanceLedger {
                            least(?::timestamptz, ?::timestamptz) AS ended_at
                     WHERE ?::boolean
                 ), intervals AS (
-                    SELECT started_at, ended_at FROM states
-                    WHERE result_status IN ('TEMPORARILY_AWAY', 'OUT_OF_BOUNDS')
+                    SELECT greatest(started_at, ?) AS started_at, ended_at FROM states
+                    WHERE result_status = 'TEMPORARILY_AWAY'
                     OR (result_status = 'ON_BREAK' AND ?::boolean)
                     UNION ALL SELECT started_at, ended_at FROM fixed_break
+                    UNION ALL SELECT greatest(started_at, ?), least(ended_at, ?)
+                        FROM attendance_verified_intervals WHERE tenant_id=? AND session_id=? AND NOT forwarded
                 ), merged AS (
                     SELECT unnest(range_agg(tstzrange(started_at, ended_at))) AS span
                     FROM intervals WHERE started_at < ended_at
                 )
                 SELECT COALESCE(floor(sum(extract(epoch FROM (upper(span) - lower(span)))) / 60), 0)::integer FROM merged
                 """, Integer.class, timestamp(checkOut), tenant, session.id(), timestamp(checkOut),
-                timestamp(session.checkIn()), fixedBreak == null ? null : timestamp(fixedBreak.start()), timestamp(checkOut),
-                fixedBreak == null ? null : timestamp(fixedBreak.end()), fixedBreak != null, fixedBreak == null);
+                timestamp(checkIn), fixedBreak == null ? null : timestamp(fixedBreak.start()), timestamp(checkOut),
+                fixedBreak == null ? null : timestamp(fixedBreak.end()), fixedBreak != null, timestamp(checkIn), fixedBreak == null,
+                timestamp(checkIn), timestamp(checkOut), tenant, session.id());
         return minutes == null ? 0 : minutes;
     }
 
     @Override
-    public void create(UUID tenant, UUID user, AttendanceSession s) {
+    public void create(UUID tenant, UUID user, AttendanceSession s, Policy policy) {
         try {
             jdbc.update("""
                     INSERT INTO attendance_sessions (id, tenant_id, user_id, client_session_id, work_shift_id, branch_id,
                        scheduled_start_at, scheduled_end_at, break_policy, status, check_in_at, last_event_at, auto_closed_at,
-                       late_minutes, version, fixed_break_start_at, fixed_break_end_at, heartbeat_enabled, status_before_auto_close)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       late_minutes, version, fixed_break_start_at, fixed_break_end_at, heartbeat_enabled, status_before_auto_close,
+                       heartbeat_interval_minutes, late_grace_minutes, early_leave_grace_minutes, max_break_minutes,
+                       max_temp_out_minutes, required_work_minutes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, s.id(), tenant, user, s.clientSession(), s.shift(), s.branch(), timestamp(s.plannedStart()),
                     timestamp(s.plannedEnd()), s.breakPolicy(), s.status().name(), timestamp(s.checkIn()), timestamp(s.lastEventAt()),
                     timestamp(s.autoClosedAt()), s.lateMinutes(), s.version(),
                     s.fixedBreak() == null ? null : timestamp(s.fixedBreak().start()),
                     s.fixedBreak() == null ? null : timestamp(s.fixedBreak().end()), s.heartbeatEnabled(),
-                    s.statusBeforeAutoClose() == null ? null : s.statusBeforeAutoClose().name());
+                    s.statusBeforeAutoClose() == null ? null : s.statusBeforeAutoClose().name(),
+                    policy.heartbeatIntervalMinutes(), policy.lateGraceMinutes(), policy.earlyLeaveGraceMinutes(),
+                    policy.maxBreakMinutes(), policy.maxTempOutMinutes(), policy.requiredWorkMinutes());
         } catch (DuplicateKeyException conflict) {
             throw new AttendanceFailure(IDEMPOTENCY_CONFLICT);
         }

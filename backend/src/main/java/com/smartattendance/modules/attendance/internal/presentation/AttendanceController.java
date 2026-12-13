@@ -1,8 +1,10 @@
 package com.smartattendance.modules.attendance.internal.presentation;
 
 import com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.SessionSummary;
+import com.smartattendance.modules.attendance.contracts.AttendanceCorrectionPort.Review;
 import com.smartattendance.modules.attendance.internal.application.AttendanceCorrections;
 import com.smartattendance.modules.attendance.internal.application.AttendanceLedger.AttendanceResult;
+import com.smartattendance.modules.attendance.internal.application.AttendanceLedger.Violation;
 import com.smartattendance.modules.attendance.internal.application.AttendanceService;
 import com.smartattendance.modules.attendance.internal.application.AttendanceService.Action;
 import com.smartattendance.modules.attendance.internal.domain.AttendanceSession.Event;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.HandlerMapping;
 
 import java.security.Principal;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -39,6 +42,23 @@ class AttendanceController {
     @GetMapping("/active-session")
     ApiEnvelope<SessionSummary> active(Principal principal, @RequestHeader("X-Device-Id") UUID device) {
         return ApiEnvelope.ok(attendance.activeForDevice(principal, device), "live");
+    }
+
+    @GetMapping("/violations")
+    ApiEnvelope<List<Violation>> violations(Principal principal, @RequestHeader("X-Device-Id") UUID device) {
+        return ApiEnvelope.ok(attendance.violations(principal, device), "live");
+    }
+
+    @PostMapping("/corrections/{id}/supplement")
+    ApiEnvelope<Void> supplement(Principal principal, @RequestHeader("X-Device-Id") UUID device,
+                                 @PathVariable UUID id, @RequestBody AttendanceCorrections.Supplement body) {
+        corrections.supply(principal, device, id, body);
+        return ApiEnvelope.ok(null, "live");
+    }
+
+    @GetMapping("/corrections/{id}")
+    ApiEnvelope<Review> correction(Principal principal, @RequestHeader("X-Device-Id") UUID device, @PathVariable UUID id) {
+        return ApiEnvelope.ok(corrections.ownReview(principal, device, id), "live");
     }
 
     @PostMapping(path = {"/check-in", "/check-out", "/temp-out", "/temp-in", "/break/start", "/break/end", "/heartbeat"},

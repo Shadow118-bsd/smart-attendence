@@ -91,6 +91,15 @@ Các endpoint thực của M3 giới hạn JSON gửi lên ở 64 KiB và trả 
 
 Các sự kiện offline gửi đúng thứ tự với thời điểm trước lúc tự đóng vẫn có thể bổ sung timeline của ca. Phiên giữ trạng thái `PENDING_CORRECTION` cho đến khi xử lý check-out hợp lệ hoặc hoàn tất duyệt điều chỉnh.
 
+**Tích hợp attendance M3 bản 11**
+
+- M1 gửi thêm `additionalEvidenceIds` cho các tệp bổ trợ và `lateSubmissionReason` khi quá 48 giờ từ lần đầu thông báo xuất hiện trong app. `evidenceId` là ảnh chính khi bắt buộc. M3 trả `INVALID_REQUEST` nếu thiếu lý do nộp muộn và `CORRECTION_EVIDENCE_REQUIRED` nếu bằng chứng không hợp lệ.
+- M1 đọc đơn của nhân viên qua `GET /api/v1/attendance/corrections/{id}`. Khi quản lý yêu cầu bổ sung, nhân viên gửi `POST /api/v1/attendance/corrections/{id}/supplement` với `expectedVersion` và `checkIn` hoặc `checkOut` còn thiếu. Hợp đồng trả giờ thực tế, giờ đề nghị, lý do, mã bằng chứng và phiên bản khi đọc lại đơn.
+- M2 ghi mốc thông báo qua `noticeVisible`, kiểm tra quyền khi đọc qua `review`, yêu cầu bổ sung qua `requestSupplement` và duyệt hoặc từ chối kèm phiên bản qua `decide`. Khi duyệt ngoại lệ của kỳ đã khóa, adapter `forwardIfPeriodLocked` chuyển sang quy trình điều chỉnh kỳ trong cùng giao dịch. Các quyết định vượt vùng dùng `applyVerifiedInterval` kèm mã quyết định và khoảng đã xác minh.
+- `GET /api/v1/attendance/violations` đọc theo danh tính và thiết bị của nhân viên. Với cảnh báo vượt vùng, `awayWindow` hiển thị mốc tín hiệu đầu và cuối. `awayMinutes` có thể rỗng khi chưa xác minh. `remainingHoursToAppeal` có giá trị khi đã có mốc thông báo giải trình cho ca thiếu check-out.
+- Backend quản lý M2 gọi `AttendanceQueryPort.presence` với các cặp người–ca đã kiểm tra quyền theo tenant và chi nhánh. M3 trả trạng thái phiên, heartbeat cuối, mất tín hiệu sau hai chu kỳ, cảnh báo đã xác nhận và mốc quay lại quá hạn. M2 cung cấp lịch còn hiệu lực, nghỉ phép và đổi ca để phân biệt thiếu check-in với cần xác minh vắng mặt. `confirmAbsence` ghi quyết định quản lý sau hạn đồng bộ.
+- Khi theo dõi đang bật, `enqueueGeofenceNotice` chuyển lần nhắc đầu cho nhân viên và lần xác nhận cho nhân viên cùng quản lý. M2 tiếp nhận trong giao dịch và chống gửi trùng theo mã cảnh báo và giai đoạn. `enqueueMissingCheckout` dùng mã phiên để gửi thông báo giải trình một lần.
+
 ### E. `requests_approvals` & `payroll`
 * `POST /api/v1/requests` (`LEAVE` | `OVERTIME` | `SHIFT_SWAP` | `CORRECTION` | `RESIGNATION`), `POST /api/v1/requests/{id}/cancel`, `POST /api/v1/approvals/{id}/decision` (`APPROVE` | `REJECT` kèm `expectedVersion` chống race condition).
 * `POST /api/v1/payroll/runs` (Web Admin chốt lương kỳ), `GET /api/v1/payroll/my-timesheets`, `GET /api/v1/payroll/my-timesheet-details`, `GET /api/v1/payroll/my-payslips`, `GET /api/v1/payroll/my-payslip-details`.
