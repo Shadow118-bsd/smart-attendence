@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Lock, RefreshCw, Unlock, UserPlus } from 'lucide-react';
+import { Lock, Pencil, RefreshCw, Smartphone, Unlock, UserPlus } from 'lucide-react';
 import { BranchDto, ManagedUserDto, webAdminApi } from '../../shared/api/client';
 import { Card, StateNotice, StatusBadge } from '../../shared/ui/Primitives';
 import { formatEmploymentLabel, formatRoleLabel } from '../../shared/utils/uxCopy';
@@ -24,11 +24,24 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
   const [password, setPassword] = useState('123456');
   const [role, setRole] = useState('EMPLOYEE');
   const [employmentType, setEmploymentType] = useState<'MONTHLY_FIXED' | 'HOURLY_SHIFT'>('MONTHLY_FIXED');
-  const [defaultBranchId, setDefaultBranchId] = useState(branches[0]?.id || 'br-cafe-q1');
+  const [defaultBranchId, setDefaultBranchId] = useState(branches[0]?.id || '');
+
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [editRole, setEditRole] = useState('EMPLOYEE');
+  const [editEmpType, setEditEmpType] = useState<'MONTHLY_FIXED' | 'HOURLY_SHIFT'>('MONTHLY_FIXED');
+  const [editBranchId, setEditBranchId] = useState('');
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
 
   const upperRole = userRole.toUpperCase();
   const isOrgOwnerOrAdmin = upperRole === 'OWNER' || upperRole === 'ADMIN';
   const canProvision = isOrgOwnerOrAdmin || upperRole === 'HR';
+  const canResetDevice = isOrgOwnerOrAdmin || upperRole === 'MANAGER';
+
+  useEffect(() => {
+    if (branches.length > 0 && !branches.some((b) => b.id === defaultBranchId)) {
+      setDefaultBranchId(branches[0].id);
+    }
+  }, [branches, defaultBranchId]);
 
   const loadUsers = useCallback(
     async (signal?: AbortSignal) => {
@@ -84,6 +97,7 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
 
   const handleToggleActive = async (target: ManagedUserDto) => {
     if (!canProvision) return;
+    setBusyUserId(target.id);
     setError(null);
     setSuccess(null);
     try {
@@ -98,14 +112,54 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể cập nhật trạng thái tài khoản.');
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleSaveEditAccess = async (target: ManagedUserDto) => {
+    if (!canProvision) return;
+    setBusyUserId(target.id);
+    setError(null);
+    setSuccess(null);
+    try {
+      const updated = await webAdminApi.updateUserAccess(token, target.id, {
+        role: editRole,
+        employmentType: editEmpType,
+        defaultBranchId: editBranchId || undefined,
+      });
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setEditingUserId(null);
+      setSuccess(`Đã cập nhật quyền và hợp đồng cho "${updated.fullName}".`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể cập nhật thông tin tài khoản.');
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleApproveDeviceReset = async (target: ManagedUserDto) => {
+    if (!canResetDevice) return;
+    setBusyUserId(target.id);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await webAdminApi.approveDeviceReset(token, target.id);
+      setSuccess(
+        `Đã đặt lại liên kết thiết bị cho "${target.fullName}" (thu hồi ${res.revokedDevices} thiết bị, ${res.revokedSessions} phiên).`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể đặt lại thiết bị lúc này.');
+    } finally {
+      setBusyUserId(null);
     }
   };
 
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-teal-200/80 bg-teal-50/70 px-4 py-3 text-xs font-medium text-teal-900">
-        Khung demo module <code>identity_tenant</code> (Member 2 sẽ thay thế bằng lưu trữ PostgreSQL &amp; ghi vết{' '}
-        <code>audit_logs</code> thật). <code>EMPLOYEE</code> tạo tại đây chỉ dùng trên Mobile App và tự động bị chặn khỏi Web Admin.
+        Mọi thay đổi cấp tài khoản và phân quyền đều được lưu vết kiểm toán tự động. Tài khoản Nhân viên chỉ sử dụng
+        trên ứng dụng di động và được bảo vệ tách biệt khỏi cổng quản trị.
       </div>
 
       {success && <StateNotice kind="success" message={success} />}
@@ -118,8 +172,8 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
             title="Cấp & Phân quyền Tài khoản"
             subtitle={
               isOrgOwnerOrAdmin
-                ? 'OWNER / ADMIN có thể tạo Quản lý, HR, Kế toán, Nhân viên'
-                : 'HR được tạo Quản lý chi nhánh, Kế toán và Nhân viên (không tự nâng lên OWNER/ADMIN)'
+                ? 'Chủ hệ thống và Quản trị viên có thể tạo Quản lý, Nhân sự, Kế toán và Nhân viên'
+                : 'Bộ phận Nhân sự có thể tạo Quản lý chi nhánh, Kế toán và Nhân viên'
             }
           >
             <form onSubmit={handleCreateUser} className="space-y-3.5">
@@ -171,7 +225,7 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="u-role" className="block text-xs font-semibold text-zinc-700">
-                    Vai trò (RBAC)
+                    Vai trò truy cập
                   </label>
                   <select
                     id="u-role"
@@ -179,17 +233,17 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
                     onChange={(e) => setRole(e.target.value)}
                     className="mt-1 block w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-sm text-zinc-950 focus:border-teal-600 focus:bg-white"
                   >
-                    <option value="EMPLOYEE">Nhân viên (Chỉ Mobile App)</option>
-                    <option value="MANAGER">Quản lý chi nhánh (Web + Mobile)</option>
-                    <option value="HR">Nhân sự HR (Web Admin)</option>
-                    <option value="ACCOUNTANT">Kế toán (Web Admin)</option>
-                    {isOrgOwnerOrAdmin && <option value="ADMIN">Quản trị viên (Web Admin)</option>}
+                    <option value="EMPLOYEE">Nhân viên (Chỉ ứng dụng di động)</option>
+                    <option value="MANAGER">Quản lý chi nhánh (Cổng quản trị &amp; Di động)</option>
+                    <option value="HR">Nhân sự (Cổng quản trị)</option>
+                    <option value="ACCOUNTANT">Kế toán (Cổng quản trị)</option>
+                    {isOrgOwnerOrAdmin && <option value="ADMIN">Quản trị viên (Cổng quản trị)</option>}
                   </select>
                 </div>
 
                 <div>
                   <label htmlFor="u-branch" className="block text-xs font-semibold text-zinc-700">
-                    Chi nhánh gán (ABAC)
+                    Chi nhánh phụ trách
                   </label>
                   <select
                     id="u-branch"
@@ -259,51 +313,140 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
                 const isEmployee = u.role.toUpperCase() === 'EMPLOYEE';
                 const canToggle =
                   canProvision && !(upperRole === 'HR' && ['OWNER', 'ADMIN'].includes(u.role.toUpperCase()));
+                const isEditing = editingUserId === u.id;
+                const isBusy = busyUserId === u.id;
                 return (
                   <div
                     key={u.id}
-                    className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 ${
-                      u.active ? 'bg-white' : 'bg-zinc-50 opacity-70'
+                    className={`space-y-3 px-4 py-3.5 ${
+                      u.active ? 'bg-white' : 'bg-zinc-50 opacity-75'
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-semibold text-zinc-950">
-                          {u.fullName}{' '}
-                          <span className="text-xs font-normal text-zinc-500">({u.employeeCode})</span>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-semibold text-zinc-950">
+                            {u.fullName}{' '}
+                            <span className="text-xs font-normal text-zinc-500">({u.employeeCode})</span>
+                          </p>
+                          <StatusBadge
+                            label={formatRoleLabel(u.role)}
+                            tone={u.role === 'OWNER' || u.role === 'ADMIN' ? 'teal' : isEmployee ? 'neutral' : 'success'}
+                          />
+                          <StatusBadge
+                            label={isEmployee ? 'Ứng dụng di động' : 'Quản trị & Di động'}
+                            tone={isEmployee ? 'neutral' : 'teal'}
+                          />
+                        </div>
+                        <p className="mt-1 text-xs text-zinc-500">
+                          {u.email} · {u.defaultBranchName || 'Toàn hệ thống'} · {formatEmploymentLabel(u.employmentType)}
                         </p>
-                        <StatusBadge
-                          label={formatRoleLabel(u.role)}
-                          tone={u.role === 'OWNER' || u.role === 'ADMIN' ? 'teal' : isEmployee ? 'neutral' : 'success'}
-                        />
-                        <StatusBadge
-                          label={isEmployee ? 'Mobile App' : 'Web Admin + Mobile'}
-                          tone={isEmployee ? 'neutral' : 'teal'}
-                        />
                       </div>
-                      <p className="mt-1 text-xs text-zinc-500">
-                        {u.email} · {u.defaultBranchName} · {formatEmploymentLabel(u.employmentType)}
-                      </p>
-                    </div>
 
-                    {canToggle && (
-                      <button
-                        type="button"
-                        onClick={() => handleToggleActive(u)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
-                      >
-                        {u.active ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canResetDevice && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleApproveDeviceReset(u)}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                          >
+                            <Smartphone className="h-3.5 w-3.5 text-teal-600" aria-hidden="true" />
+                            Đặt lại thiết bị
+                          </button>
+                        )}
+                        {canToggle && (
                           <>
-                            <Lock className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-                            Tạm khóa
-                          </>
-                        ) : (
-                          <>
-                            <Unlock className="h-3.5 w-3.5 text-teal-600" aria-hidden="true" />
-                            Mở khóa
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                if (isEditing) {
+                                  setEditingUserId(null);
+                                } else {
+                                  setEditingUserId(u.id);
+                                  setEditRole(u.role);
+                                  setEditEmpType(
+                                    u.employmentType === 'HOURLY_SHIFT' ? 'HOURLY_SHIFT' : 'MONTHLY_FIXED'
+                                  );
+                                  setEditBranchId(u.defaultBranchId || branches[0]?.id || '');
+                                }
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                            >
+                              <Pencil className="h-3.5 w-3.5 text-zinc-600" aria-hidden="true" />
+                              {isEditing ? 'Hủy sửa' : 'Sửa quyền'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleToggleActive(u)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                            >
+                              {u.active ? (
+                                <>
+                                  <Lock className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                                  Tạm khóa
+                                </>
+                              ) : (
+                                <>
+                                  <Unlock className="h-3.5 w-3.5 text-teal-600" aria-hidden="true" />
+                                  Mở khóa
+                                </>
+                              )}
+                            </button>
                           </>
                         )}
-                      </button>
+                      </div>
+                    </div>
+
+                    {isEditing && canToggle && (
+                      <div className="grid grid-cols-1 gap-2 rounded-xl border border-teal-200 bg-teal-50/40 p-3 sm:grid-cols-4">
+                        <select
+                          value={editRole}
+                          onChange={(e) => setEditRole(e.target.value)}
+                          aria-label="Sửa vai trò"
+                          className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          <option value="EMPLOYEE">Nhân viên</option>
+                          <option value="MANAGER">Quản lý chi nhánh</option>
+                          <option value="HR">Nhân sự</option>
+                          <option value="ACCOUNTANT">Kế toán</option>
+                          {isOrgOwnerOrAdmin && <option value="ADMIN">Quản trị viên</option>}
+                          {u.role === 'OWNER' && <option value="OWNER">Chủ hệ thống</option>}
+                        </select>
+                        <select
+                          value={editBranchId}
+                          onChange={(e) => setEditBranchId(e.target.value)}
+                          aria-label="Sửa chi nhánh"
+                          className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          {branches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.name}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={editEmpType}
+                          onChange={(e) =>
+                            setEditEmpType(e.target.value as 'MONTHLY_FIXED' | 'HOURLY_SHIFT')
+                          }
+                          aria-label="Sửa hợp đồng lương"
+                          className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          <option value="MONTHLY_FIXED">Lương tháng cố định</option>
+                          <option value="HOURLY_SHIFT">Lương theo giờ / ca</option>
+                        </select>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleSaveEditAccess(u)}
+                          className="cursor-pointer rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+                        >
+                          Lưu thay đổi
+                        </button>
+                      </div>
                     )}
                   </div>
                 );

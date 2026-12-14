@@ -9,9 +9,14 @@ import { formatRequestStatusLabel, formatRequestTypeLabel } from '../../shared/u
 interface ApprovalsPanelProps {
   token: string;
   userRole: string;
+  selectedBranchId?: string;
 }
 
-export function ApprovalsPanel({ token, userRole }: ApprovalsPanelProps) {
+export function ApprovalsPanel({
+  token,
+  userRole,
+  selectedBranchId = 'ALL',
+}: ApprovalsPanelProps) {
   const [items, setItems] = useState<HrRequestDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +26,7 @@ export function ApprovalsPanel({ token, userRole }: ApprovalsPanelProps) {
   const [selectedItem, setSelectedItem] = useState<HrRequestDto | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
 
-  const canApprove = ['MANAGER', 'OWNER', 'ADMIN'].includes(userRole.toUpperCase());
+  const canApprove = ['MANAGER', 'OWNER', 'ADMIN', 'HR'].includes(userRole.toUpperCase());
 
   const loadPending = useCallback(
     async (signal?: AbortSignal) => {
@@ -32,7 +37,7 @@ export function ApprovalsPanel({ token, userRole }: ApprovalsPanelProps) {
       setLoading(true);
       setError(null);
       try {
-        const data = await webAdminApi.getPendingApprovals(token, signal);
+        const data = await webAdminApi.getPendingApprovals(token, selectedBranchId, signal);
         setItems(data);
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
@@ -42,7 +47,7 @@ export function ApprovalsPanel({ token, userRole }: ApprovalsPanelProps) {
         setLoading(false);
       }
     },
-    [token, canApprove]
+    [token, canApprove, selectedBranchId]
   );
 
   useEffect(() => {
@@ -98,7 +103,7 @@ export function ApprovalsPanel({ token, userRole }: ApprovalsPanelProps) {
 
       <Card
         title={`Hàng chờ phê duyệt (${items.length})`}
-        subtitle="Bảo vệ chống duyệt trùng bằng phiên bản đồng bộ (Optimistic Locking)"
+        subtitle="Kiểm tra phiên bản đồng bộ tự động để ngăn duyệt trùng đơn"
         action={
           <button
             type="button"
@@ -117,8 +122,10 @@ export function ApprovalsPanel({ token, userRole }: ApprovalsPanelProps) {
             { key: 'ALL', label: `Tất cả (${items.length})` },
             { key: 'SHIFT_SWAP', label: 'Đổi ca' },
             { key: 'LEAVE', label: 'Nghỉ phép' },
-            { key: 'OVERTIME', label: 'Tăng ca OT' },
+            { key: 'OVERTIME', label: 'Tăng ca' },
             { key: 'CORRECTION', label: 'Giải trình công' },
+            { key: 'FACE_REENROLLMENT', label: 'Đăng ký lại khuôn mặt' },
+            { key: 'RESIGNATION', label: 'Nghỉ việc' },
           ].map((f) => (
             <button
               key={f.key}
@@ -240,17 +247,24 @@ export function ApprovalsPanel({ token, userRole }: ApprovalsPanelProps) {
                 <p className="mt-1.5 text-xs leading-relaxed text-red-800">{selectedItem.reason}</p>
               </div>
 
-              <div>
-                <p className="text-xs font-semibold text-zinc-700">Ảnh bằng chứng đính kèm</p>
-                <div className="mt-2 flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-6 text-center">
-                  <ImageIcon className="h-7 w-7 text-teal-600" aria-hidden="true" />
-                  <p className="mt-2 text-xs font-semibold text-zinc-800">
-                    minh_chung_giai_trinh.jpg (1.2 MB)
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 text-xs text-zinc-700 space-y-1.5">
+                <p className="font-semibold text-zinc-900">Thông tin hồ sơ đơn</p>
+                <p>
+                  Ngày gửi:{' '}
+                  <span className="font-medium text-zinc-900">
+                    {new Date(selectedItem.createdAt).toLocaleString('vi-VN')}
+                  </span>
+                </p>
+                <p>
+                  Phiên bản đồng bộ:{' '}
+                  <span className="font-medium text-zinc-900 tabular-nums">v{selectedItem.version}</span>
+                </p>
+                {selectedItem.requestType === 'CORRECTION' && (
+                  <p className="mt-2 inline-flex items-center gap-1.5 text-teal-700">
+                    <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    Đã đối chiếu điều kiện bằng chứng từ hệ thống chấm công.
                   </p>
-                  <p className="mt-0.5 text-[11px] text-zinc-500">
-                    Đính kèm từ ứng dụng di động nhân viên
-                  </p>
-                </div>
+                )}
               </div>
 
               <div>

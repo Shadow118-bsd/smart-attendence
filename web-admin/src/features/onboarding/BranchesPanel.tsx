@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Building2, Briefcase, Coffee, Layers, MapPin, Plus, Save, Wifi, X } from 'lucide-react';
 import { BranchDto, OrgType, webAdminApi } from '../../shared/api/client';
 import { Card, StateNotice, StatusBadge } from '../../shared/ui/Primitives';
@@ -13,6 +13,7 @@ interface BranchesPanelProps {
   orgType?: OrgType;
   onOrgTypeChange?: (next: OrgType) => void;
   onBranchUpdated: (branch: BranchDto) => void;
+  onBranchCreated?: (branch: BranchDto) => void;
 }
 
 const ORG_MODES: Array<{
@@ -54,6 +55,7 @@ export function BranchesPanel({
   orgType = 'HYBRID',
   onOrgTypeChange,
   onBranchUpdated,
+  onBranchCreated,
 }: BranchesPanelProps) {
   const upperRole = userRole.toUpperCase();
   const canChangeOrgType = upperRole === 'OWNER' || upperRole === 'ADMIN';
@@ -67,9 +69,63 @@ export function BranchesPanel({
   const [bssids, setBssids] = useState<string[]>(selected ? selected.approvedBssids : []);
   const [newBssid, setNewBssid] = useState('');
 
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [createName, setCreateName] = useState('');
+  const [createAddress, setCreateAddress] = useState('');
+  const [createType, setCreateType] = useState<'OFFICE' | 'CAFE'>('CAFE');
+  const [createLat, setCreateLat] = useState('10.7769');
+  const [createLon, setCreateLon] = useState('106.7009');
+  const [createRadius, setCreateRadius] = useState(200);
+  const [createBssid, setCreateBssid] = useState('');
+  const [creatingBranch, setCreatingBranch] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (selected) {
+      setSelectedId(selected.id);
+      setLat(String(selected.latitude));
+      setLon(String(selected.longitude));
+      setRadius(selected.geofenceRadiusMeters);
+      setBssids(selected.approvedBssids || []);
+    }
+  }, [selected?.id]);
+
+  const handleCreateBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canChangeOrgType || !createName.trim()) return;
+    setCreatingBranch(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const initialBssids = createBssid
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean);
+      const created = await webAdminApi.createBranch(token, {
+        name: createName.trim(),
+        address: createAddress.trim() || undefined,
+        branchType: createType,
+        latitude: Number(createLat),
+        longitude: Number(createLon),
+        geofenceRadiusMeters: createRadius,
+        approvedBssids: initialBssids,
+      });
+      onBranchCreated?.(created);
+      selectBranch(created);
+      setCreateName('');
+      setCreateAddress('');
+      setCreateBssid('');
+      setShowCreateForm(false);
+      setSuccess(`Đã tạo chi nhánh mới "${created.name}" thành công.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tạo chi nhánh mới.');
+    } finally {
+      setCreatingBranch(false);
+    }
+  };
 
   const selectBranch = (b: BranchDto) => {
     setSelectedId(b.id);
@@ -142,7 +198,7 @@ export function BranchesPanel({
       {canChangeOrgType ? (
         <Card
           title="Mô hình vận hành Tổ chức"
-          subtitle="Chỉ Chủ hệ thống (OWNER) hoặc Quản trị viên (ADMIN) mới được thiết lập mô hình cho toàn tổ chức"
+          subtitle="Chỉ Chủ hệ thống hoặc Quản trị viên mới có thể thay đổi mô hình cho toàn tổ chức"
         >
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {ORG_MODES.map((mode) => {
@@ -190,7 +246,96 @@ export function BranchesPanel({
           className="lg:col-span-5"
           title={`Danh sách chi nhánh (${branches.length})`}
           subtitle="Chọn một chi nhánh để điều chỉnh bán kính GPS và bộ phát Wi-Fi"
+          action={
+            canChangeOrgType ? (
+              <button
+                type="button"
+                onClick={() => setShowCreateForm((v) => !v)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {showCreateForm ? 'Đóng' : 'Thêm chi nhánh'}
+              </button>
+            ) : undefined
+          }
         >
+          {showCreateForm && canChangeOrgType && (
+            <form
+              onSubmit={handleCreateBranch}
+              className="mb-4 space-y-3 rounded-xl border border-teal-200 bg-teal-50/40 p-4"
+            >
+              <p className="text-xs font-bold text-teal-900">Tạo chi nhánh mới</p>
+              <input
+                type="text"
+                required
+                placeholder="Tên chi nhánh (vd: Cafe Quận 3)"
+                value={createName}
+                onChange={(e) => setCreateName(e.target.value)}
+                className="block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-950"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Địa chỉ"
+                  value={createAddress}
+                  onChange={(e) => setCreateAddress(e.target.value)}
+                  className="block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-950"
+                />
+                <select
+                  value={createType}
+                  onChange={(e) => setCreateType(e.target.value as 'OFFICE' | 'CAFE')}
+                  className="block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-950"
+                >
+                  <option value="CAFE">Quán Cafe / Cửa hàng</option>
+                  <option value="OFFICE">Văn phòng</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={createLat}
+                  onChange={(e) => setCreateLat(e.target.value)}
+                  aria-label="Vĩ độ chi nhánh mới"
+                  className="block w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs tabular-nums"
+                />
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={createLon}
+                  onChange={(e) => setCreateLon(e.target.value)}
+                  aria-label="Kinh độ chi nhánh mới"
+                  className="block w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs tabular-nums"
+                />
+                <input
+                  type="number"
+                  min={20}
+                  max={1000}
+                  required
+                  value={createRadius}
+                  onChange={(e) => setCreateRadius(Number(e.target.value))}
+                  aria-label="Bán kính GPS chi nhánh mới"
+                  className="block w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs tabular-nums"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Wi-Fi BSSID ban đầu (ngăn cách dấu phẩy, tùy chọn)"
+                value={createBssid}
+                onChange={(e) => setCreateBssid(e.target.value)}
+                className="block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-950"
+              />
+              <button
+                type="submit"
+                disabled={creatingBranch}
+                className="w-full cursor-pointer rounded-lg bg-teal-600 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+              >
+                {creatingBranch ? 'Đang tạo chi nhánh...' : 'Xác nhận tạo chi nhánh'}
+              </button>
+            </form>
+          )}
           <div className="space-y-3">
             {branches.map((b) => {
               const active = selected && b.id === selected.id;

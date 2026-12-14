@@ -1,5 +1,7 @@
 package com.smartattendance.shared;
 
+import org.slf4j.MDC;
+
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -18,7 +20,7 @@ public record ApiEnvelope<T>(
                 data,
                 null,
                 Map.of(
-                        "requestId", UUID.randomUUID().toString(),
+                        "requestId", currentRequestId(),
                         "serverTime", Instant.now().toString(),
                         "mode", mode
                 )
@@ -31,10 +33,15 @@ public record ApiEnvelope<T>(
                 null,
                 new ApiError(code, message, retryable, details == null ? Map.of() : details),
                 Map.of(
-                        "requestId", UUID.randomUUID().toString(),
+                        "requestId", currentRequestId(),
                         "serverTime", Instant.now().toString(),
                         "mode", mode
                 )
         );
+    }
+
+    private static String currentRequestId() {
+        String mdcId = MDC.get("requestId");
+        return (mdcId != null && !mdcId.isBlank()) ? mdcId : UUID.randomUUID().toString();
     }
 }

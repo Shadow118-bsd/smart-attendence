@@ -12,7 +12,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Search,
   ShieldCheck,
   Users,
   Wallet,
@@ -72,7 +71,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     key: 'branches',
     label: 'Chi nhánh & Wi-Fi',
-    description: 'Cấu hình mô hình tổ chức (OWNER), GPS và Wi-Fi BSSID',
+    description: 'Cấu hình mô hình tổ chức, vị trí GPS và Wi-Fi từng chi nhánh',
     icon: Building2,
   },
 ];
@@ -118,6 +117,7 @@ const WEB_ADMIN_ALLOWED_ROLES = new Set([
 
 export default function WebAdminPage() {
   const [token, setToken] = useState<string | null>(null);
+  const [refreshToken, setRefreshToken] = useState<string | null>(null);
   const [user, setUser] = useState<UserDto | null>(null);
   const [branches, setBranches] = useState<BranchDto[]>([]);
   const [orgType, setOrgType] = useState<OrgType>('HYBRID');
@@ -141,6 +141,7 @@ export default function WebAdminPage() {
 
   const applyAuthenticatedSession = (data: LoginData) => {
     setToken(data.accessToken);
+    setRefreshToken(data.refreshToken);
     setUser(data.user);
     setBranches(data.assignedBranches);
     setOrgType(data.orgType || 'HYBRID');
@@ -193,10 +194,20 @@ export default function WebAdminPage() {
     setBranches((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
   };
 
-  const handleLogout = () => {
+  const handleBranchCreated = (created: BranchDto) => {
+    setBranches((prev) => [...prev, created]);
+  };
+
+  const handleLogout = async () => {
+    if (token) {
+      await webAdminApi.logout(token, refreshToken).catch(() => {});
+    }
     setToken(null);
+    setRefreshToken(null);
     setUser(null);
     setBranches([]);
+    setAuthScreen('LOGIN');
+    setLoginError(null);
     setMobileMenuOpen(false);
   };
 
@@ -247,7 +258,7 @@ export default function WebAdminPage() {
           </div>
 
           <p className="text-xs text-zinc-500">
-            SmartAttendance v2 · Kết nối trực tiếp cụm máy chủ Docker nội bộ
+            SmartAttendance v2 · Hệ thống quản trị chấm công và vận hành tập trung
           </p>
         </div>
 
@@ -288,7 +299,7 @@ export default function WebAdminPage() {
                     authScreen === 'ONBOARDING' ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-600'
                   }`}
                 >
-                  Khởi tạo Tổ chức (OWNER)
+                  Khởi tạo Tổ chức mới
                 </button>
               </div>
 
@@ -298,7 +309,7 @@ export default function WebAdminPage() {
                     Đăng nhập quản trị
                   </h2>
                   <p className="mt-1.5 text-sm text-zinc-500">
-                    Dành cho Chủ hệ thống (OWNER), HR, Kế toán và Quản lý chi nhánh.
+                    Dành cho Chủ hệ thống, Nhân sự, Kế toán và Quản lý chi nhánh.
                   </p>
 
                   <form onSubmit={handleLogin} className="mt-6 space-y-4">
@@ -348,7 +359,7 @@ export default function WebAdminPage() {
                   </form>
 
                   <div className="mt-6 rounded-xl border border-teal-200/70 bg-teal-50/60 p-3.5">
-                    <p className="text-xs font-semibold text-teal-900">Tài khoản thử nghiệm theo đúng Role &amp; Chi nhánh</p>
+                    <p className="text-xs font-semibold text-teal-900">Tài khoản dùng thử theo vai trò &amp; chi nhánh</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -358,7 +369,7 @@ export default function WebAdminPage() {
                         }}
                         className="cursor-pointer rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-50"
                       >
-                        OWNER (Toàn chuỗi): owner@demo.vn
+                        Chủ hệ thống: owner@demo.vn
                       </button>
                       <button
                         type="button"
@@ -368,7 +379,7 @@ export default function WebAdminPage() {
                         }}
                         className="cursor-pointer rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
                       >
-                        HR: hr@demo.vn
+                        Nhân sự: hr@demo.vn
                       </button>
                       <button
                         type="button"
@@ -392,8 +403,7 @@ export default function WebAdminPage() {
                       </button>
                     </div>
                     <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500">
-                      Nhân viên (<code>office_emp@demo.vn</code>, <code>cafe_fulltime@demo.vn</code>,{' '}
-                      <code>cafe_emp@demo.vn</code>) chỉ dùng Mobile App và bị chặn HTTP 403 trên Web Admin.
+                      Tài khoản nhân viên chỉ sử dụng trên ứng dụng di động và không được truy cập cổng quản trị.
                     </p>
                   </div>
                 </>
@@ -403,7 +413,7 @@ export default function WebAdminPage() {
                     Khởi tạo Tổ chức mới
                   </h2>
                   <p className="mt-1.5 text-sm text-zinc-500">
-                    Sinh tài khoản OWNER đầu tiên, thiết lập mô hình và chi nhánh ban đầu (Demo stub cho Member 2).
+                    Tạo tài khoản Chủ hệ thống đầu tiên, chọn mô hình vận hành và chi nhánh khởi đầu.
                   </p>
 
                   <form onSubmit={handleOnboarding} className="mt-5 space-y-3.5">
@@ -457,7 +467,7 @@ export default function WebAdminPage() {
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label htmlFor="ob-owner-name" className="block text-xs font-semibold text-zinc-700">
-                          Họ tên Chủ hệ thống (OWNER)
+                          Họ tên Chủ hệ thống
                         </label>
                         <input
                           id="ob-owner-name"
@@ -470,7 +480,7 @@ export default function WebAdminPage() {
                       </div>
                       <div>
                         <label htmlFor="ob-owner-email" className="block text-xs font-semibold text-zinc-700">
-                          Email OWNER
+                          Email Chủ hệ thống
                         </label>
                         <input
                           id="ob-owner-email"
@@ -516,8 +526,8 @@ export default function WebAdminPage() {
   }
 
   const upperRole = user.role.toUpperCase();
-  const canManageUsers = ['OWNER', 'ADMIN', 'HR'].includes(upperRole);
-  const visibleNavItems = NAV_ITEMS.filter((item) => item.key !== 'users' || canManageUsers);
+  const canViewUsers = ['OWNER', 'ADMIN', 'HR', 'MANAGER', 'ACCOUNTANT'].includes(upperRole);
+  const visibleNavItems = NAV_ITEMS.filter((item) => item.key !== 'users' || canViewUsers);
   const currentNav = visibleNavItems.find((item) => item.key === activeTab) || visibleNavItems[0];
   const singleBranch = branches.length === 1 ? branches[0] : null;
 
@@ -613,11 +623,6 @@ export default function WebAdminPage() {
                     />
                     {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </span>
-                  {!sidebarCollapsed && item.key === 'audit' && (
-                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">
-                      1
-                    </span>
-                  )}
                 </button>
               </React.Fragment>
             );
@@ -669,13 +674,6 @@ export default function WebAdminPage() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="hidden items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-500 xl:flex">
-              <Search className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-              <span>Tìm nhanh nhân sự, ca...</span>
-              <kbd className="ml-3 rounded border border-zinc-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500">
-                ⌘K
-              </kbd>
-            </div>
             <div className="hidden items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-1.5 sm:flex">
               <Building2 className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
               <span className="text-xs font-semibold text-teal-900">
@@ -730,7 +728,13 @@ export default function WebAdminPage() {
                 selectedBranchId={selectedBranchId}
               />
             )}
-            {activeTab === 'approvals' && <ApprovalsPanel token={token} userRole={user.role} />}
+            {activeTab === 'approvals' && (
+              <ApprovalsPanel
+                token={token}
+                userRole={user.role}
+                selectedBranchId={selectedBranchId}
+              />
+            )}
             {activeTab === 'payroll' && (
               <PayrollPanel
                 token={token}
@@ -740,7 +744,7 @@ export default function WebAdminPage() {
                 selectedBranchId={selectedBranchId}
               />
             )}
-            {activeTab === 'users' && canManageUsers && (
+            {activeTab === 'users' && canViewUsers && (
               <UsersPanel token={token} userRole={user.role} branches={branches} />
             )}
             {activeTab === 'branches' && (
@@ -751,6 +755,7 @@ export default function WebAdminPage() {
                 orgType={orgType}
                 onOrgTypeChange={setOrgType}
                 onBranchUpdated={handleBranchUpdated}
+                onBranchCreated={handleBranchCreated}
               />
             )}
           </PanelErrorBoundary>

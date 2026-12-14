@@ -1,0 +1,43 @@
+package com.smartattendance.modules.identity_tenant.contracts;
+
+import java.security.interfaces.ECPublicKey;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Public contract exposed by identity_tenant to scheduling, requests_approvals,
+ * and M2-M3 integration adapters.
+ */
+public interface TenantIdentityPort {
+
+    Optional<UserIdentityDto> findUserById(UUID tenantId, UUID userId);
+
+    Map<UUID, UserIdentityDto> findUsersByIds(UUID tenantId, Collection<UUID> userIds);
+
+    List<UserIdentityDto> findActiveUsersByBranch(UUID tenantId, UUID branchId);
+
+    List<UserIdentityDto> findActiveBranchApprovers(UUID tenantId, UUID branchId);
+
+    Optional<BranchSummaryDto> findBranchById(UUID tenantId, UUID branchId);
+
+    List<BranchSummaryDto> findBranchesByTenant(UUID tenantId);
+
+    List<UUID> findAllTenantIds();
+
+    Optional<UUID> findSystemActorId(UUID tenantId);
+
+    Optional<String> findActiveDeviceId(UUID tenantId, UUID userId);
+
+    Optional<ECPublicKey> findActiveDevicePublicKey(UUID tenantId, UUID userId, String deviceId);
+
+    boolean wasPreviousDeviceReplaced(UUID tenantId, UUID userId, String currentDeviceId);
+
+    boolean canAccessBranch(UUID tenantId, String role, UUID defaultBranchId, UUID targetBranchId);
+
+    boolean canApproveForUser(UUID tenantId, UUID approverId, UUID targetUserId);
+
+    boolean canApproveInBranch(UUID tenantId, UUID approverId, UUID branchId);
+}

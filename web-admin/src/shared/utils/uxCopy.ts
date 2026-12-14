@@ -74,8 +74,84 @@ export function formatRequestTypeLabel(type?: string): string {
       return 'Đổi ca làm việc';
     case 'CORRECTION':
       return 'Giải trình bổ sung công';
+    case 'RESIGNATION':
+      return 'Nghỉ việc';
+    case 'FACE_REENROLLMENT':
+      return 'Đăng ký lại khuôn mặt';
+    case 'LATE_CHECKOUT_REVIEW':
+      return 'Xem xét giờ ra ca trễ';
+    case 'LOCKED_PERIOD_ADJUSTMENT':
+      return 'Điều chỉnh công kỳ đã khóa';
     default:
       return 'Yêu cầu nhân sự';
+  }
+}
+
+export function formatAuditActionLabel(action?: string): string {
+  switch ((action || '').toUpperCase()) {
+    case 'ORG_ONBOARDED':
+      return 'Khởi tạo tổ chức và chi nhánh đầu tiên';
+    case 'ORG_MODE_UPDATED':
+      return 'Cập nhật mô hình vận hành tổ chức';
+    case 'BRANCH_CREATED':
+      return 'Tạo chi nhánh mới';
+    case 'BRANCH_LOCATION_WIFI_UPDATED':
+      return 'Cập nhật vị trí GPS và danh sách Wi-Fi chi nhánh';
+    case 'USER_LOGIN':
+      return 'Đăng nhập hệ thống thành công';
+    case 'USER_LOGIN_FAILED':
+      return 'Đăng nhập thất bại';
+    case 'LOGIN_WEB_ADMIN_DENIED':
+      return 'Từ chối đăng nhập cổng quản trị (tài khoản nhân viên)';
+    case 'LOGIN_DEVICE_MISMATCH':
+      return 'Từ chối đăng nhập do thiết bị không khớp';
+    case 'DEVICE_BOUND':
+      return 'Liên kết thiết bị chấm công lần đầu';
+    case 'DEVICE_RESET_REQUESTED':
+      return 'Gửi yêu cầu đặt lại thiết bị chấm công';
+    case 'DEVICE_RESET_APPROVED':
+      return 'Phê duyệt đặt lại thiết bị chấm công';
+    case 'PASSWORD_CHANGED':
+      return 'Đổi mật khẩu tài khoản';
+    case 'USER_CREATED':
+      return 'Cấp tài khoản nhân sự mới';
+    case 'USER_ACCESS_UPDATED':
+      return 'Cập nhật quyền truy cập tài khoản';
+    case 'SHIFT_TEMPLATE_CREATED':
+      return 'Tạo mẫu ca làm việc mới';
+    case 'ROSTER_BULK_ASSIGNED':
+      return 'Phân ca làm việc hàng loạt';
+    case 'SHIFT_SWAP_REQUESTED':
+      return 'Gửi đề nghị đổi ca làm việc';
+    case 'HR_REQUEST_SUBMITTED':
+      return 'Gửi đơn từ nhân sự mới';
+    case 'HR_REQUEST_APPROVED':
+      return 'Phê duyệt đơn từ nhân sự';
+    case 'HR_REQUEST_REJECTED':
+      return 'Từ chối đơn từ nhân sự';
+    case 'HR_REQUEST_CANCELLED':
+      return 'Hủy đơn từ nhân sự';
+    case 'FACE_ENROLLED':
+      return 'Đăng ký khuôn mặt gốc thành công';
+    case 'FACE_REENROLL_APPROVED':
+      return 'Phê duyệt đăng ký lại khuôn mặt';
+    case 'CHECK_IN_ACCEPTED':
+      return 'Ghi nhận vào ca hợp lệ';
+    case 'CHECK_OUT_ACCEPTED':
+      return 'Ghi nhận ra ca hợp lệ';
+    default:
+      return 'Ghi nhận hoạt động hệ thống';
+  }
+}
+
+export function formatAuditResultLabel(result?: string): string {
+  switch ((result || '').toUpperCase()) {
+    case 'DENIED':
+      return 'Bị chặn';
+    case 'FAILED':
+      return 'Thất bại';
+    default:
+      return 'Thành công';
   }
 }
 

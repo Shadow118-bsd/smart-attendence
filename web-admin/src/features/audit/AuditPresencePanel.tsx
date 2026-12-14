@@ -12,12 +12,14 @@ import {
   UserCheck,
 } from 'lucide-react';
 import {
+  AuditLogEntryDto,
   BranchDto,
   DirectoryEmployeeDto,
   LivePresenceSummaryDto,
   webAdminApi,
 } from '../../shared/api/client';
 import { Card, StateNotice, StatusBadge } from '../../shared/ui/Primitives';
+import { formatAuditActionLabel, formatAuditResultLabel } from '../../shared/utils/uxCopy';
 import {
   AttendanceAreaChart,
   ShiftDonutChart,
@@ -72,6 +74,7 @@ export function AuditPresencePanel({
 }: AuditPresencePanelProps) {
   const [live, setLive] = useState<LivePresenceSummaryDto | null>(null);
   const [directory, setDirectory] = useState<DirectoryEmployeeDto[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntryDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -83,12 +86,14 @@ export function AuditPresencePanel({
       setLoading(true);
       setError(null);
       try {
-        const [dirData, liveData] = await Promise.all([
+        const [dirData, liveData, logsData] = await Promise.all([
           webAdminApi.getDirectory(token, signal),
-          webAdminApi.getLivePresence(token, signal).catch(() => null),
+          webAdminApi.getLivePresence(token, selectedBranchId, signal).catch(() => null),
+          webAdminApi.getAuditLogs(token, 20, signal).catch(() => []),
         ]);
         setDirectory(dirData);
         setLive(liveData);
+        setAuditLogs(logsData);
         setLastUpdated(
           new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
         );
@@ -100,7 +105,7 @@ export function AuditPresencePanel({
         setLoading(false);
       }
     },
-    [token]
+    [token, selectedBranchId]
   );
 
   useEffect(() => {
@@ -127,18 +132,42 @@ export function AuditPresencePanel({
     return true;
   });
 
-  const scopedAuditEvents = AUDIT_EVENTS.filter((ev) => {
-    if (allowedBranchIds.size > 0 && !allowedBranchIds.has(ev.branchId)) {
-      return false;
-    }
-    if (selectedBranchId !== 'ALL' && ev.branchId !== selectedBranchId) {
-      return false;
-    }
-    return true;
-  });
+  const scopedAuditEvents =
+    auditLogs.length > 0
+      ? auditLogs.map((entry) => ({
+          id: entry.id,
+          time: new Date(entry.createdAt).toLocaleTimeString('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          actor: formatAuditResultLabel(entry.result),
+          action: formatAuditActionLabel(entry.action),
+          tone:
+            entry.result === 'DENIED' || entry.result === 'FAILED'
+              ? ('danger' as const)
+              : ('success' as const),
+        }))
+      : AUDIT_EVENTS.filter((ev) => {
+          if (allowedBranchIds.size > 0 && !allowedBranchIds.has(ev.branchId)) {
+            return false;
+          }
+          if (selectedBranchId !== 'ALL' && ev.branchId !== selectedBranchId) {
+            return false;
+          }
+          return true;
+        });
+
+  const normalizePresenceBucket = (status: string): string => {
+    const up = (status || '').toUpperCase();
+    if (up === 'PRESENT' || up === 'IN_SHIFT') return 'IN_SHIFT';
+    if (up === 'ON_BREAK') return 'ON_BREAK';
+    if (up === 'TEMPORARILY_AWAY' || up === 'TEMP_OUT') return 'TEMP_OUT';
+    if (up === 'OUT_OF_BOUNDS' || up === 'WARNING') return 'WARNING';
+    return up;
+  };
 
   const filteredItems = scopedLiveItems.filter((item) => {
-    if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+    if (statusFilter !== 'ALL' && normalizePresenceBucket(item.status) !== statusFilter) return false;
     if (query.trim()) {
       const q = query.trim().toLowerCase();
       return (
@@ -148,9 +177,12 @@ export function AuditPresencePanel({
     return true;
   });
 
-  const scopedInShift = scopedLiveItems.filter((i) => i.status === 'IN_SHIFT').length;
-  const scopedBreakOrOut = scopedLiveItems.filter((i) => i.status === 'ON_BREAK' || i.status === 'TEMP_OUT').length;
-  const scopedWarnings = scopedLiveItems.filter((i) => i.status === 'WARNING').length;
+  const scopedInShift = scopedLiveItems.filter((i) => normalizePresenceBucket(i.status) === 'IN_SHIFT').length;
+  const scopedBreakOrOut = scopedLiveItems.filter((i) => {
+    const bucket = normalizePresenceBucket(i.status);
+    return bucket === 'ON_BREAK' || bucket === 'TEMP_OUT';
+  }).length;
+  const scopedWarnings = scopedLiveItems.filter((i) => normalizePresenceBucket(i.status) === 'WARNING').length;
   const isOfficeScope =
     selectedBranch?.branchType === 'OFFICE' ||
     (branches.length > 0 && branches.every((b) => b.branchType === 'OFFICE'));
@@ -159,9 +191,10 @@ export function AuditPresencePanel({
     (branches.length > 0 && branches.every((b) => b.branchType === 'CAFE'));
 
   const badgeTone = (status: string): 'success' | 'teal' | 'warning' | 'danger' | 'neutral' => {
-    if (status === 'WARNING') return 'danger';
-    if (status === 'TEMP_OUT') return 'warning';
-    if (status === 'ON_BREAK') return 'teal';
+    const bucket = normalizePresenceBucket(status);
+    if (bucket === 'WARNING') return 'danger';
+    if (bucket === 'TEMP_OUT') return 'warning';
+    if (bucket === 'ON_BREAK') return 'teal';
     return 'success';
   };
 
@@ -171,19 +204,19 @@ export function AuditPresencePanel({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <TrendKpiCard
           label="Đang trong ca"
-          value={scopedLiveItems.length > 0 ? Math.max(scopedInShift, scopedLiveItems.length - scopedWarnings) : directory.length}
-          deltaPercent={12.5}
+          value={scopedInShift}
+          deltaPercent={0}
           hint={scopeBranchLabel}
-          spark={[9, 11, 10, 13, 12, 14, Math.max(scopedInShift, 1)]}
+          spark={[0, 1, 1, 2, 1, 2, scopedInShift]}
           accent="teal"
           icon={<UserCheck className="h-4 w-4" aria-hidden="true" />}
         />
         <TrendKpiCard
-          label="Tỷ lệ đúng giờ"
-          value="96.4%"
-          deltaPercent={2.1}
-          hint="so với tuần trước"
-          spark={[92, 93, 94, 95, 94.8, 96, 96.4]}
+          label="Nhân sự hoạt động"
+          value={directory.length}
+          deltaPercent={0}
+          hint="trong danh bạ hiện tại"
+          spark={[1, 2, 2, 3, 3, directory.length, directory.length]}
           accent="emerald"
           icon={<Coffee className="h-4 w-4" aria-hidden="true" />}
         />
@@ -334,12 +367,12 @@ export function AuditPresencePanel({
             />
           ) : (
             <div className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200">
-              {filteredItems.map((person) => {
-                const isWarn = person.status === 'WARNING';
+              {filteredItems.map((person, idx) => {
+                const isWarn = normalizePresenceBucket(person.status) === 'WARNING';
                 const dirMatch = directory.find((d) => d.fullName === person.fullName);
                 return (
                   <div
-                    key={person.fullName}
+                    key={`${person.branchId || 'branch'}-${person.fullName}-${person.detailLine}-${idx}`}
                     className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 ${
                       isWarn ? 'bg-red-50/50' : 'bg-white'
                     }`}

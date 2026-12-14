@@ -36,18 +36,27 @@ export function PayrollPanel({
   const [runResult, setRunResult] = useState<PayrollRunData | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
 
+  const [moduleUnavailable, setModuleUnavailable] = useState(false);
+
   const canRunPayroll = ['MANAGER', 'OWNER', 'ADMIN', 'HR', 'ACCOUNTANT'].includes(userRole.toUpperCase());
 
   const loadPayslips = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
       setError(null);
+      setModuleUnavailable(false);
       try {
         const data = await webAdminApi.getPayslipDetails(token, signal);
         setSlips(data);
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
-          setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu phiếu lương.');
+          const msg = err instanceof Error ? err.message : 'Không thể tải dữ liệu phiếu lương.';
+          if (msg.includes('chưa sẵn sàng')) {
+            setModuleUnavailable(true);
+            setSlips([]);
+          } else {
+            setError(msg);
+          }
         }
       } finally {
         setLoading(false);
@@ -128,7 +137,7 @@ export function PayrollPanel({
               <button
                 type="button"
                 onClick={handleLockPayroll}
-                disabled={running}
+                disabled={running || moduleUnavailable}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
               >
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -188,6 +197,11 @@ export function PayrollPanel({
 
         {loading ? (
           <StateNotice kind="loading" message="Đang tổng hợp bảng công và phiếu lương..." />
+        ) : moduleUnavailable ? (
+          <StateNotice
+            kind="empty"
+            message="Phân hệ Bảng công & Tính lương hiện đang chờ tích hợp dịch vụ tính lương. Bạn có thể tiếp tục sử dụng đầy đủ các mục Hiện diện, Xếp ca, Phê duyệt, Nhân sự và Chi nhánh."
+          />
         ) : !activeSlip ? (
           <StateNotice kind="empty" message="Chưa có phiếu lương nào trong kỳ này." />
         ) : (

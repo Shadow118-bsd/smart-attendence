@@ -84,6 +84,8 @@ export interface LoginData {
 export interface WorkShiftDto {
   id: string;
   branchId: string;
+  userId?: string;
+  employeeName?: string;
   title: string;
   scheduledStartAt: string;
   scheduledEndAt: string;
@@ -91,6 +93,24 @@ export interface WorkShiftDto {
   breakPolicy: string;
   heartbeatEnabled: boolean;
   status: string;
+}
+
+export interface CreateBranchPayload {
+  name: string;
+  address?: string;
+  latitude: number;
+  longitude: number;
+  geofenceRadiusMeters: number;
+  branchType: 'OFFICE' | 'CAFE';
+  approvedBssids: string[];
+}
+
+export interface RosterItemPayload {
+  userId: string;
+  branchId: string;
+  shiftTemplateId?: string;
+  scheduledStartAt: string;
+  scheduledEndAt: string;
 }
 
 export interface HrRequestDto {
@@ -164,6 +184,52 @@ export interface PayslipLineItemDto {
   tone: string;
 }
 
+export interface ShiftTemplateDto {
+  id: string;
+  branchId: string | null;
+  branchType: string | null;
+  name: string;
+  shiftPattern: string;
+  minRestMinutesBetweenShifts: number;
+  startTime: string;
+  endTime: string;
+  crossesMidnight: boolean;
+  breakPolicy: string;
+  breakStartTime: string | null;
+  breakEndTime: string | null;
+  maxBreakMinutes: number | null;
+  heartbeatEnabled: boolean;
+  heartbeatIntervalMinutes: number;
+}
+
+export interface CreateShiftTemplatePayload {
+  name: string;
+  branchId?: string;
+  branchType?: 'OFFICE' | 'CAFE';
+  shiftPattern?: string;
+  minRestMinutesBetweenShifts?: number;
+  startTime: string;
+  endTime: string;
+  crossesMidnight: boolean;
+  breakPolicy: string;
+  breakStartTime?: string;
+  breakEndTime?: string;
+  maxBreakMinutes?: number;
+  heartbeatEnabled?: boolean;
+  heartbeatIntervalMinutes?: number;
+}
+
+export interface AuditLogEntryDto {
+  id: string;
+  actorId: string | null;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  result: string;
+  context: Record<string, unknown>;
+  createdAt: string;
+}
+
 export interface PayslipDetailDto {
   periodLabel: string;
   mode: string;
@@ -205,9 +271,11 @@ async function requestJson<T>(
         ? 'Phiên đăng nhập đã hết hạn hoặc thông tin chưa chính xác.'
         : res.status === 403
           ? 'Tài khoản hiện tại không có quyền thực hiện thao tác này.'
-          : res.status === 409
-            ? 'Dữ liệu vừa được cập nhật bởi người khác. Vui lòng tải lại.'
-            : 'Không thể kết nối máy chủ. Vui lòng thử lại.');
+          : res.status === 404
+            ? 'Tính năng hoặc dữ liệu này hiện chưa sẵn sàng trên hệ thống.'
+            : res.status === 409
+              ? 'Dữ liệu vừa được cập nhật bởi người khác. Vui lòng tải lại.'
+              : 'Không thể kết nối máy chủ. Vui lòng thử lại.');
     throw new Error(friendly);
   }
   return payload.data;
@@ -221,11 +289,28 @@ export const webAdminApi = {
       signal,
     });
   },
+  logout(token: string, refreshToken?: string | null) {
+    return requestJson<{ loggedOut: boolean }>('/auth/logout', {
+      method: 'POST',
+      token,
+      body: refreshToken ? { refreshToken } : undefined,
+    });
+  },
   onboardOrganization(body: OnboardingPayload, signal?: AbortSignal) {
     return requestJson<LoginData>('/organizations/onboarding', {
       method: 'POST',
       body,
       signal,
+    });
+  },
+  getBranches(token: string, signal?: AbortSignal) {
+    return requestJson<BranchDto[]>('/branches', { token, signal });
+  },
+  createBranch(token: string, body: CreateBranchPayload) {
+    return requestJson<BranchDto>('/branches', {
+      method: 'POST',
+      token,
+      body,
     });
   },
   getUsers(token: string, signal?: AbortSignal) {
@@ -245,6 +330,12 @@ export const webAdminApi = {
       body,
     });
   },
+  approveDeviceReset(token: string, userId: string) {
+    return requestJson<{ userId: string; revokedDevices: number; revokedSessions: number }>(
+      `/devices/${userId}/approve-reset`,
+      { method: 'POST', token }
+    );
+  },
   updateBranchLocationWifi(
     token: string,
     branchId: string,
@@ -259,8 +350,33 @@ export const webAdminApi = {
   getUpcomingShifts(token: string, signal?: AbortSignal) {
     return requestJson<WorkShiftDto[]>('/shifts/my-upcoming', { token, signal });
   },
-  getPendingApprovals(token: string, signal?: AbortSignal) {
-    return requestJson<HrRequestDto[]>('/approvals/pending', { token, signal });
+  getBranchShifts(token: string, branchId: string, signal?: AbortSignal) {
+    return requestJson<WorkShiftDto[]>(`/branches/${branchId}/shifts`, { token, signal });
+  },
+  bulkAssignRoster(token: string, items: RosterItemPayload[]) {
+    return requestJson<WorkShiftDto[]>('/shifts/roster/bulk', {
+      method: 'POST',
+      token,
+      body: { items },
+    });
+  },
+  getShiftTemplates(token: string, branchId?: string, signal?: AbortSignal) {
+    const qs = branchId && branchId !== 'ALL' ? `?branchId=${encodeURIComponent(branchId)}` : '';
+    return requestJson<ShiftTemplateDto[]>(`/shifts/templates${qs}`, { token, signal });
+  },
+  createShiftTemplate(token: string, body: CreateShiftTemplatePayload) {
+    return requestJson<ShiftTemplateDto>('/shifts/templates', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+  getAuditLogs(token: string, limit = 30, signal?: AbortSignal) {
+    return requestJson<AuditLogEntryDto[]>(`/audit-logs?limit=${limit}`, { token, signal });
+  },
+  getPendingApprovals(token: string, branchId?: string, signal?: AbortSignal) {
+    const qs = branchId && branchId !== 'ALL' ? `?branchId=${encodeURIComponent(branchId)}` : '';
+    return requestJson<HrRequestDto[]>(`/approvals/pending${qs}`, { token, signal });
   },
   decideApproval(
     token: string,
@@ -286,8 +402,9 @@ export const webAdminApi = {
   getPayslipDetails(token: string, signal?: AbortSignal) {
     return requestJson<PayslipDetailDto[]>('/payroll/my-payslip-details', { token, signal });
   },
-  getLivePresence(token: string, signal?: AbortSignal) {
-    return requestJson<LivePresenceSummaryDto>('/manager/live-presence', { token, signal });
+  getLivePresence(token: string, branchId?: string, signal?: AbortSignal) {
+    const qs = branchId && branchId !== 'ALL' ? `?branchId=${encodeURIComponent(branchId)}` : '';
+    return requestJson<LivePresenceSummaryDto>(`/manager/live-presence${qs}`, { token, signal });
   },
   getDirectory(token: string, signal?: AbortSignal) {
     return requestJson<DirectoryEmployeeDto[]>('/directory/employees', { token, signal });
