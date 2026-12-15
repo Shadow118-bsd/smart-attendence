@@ -342,6 +342,7 @@ public class AttendanceCorrections implements AttendanceCorrectionPort {
                         .distinct().sorted().toList();
             }
         }
+        @Override public List<UUID> additionalEvidenceIds() { return List.copyOf(additionalEvidenceIds); }
         @Override public String toString() { return "AttendanceCorrectionRequest[redacted]"; }
     }
     public record Submission(UUID correctionId, String status) {}

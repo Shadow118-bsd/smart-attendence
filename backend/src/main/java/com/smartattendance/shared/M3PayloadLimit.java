@@ -1,7 +1,6 @@
-package com.smartattendance.modules.biometrics.internal.presentation;
+package com.smartattendance.shared;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.smartattendance.shared.ApiEnvelope;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -9,7 +8,6 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -25,23 +23,25 @@ import java.util.Set;
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE - 10)
 @Profile("!dev-stub")
-@ConditionalOnProperty(name = "app.biometrics.enabled", havingValue = "true")
-class BiometricPayloadLimit extends OncePerRequestFilter {
+public class M3PayloadLimit extends OncePerRequestFilter {
     private static final int MAX_BYTES = 65_536;
     private static final Set<String> PATHS = Set.of("/api/v1/biometrics/enroll",
             "/api/v1/attendance/check-in", "/api/v1/attendance/check-out", "/api/v1/attendance/temp-in",
             "/api/v1/attendance/temp-out", "/api/v1/attendance/heartbeat", "/api/v1/attendance/break/start",
-            "/api/v1/attendance/break/end", "/api/v1/attendance/corrections");
+            "/api/v1/attendance/break/end", "/api/v1/attendance/corrections",
+            "/api/v1/payroll/runs", "/api/v1/payroll/runs/preview");
 
-    private final ObjectMapper json;
+    private final com.fasterxml.jackson.databind.ObjectWriter json;
 
-    BiometricPayloadLimit(ObjectMapper json) {
-        this.json = json;
+    public M3PayloadLimit(ObjectMapper json) {
+        this.json = json.writer();
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
+        if (path.isEmpty()) path=request.getRequestURI().substring(request.getContextPath().length());
+        if ("PUT".equals(request.getMethod())) return !path.matches("/api/v1/payroll/policies/[^/]+");
         return !"POST".equals(request.getMethod()) || !(PATHS.contains(path)
                 || path.startsWith("/api/v1/attendance/corrections/") && path.endsWith("/supplement"));
     }

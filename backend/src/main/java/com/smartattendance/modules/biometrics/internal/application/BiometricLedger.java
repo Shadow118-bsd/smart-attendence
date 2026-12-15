@@ -17,10 +17,16 @@ public interface BiometricLedger {
     void consumeGrant(UUID tenant, UUID user, UUID approvalId, Instant usedAt);
 
     record Profile(UUID id, String model, Instant enrolledAt, long revision, boolean active, String keyId,
-                   byte[] ciphertext) {}
+                   byte[] ciphertext) {
+        public Profile { ciphertext=ciphertext==null?null:ciphertext.clone(); }
+        @Override public byte[] ciphertext() { return ciphertext==null?null:ciphertext.clone(); }
+    }
 
     record Receipt(String operation, UUID requestId, UUID deviceId, UUID captureId,
-                   byte[] proofDigest, UUID profileId, String model, Instant enrolledAt) {}
+                   byte[] proofDigest, UUID profileId, String model, Instant enrolledAt) {
+        public Receipt { proofDigest=proofDigest.clone(); }
+        @Override public byte[] proofDigest() { return proofDigest.clone(); }
+    }
 
     record Grant(UUID approvalId, UUID approverId, long profileRevision, Instant approvedAt) {}
 }

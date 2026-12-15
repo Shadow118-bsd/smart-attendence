@@ -16,7 +16,9 @@ public interface AttendanceCorrectionPort {
     record Review(UUID id, UUID shift, String status, long version, boolean supplementRequested,
                   Instant recordedCheckIn, Instant recordedCheckOut, Instant proposedCheckIn, Instant proposedCheckOut,
                   String reason, String lateSubmissionReason, List<UUID> evidenceIds, Instant notificationVisibleAt,
-                  Instant submittedAt, String decisionReason) {}
+                  Instant submittedAt, String decisionReason) {
+        public Review { evidenceIds=List.copyOf(evidenceIds); }
+    }
     /** Called in the approval owner's version-checked transaction. */
     void applyVerifiedInterval(UUID tenant, UUID decision, UUID alert, UUID approver,
                                Instant start, Instant end);

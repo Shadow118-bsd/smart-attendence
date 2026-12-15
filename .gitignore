@@ -23,6 +23,3 @@ dist/
 .DS_Store
 Thumbs.db
 *.log
-
-# Local module tracking
-/docs/MEMBER_1_TRACKING.md

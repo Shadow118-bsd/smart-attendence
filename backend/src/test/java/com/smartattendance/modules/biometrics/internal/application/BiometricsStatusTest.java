@@ -43,6 +43,18 @@ class BiometricsStatusTest {
     }
 
     @Test
+    void rejectsInvalidModelOrDimensionsBeforeUse() {
+        var encryption=mock(FaceEncryption.class);
+        for (int size:new int[]{1,2049}) {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                    () -> new BiometricsService(ledger,encryption,Optional.empty(),Clock.systemUTC(),CURRENT_MODEL,size));
+        }
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> new BiometricsService(ledger,encryption,Optional.empty(),Clock.systemUTC(),"bad model",128));
+        new BiometricsService(ledger,encryption,Optional.empty(),Clock.systemUTC(),CURRENT_MODEL,2048);
+    }
+
+    @Test
     void fr002AccountWithoutAProfileCanEnrollFirstSample() {
         assertThat(biometrics.status(principal, device)).isEqualTo(new Status(null, "NOT_ENROLLED", null, null, false));
     }

@@ -36,6 +36,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -44,3 +46,48 @@ jobs:
           cache-dependency-path: backend/pom.xml
       - name: Run backend, API, PostgreSQL and architecture tests
         run: mvn --batch-mode --no-transfer-progress verify
+      - name: Reject missing or skipped suites
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          suites = [ET.parse(p).getroot() for p in pathlib.Path('target/surefire-reports').glob('TEST-*.xml')]
+          names = {s.get('name').split('.')[-1] for s in suites if int(s.get('tests')) > 0}
+          expected = {'M3PostgresTest', 'PayrollRunPostgresTest', 'PayrollBatchPostgresTest',
+                      'PayrollStoragePostgresTest', 'ModuleBoundaryArchitectureTest', 'M3OpenApiTest'}
+          if expected - names or any(int(s.get('skipped')) for s in suites):
+              raise SystemExit(f'Missing {expected - names} or skipped tests')
+          PY
+      - name: Run database suites in an isolated Testcontainers PostgreSQL 16
+        run: |
+          mv target/surefire-reports target/postgres-service-reports
+          unset M3_TEST_POSTGRES_URL M3_TEST_POSTGRES_USER M3_TEST_POSTGRES_PASSWORD
+          mvn --batch-mode --no-transfer-progress -Dm3.testcontainers=true '-Dtest=*PostgresTest' test
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          suites = [ET.parse(p).getroot() for p in pathlib.Path('target/surefire-reports').glob('TEST-*PostgresTest.xml')]
+          if len(suites) < 4 or any(int(s.get('skipped')) or not int(s.get('tests')) for s in suites):
+              raise SystemExit('Incomplete Testcontainers run')
+          PY
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .m3-base
+          persist-credentials: false
+          sparse-checkout: backend/src/main
+      - name: Export the PR base with the same test harness
+        run: |
+          base=../.m3-base/backend
+          test=src/test/java/com/smartattendance/m3
+          mkdir -p "$base/$test"
+          cp pom.xml "$base/"
+          cp "$test/M3OpenApiTest.java" "$base/$test/"
+          cd "$base"
+          mvn --batch-mode --no-transfer-progress -Dtest=M3OpenApiTest test
+      - name: Lint the current M3 contract
+        run: npx --yes --ignore-scripts --package=@stoplight/spectral-cli@6.15.0 spectral lint --ruleset .spectral.yaml --fail-severity error target/m3-openapi.json
+      - name: Reject breaking changes against the PR base
+        run: |
+          curl -fsSL https://github.com/oasdiff/oasdiff/releases/download/v1.43.0/oasdiff_1.43.0_linux_amd64.tar.gz -o target/oasdiff.tar.gz
+          echo 'bbea2c3c731e5f68fca65d459a239cc8cd55b2e9a0b67322c001c0c2d1ffb4c5  target/oasdiff.tar.gz' | sha256sum -c -
+          tar -xzf target/oasdiff.tar.gz -C target oasdiff
+          target/oasdiff breaking ../.m3-base/backend/target/m3-openapi.json target/m3-openapi.json --allow-external-refs=false --fail-on ERR
