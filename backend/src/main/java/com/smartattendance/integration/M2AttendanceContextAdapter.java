@@ -5,10 +5,12 @@ import com.smartattendance.modules.attendance.contracts.AttendanceQueryPort;
 import com.smartattendance.modules.audit_notifications.contracts.AuditNotificationPort;
 import com.smartattendance.modules.identity_tenant.contracts.TenantIdentityPort;
 import com.smartattendance.modules.identity_tenant.contracts.UserIdentityDto;
+import com.smartattendance.modules.payroll.contracts.PayrollQueryPort;
 import com.smartattendance.modules.requests_approvals.contracts.RequestApprovalPort;
 import com.smartattendance.modules.scheduling.contracts.RosterPairDto;
 import com.smartattendance.modules.scheduling.contracts.ShiftSchedulePort;
 import com.smartattendance.modules.scheduling.contracts.WorkShiftContractDto;
+import org.springframework.beans.factory.ObjectProvider;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -30,17 +32,20 @@ class M2AttendanceContextAdapter implements AttendanceContextPort {
     private final ShiftSchedulePort shiftSchedulePort;
     private final RequestApprovalPort requestApprovalPort;
     private final AuditNotificationPort auditNotification;
+    private final ObjectProvider<PayrollQueryPort> payrollQueryProvider;
 
     M2AttendanceContextAdapter(
             TenantIdentityPort identityPort,
             ShiftSchedulePort shiftSchedulePort,
             RequestApprovalPort requestApprovalPort,
-            AuditNotificationPort auditNotification
+            AuditNotificationPort auditNotification,
+            ObjectProvider<PayrollQueryPort> payrollQueryProvider
     ) {
         this.identityPort = identityPort;
         this.shiftSchedulePort = shiftSchedulePort;
         this.requestApprovalPort = requestApprovalPort;
         this.auditNotification = auditNotification;
+        this.payrollQueryProvider = payrollQueryProvider;
     }
 
     @Override
@@ -80,7 +85,11 @@ class M2AttendanceContextAdapter implements AttendanceContextPort {
 
     @Override
     public boolean checkoutRequiresReview(UUID tenant, UUID user, UUID workShiftId, UUID sessionId) {
-        return requestApprovalPort.hasApprovedCorrectionForShift(tenant, user, workShiftId, sessionId);
+        if (requestApprovalPort.hasApprovedCorrectionForShift(tenant, user, workShiftId, sessionId)) {
+            return true;
+        }
+        PayrollQueryPort payrollQuery = payrollQueryProvider != null ? payrollQueryProvider.getIfAvailable() : null;
+        return payrollQuery != null && workShiftId != null && payrollQuery.locked(tenant, user, workShiftId);
     }
 
     @Override

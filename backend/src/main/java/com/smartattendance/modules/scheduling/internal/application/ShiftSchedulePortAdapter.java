@@ -1,6 +1,7 @@
 package com.smartattendance.modules.scheduling.internal.application;
 
 import com.smartattendance.modules.scheduling.contracts.AttendanceShiftSnapshotDto;
+import com.smartattendance.modules.scheduling.contracts.PayrollShiftDto;
 import com.smartattendance.modules.scheduling.contracts.RosterPairDto;
 import com.smartattendance.modules.scheduling.contracts.ShiftSchedulePort;
 import com.smartattendance.modules.scheduling.contracts.WorkShiftContractDto;
@@ -98,6 +99,40 @@ public class ShiftSchedulePortAdapter implements ShiftSchedulePort {
                         s.userId(), s.id(), s.branchId(), s.scheduledStartAt(), s.scheduledEndAt(),
                         "CANCELLED".equalsIgnoreCase(s.status())
                 ))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PayrollShiftDto> findEmployeePayrollShifts(
+            UUID tenantId, UUID userId, Instant windowStart, Instant windowEnd
+    ) {
+        return store.findUserShiftsInRange(tenantId, userId, windowStart, windowEnd).stream()
+                .map(s -> {
+                    ShiftTemplate tpl = s.shiftTemplateId() == null ? null
+                            : store.findTemplateById(tenantId, s.shiftTemplateId()).orElse(null);
+                    String breakPolicy = tpl != null ? tpl.breakPolicy() : "NONE";
+                    ShiftOverlapPolicy.FixedBreakWindow fixedBreak =
+                            (tpl != null && "FIXED_WINDOW".equals(breakPolicy))
+                                    ? ShiftOverlapPolicy.resolveFixedBreak(
+                                            s.scheduledStartAt(), s.scheduledEndAt(),
+                                            tpl.breakStartTime(), tpl.breakEndTime(), DEFAULT_ZONE
+                                    )
+                                    : null;
+                    return new PayrollShiftDto(
+                            s.id(),
+                            s.branchId(),
+                            s.scheduledStartAt(),
+                            s.scheduledEndAt(),
+                            tpl != null ? tpl.shiftPattern() : "FIXED",
+                            breakPolicy,
+                            fixedBreak != null ? fixedBreak.startsAt() : null,
+                            fixedBreak != null ? fixedBreak.endsAt() : null,
+                            tpl != null ? tpl.requiredWorkMinutes() : null,
+                            "CANCELLED".equalsIgnoreCase(s.status()),
+                            s.version()
+                    );
+                })
                 .toList();
     }
 

@@ -3,6 +3,7 @@ package com.smartattendance.m2;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartattendance.modules.biometrics.contracts.FaceEvidence;
+import com.smartattendance.modules.payroll.contracts.PayrollQueryPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,7 +13,9 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
@@ -20,8 +23,13 @@ import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
 import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
+import java.sql.Timestamp;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -39,8 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * End-to-End Real PostgreSQL 16 + Real Spring Security + Real M2<->M3 Integration Test.
- * Uses NO test doubles: exercises real JwtAuthenticationFilter, Flyway V1..V7, M2 modules,
- * M2PlatformIntegrationConfiguration adapters, and real M3 Biometrics + Attendance controllers.
+ * Uses NO test doubles: exercises real JwtAuthenticationFilter, Flyway V1..V8, M2 modules,
+ * M2PlatformIntegrationConfiguration adapters, and real M3 Biometrics + Attendance + Payroll controllers.
  */
 @SpringBootTest(properties = {
         "spring.datasource.url=${M3_TEST_POSTGRES_URL}",
@@ -51,6 +59,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.biometrics.dimensions=2",
         "app.biometrics.key-id=e2e-fixture",
         "app.biometrics.keys=e2e-fixture:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "app.payroll.enabled=true",
+        "app.payroll.key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "app.security.jwt-secret=e2e_integration_test_jwt_secret_key_at_least_32_bytes_long"
 })
 @AutoConfigureMockMvc
@@ -60,6 +70,8 @@ class Module2AndM3IntegrationTest {
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
+    @Autowired PayrollQueryPort payrollQueryPort;
+    @Autowired TransactionTemplate transactionTemplate;
 
     @Test
     void fullEndToEndFlowAcrossModule2AndModule3OnRealPostgres() throws Exception {
@@ -411,6 +423,116 @@ class Module2AndM3IntegrationTest {
                         + "VALUES (?, ?, ?, ?, NOW(), NOW() + interval '4 hours', 'SCHEDULED')",
                 UUID.randomUUID(), tenantA, UUID.fromString(branchOfTenantB), empUserId
         )).hasMessageContaining("fk_work_shifts_branch_same_tenant");
+
+        // 12. Real M2 <-> M3 Payroll Integration: Policy -> Preview -> Run (LOCKED) -> Reports -> Employee Payslips + Locked check
+        ZoneId vnZone = ZoneId.of("Asia/Ho_Chi_Minh");
+        LocalDate weekStart = LocalDate.of(2026, 11, 2).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate weekEnd = weekStart.plusDays(6);
+        Instant payrollShiftStart = weekStart.atTime(8, 0).atZone(vnZone).toInstant();
+        Instant payrollShiftEnd = weekStart.atTime(12, 0).atZone(vnZone).toInstant();
+        UUID payrollShiftId = UUID.randomUUID();
+        UUID payrollSessionId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO work_shifts(id, tenant_id, branch_id, user_id, scheduled_start_at, scheduled_end_at, status) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, 'SCHEDULED')",
+                payrollShiftId, tenantA, UUID.fromString(branchA1), empUserId,
+                Timestamp.from(payrollShiftStart), Timestamp.from(payrollShiftEnd)
+        );
+        jdbc.update(
+                "INSERT INTO attendance_sessions(id, tenant_id, work_shift_id, user_id, branch_id, check_in_at, check_out_at, status, late_minutes, version) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, 'CHECKED_OUT', 0, 1)",
+                payrollSessionId, tenantA, payrollShiftId, empUserId, UUID.fromString(branchA1),
+                Timestamp.from(payrollShiftStart), Timestamp.from(payrollShiftEnd)
+        );
+
+        UUID policyId = UUID.randomUUID();
+        putJsonWithIdempotency(
+                "/api/v1/payroll/policies/" + policyId,
+                ownerToken,
+                UUID.randomUUID().toString(),
+                Map.of(
+                        "name", "Barista Hourly Policy",
+                        "employmentType", "HOURLY_SHIFT",
+                        "baseRate", BigDecimal.valueOf(50000),
+                        "roundingRule", "ACTUAL_MINUTES",
+                        "effectiveFrom", weekStart.toString(),
+                        "effectiveTo", weekEnd.toString(),
+                        "employeeIds", List.of(empUserId.toString()),
+                        "version", 0
+                ),
+                200
+        );
+
+        JsonNode previewNode = postJson(
+                "/api/v1/payroll/runs/preview",
+                ownerToken,
+                null,
+                null,
+                Map.of(
+                        "periodStart", weekStart.toString(),
+                        "periodEnd", weekEnd.toString(),
+                        "branchId", branchA1
+                ),
+                200
+        );
+        String previewVersion = previewNode.at("/data/previewVersion").asText();
+        assertThat(previewVersion).isNotBlank();
+        assertThat(previewNode.at("/data/employees/0/issues")).isEmpty();
+
+        JsonNode runNode = postJson(
+                "/api/v1/payroll/runs",
+                ownerToken,
+                null,
+                UUID.randomUUID().toString(),
+                Map.of(
+                        "periodStart", weekStart.toString(),
+                        "periodEnd", weekEnd.toString(),
+                        "branchId", branchA1,
+                        "previewVersion", previewVersion,
+                        "employeeIds", List.of(empUserId.toString())
+                ),
+                201
+        );
+        assertThat(runNode.at("/data/payslipCount").asInt()).isEqualTo(1);
+        assertThat(runNode.at("/data/status").asText()).isEqualTo("LOCKED");
+
+        // Owner queries Web Admin Payroll Reports endpoint
+        mockMvc.perform(get("/api/v1/payroll/reports")
+                        .param("from", weekStart.toString())
+                        .param("to", weekEnd.toString())
+                        .param("branchId", branchA1)
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].employeeId").value(empUserId.toString()))
+                .andExpect(jsonPath("$.data[0].regularMinutes").value(240))
+                .andExpect(jsonPath("$.data[0].netAmount").value(200000));
+
+        // Employee fetches own payslips on bound device
+        mockMvc.perform(get("/api/v1/payroll/my-payslips")
+                        .header("Authorization", "Bearer " + empToken)
+                        .header("X-Device-Id", deviceId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].netAmount").value(200000))
+                .andExpect(jsonPath("$.data[0].status").value("LOCKED"));
+
+        // Verify PayrollQueryPort.locked returns true in mandatory transaction (TC-010)
+        Boolean isLocked = transactionTemplate.execute(
+                tx -> payrollQueryPort.locked(tenantA, empUserId, payrollShiftId)
+        );
+        assertThat(isLocked).isTrue();
+
+        // Verify PAYSLIP_PUBLISHED notification and PAYROLL_RUN audit log exist
+        Integer payslipNotifs = jdbc.queryForObject(
+                "SELECT count(*) FROM notifications WHERE tenant_id = ? AND user_id = ? AND type = 'PAYSLIP_PUBLISHED'",
+                Integer.class, tenantA, empUserId
+        );
+        assertThat(payslipNotifs).isGreaterThanOrEqualTo(1);
+
+        Integer payrollAudits = jdbc.queryForObject(
+                "SELECT count(*) FROM audit_logs WHERE tenant_id = ? AND action = 'PAYROLL_RUN'",
+                Integer.class, tenantA
+        );
+        assertThat(payrollAudits).isGreaterThanOrEqualTo(1);
     }
 
     private JsonNode postJson(
@@ -430,6 +552,21 @@ class Module2AndM3IntegrationTest {
     private JsonNode putJson(String path, String bearerToken, Object body, int expectedStatus) throws Exception {
         MvcResult res = mockMvc.perform(put(path)
                         .header("Authorization", "Bearer " + bearerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(body)))
+                .andReturn();
+        assertThat(res.getResponse().getStatus())
+                .as("PUT %s -> %s", path, res.getResponse().getContentAsString())
+                .isEqualTo(expectedStatus);
+        return json.readTree(res.getResponse().getContentAsString());
+    }
+
+    private JsonNode putJsonWithIdempotency(
+            String path, String bearerToken, String idempotencyKey, Object body, int expectedStatus
+    ) throws Exception {
+        MvcResult res = mockMvc.perform(put(path)
+                        .header("Authorization", "Bearer " + bearerToken)
+                        .header("Idempotency-Key", idempotencyKey)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsBytes(body)))
                 .andReturn();

@@ -1,6 +1,7 @@
 package com.smartattendance.modules.identity_tenant.contracts;
 
 import java.security.interfaces.ECPublicKey;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,11 @@ public interface TenantIdentityPort {
 
     Map<UUID, UserIdentityDto> findUsersByIds(UUID tenantId, Collection<UUID> userIds);
 
+    List<UserIdentityDto> findActiveUsersByTenant(UUID tenantId);
+
     List<UserIdentityDto> findActiveUsersByBranch(UUID tenantId, UUID branchId);
+
+    ZoneId findOrganizationZone(UUID tenantId);
 
     List<UserIdentityDto> findActiveBranchApprovers(UUID tenantId, UUID branchId);
 

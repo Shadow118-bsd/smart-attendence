@@ -16,6 +16,8 @@ public interface ShiftSchedulePort {
 
     List<RosterPairDto> findEmployeeShiftsInWindow(UUID tenantId, UUID userId, Instant windowStart, Instant windowEnd);
 
+    List<PayrollShiftDto> findEmployeePayrollShifts(UUID tenantId, UUID userId, Instant windowStart, Instant windowEnd);
+
     List<RosterPairDto> findBranchShiftsInWindow(UUID tenantId, UUID branchId, Instant windowStart, Instant windowEnd);
 
     boolean isShiftActiveForUser(UUID tenantId, UUID userId, UUID shiftId);

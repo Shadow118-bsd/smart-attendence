@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.interfaces.ECPublicKey;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,8 @@ import java.util.stream.Collectors;
 @Profile("!dev-stub")
 @Transactional(readOnly = true)
 public class TenantIdentityPortAdapter implements TenantIdentityPort {
+
+    private static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final IdentityStorePort storePort;
 
@@ -44,9 +47,31 @@ public class TenantIdentityPortAdapter implements TenantIdentityPort {
     }
 
     @Override
+    public List<UserIdentityDto> findActiveUsersByTenant(UUID tenantId) {
+        return storePort.findUsersByTenant(tenantId).stream()
+                .filter(UserAccount::active)
+                .map(this::toUserIdentity)
+                .toList();
+    }
+
+    @Override
     public List<UserIdentityDto> findActiveUsersByBranch(UUID tenantId, UUID branchId) {
         return storePort.findActiveUsersByBranch(tenantId, branchId).stream()
                 .map(this::toUserIdentity).toList();
+    }
+
+    @Override
+    public ZoneId findOrganizationZone(UUID tenantId) {
+        return storePort.findOrganizationById(tenantId)
+                .map(org -> {
+                    if (org.timezone() == null || org.timezone().isBlank()) return DEFAULT_ZONE;
+                    try {
+                        return ZoneId.of(org.timezone().trim());
+                    } catch (Exception ignored) {
+                        return DEFAULT_ZONE;
+                    }
+                })
+                .orElse(DEFAULT_ZONE);
     }
 
     @Override

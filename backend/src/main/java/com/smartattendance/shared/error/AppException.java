@@ -63,4 +63,8 @@ public class AppException extends RuntimeException {
     public static AppException unprocessable(String code, String message) {
         return new AppException(code, message, ErrorCategory.BUSINESS_RULE, false, Map.of());
     }
+
+    public static AppException serviceUnavailable(String code, String message) {
+        return new AppException(code, message, ErrorCategory.INFRASTRUCTURE, true, Map.of());
+    }
 }

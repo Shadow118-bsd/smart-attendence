@@ -1,23 +1,38 @@
--- SmartAttendance v2 — Migration V7: Module 2 Core Platform Schema, Integrity Constraints, Indexes & Audit Immutability
--- Additive & backward-compatible with V1..V6 (M3 biometrics & attendance)
+-- SmartAttendance v2 — Migration V8: Module 2 Core Platform Schema, Integrity Constraints, Indexes & Audit Immutability
+-- Additive & backward-compatible with V1..V7 (M3 biometrics, attendance & payroll)
 
--- 1. Tenant-scoped unique keys on parent entities to enable composite multi-tenant FKs (BR-003)
+-- 1. Ensure tenant-scoped unique keys on parent entities (idempotent with V7__payroll.sql) (BR-003)
 DO $$
 BEGIN
-    ALTER TABLE branches ADD CONSTRAINT uq_branches_tenant_id UNIQUE (tenant_id, id);
-EXCEPTION WHEN duplicate_object THEN NULL;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'branches'::regclass AND contype = 'u'
+          AND pg_get_constraintdef(oid) IN ('UNIQUE (tenant_id, id)', 'UNIQUE (tenant_id,id)')
+    ) THEN
+        ALTER TABLE branches ADD CONSTRAINT uq_branches_tenant_id UNIQUE (tenant_id, id);
+    END IF;
 END $$;
 
 DO $$
 BEGIN
-    ALTER TABLE users ADD CONSTRAINT uq_users_tenant_id UNIQUE (tenant_id, id);
-EXCEPTION WHEN duplicate_object THEN NULL;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'users'::regclass AND contype = 'u'
+          AND pg_get_constraintdef(oid) IN ('UNIQUE (tenant_id, id)', 'UNIQUE (tenant_id,id)')
+    ) THEN
+        ALTER TABLE users ADD CONSTRAINT uq_users_tenant_id UNIQUE (tenant_id, id);
+    END IF;
 END $$;
 
 DO $$
 BEGIN
-    ALTER TABLE work_shifts ADD CONSTRAINT uq_work_shifts_tenant_id UNIQUE (tenant_id, id);
-EXCEPTION WHEN duplicate_object THEN NULL;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'work_shifts'::regclass AND contype = 'u'
+          AND pg_get_constraintdef(oid) IN ('UNIQUE (tenant_id, id)', 'UNIQUE (tenant_id,id)')
+    ) THEN
+        ALTER TABLE work_shifts ADD CONSTRAINT uq_work_shifts_tenant_id UNIQUE (tenant_id, id);
+    END IF;
 END $$;
 
 -- 2. Branches coordinate & geofence bounds checks (FR-001)

@@ -238,6 +238,59 @@ export interface PayslipDetailDto {
   items: PayslipLineItemDto[];
 }
 
+export interface PayrollReportRowDto {
+  payslipId: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  employmentType: 'MONTHLY_FIXED' | 'HOURLY_SHIFT' | string;
+  branchId: string | null;
+  branchName: string;
+  periodLabel: string;
+  baseRateOrSalary: number | null;
+  regularMinutes: number;
+  otMinutes: number;
+  nightMinutes: number;
+  lateMinutes: number;
+  grossAmount: number | null;
+  deductionAmount: number | null;
+  netAmount: number | null;
+  status: string;
+  partialSlice: boolean;
+}
+
+export interface PayrollPreviewIssueDto {
+  shiftId: string | null;
+  reason: string;
+}
+
+export interface PayrollPreviewEmployeeDto {
+  employeeId: string;
+  due: string;
+  issues: PayrollPreviewIssueDto[];
+}
+
+export interface PayrollPreviewDto {
+  previewVersion: string;
+  employees: PayrollPreviewEmployeeDto[];
+}
+
+export interface PayPolicyPayload {
+  name: string;
+  employmentType: 'MONTHLY_FIXED' | 'HOURLY_SHIFT';
+  baseRate: number;
+  roundingRule: 'ACTUAL_MINUTES' | 'ROUND_15_MIN' | 'PER_SHIFT_FLAT';
+  effectiveFrom: string;
+  effectiveTo: string;
+  employeeIds: string[];
+  version: number;
+}
+
+export interface PayPolicyUpdatedDto {
+  id: string;
+  version: number;
+}
+
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080/api/v1';
 
 async function requestJson<T>(
@@ -245,12 +298,14 @@ async function requestJson<T>(
   options: {
     method?: 'GET' | 'POST' | 'PUT';
     token?: string;
+    headers?: Record<string, string>;
     body?: unknown;
     signal?: AbortSignal;
   } = {}
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    ...(options.headers || {}),
   };
   if (options.token) {
     headers['Authorization'] = `Bearer ${options.token}`;
@@ -389,10 +444,80 @@ export const webAdminApi = {
       body,
     });
   },
-  runPayroll(token: string, body: { periodStart: string; periodEnd: string }) {
+  getPayrollReports(
+    token: string,
+    from: string,
+    to: string,
+    branchId?: string,
+    signal?: AbortSignal
+  ) {
+    const params = new URLSearchParams({ from, to });
+    if (branchId && branchId !== 'ALL') {
+      params.set('branchId', branchId);
+    }
+    return requestJson<PayrollReportRowDto[]>(`/payroll/reports?${params.toString()}`, {
+      token,
+      signal,
+    });
+  },
+  previewPayrollRun(
+    token: string,
+    body: { periodStart: string; periodEnd: string; branchId?: string | null }
+  ) {
+    return requestJson<PayrollPreviewDto>('/payroll/runs/preview', {
+      method: 'POST',
+      token,
+      body: {
+        periodStart: body.periodStart,
+        periodEnd: body.periodEnd,
+        branchId: body.branchId && body.branchId !== 'ALL' ? body.branchId : null,
+      },
+    });
+  },
+  runPayroll(
+    token: string,
+    body: {
+      periodStart: string;
+      periodEnd: string;
+      branchId?: string | null;
+      previewVersion?: string | null;
+      employeeIds?: string[] | null;
+    },
+    idempotencyKey?: string
+  ) {
+    const key =
+      idempotencyKey ||
+      (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : '00000000-0000-4000-8000-000000000001');
     return requestJson<PayrollRunData>('/payroll/runs', {
       method: 'POST',
       token,
+      headers: { 'Idempotency-Key': key },
+      body: {
+        periodStart: body.periodStart,
+        periodEnd: body.periodEnd,
+        branchId: body.branchId && body.branchId !== 'ALL' ? body.branchId : null,
+        previewVersion: body.previewVersion || null,
+        employeeIds: body.employeeIds || null,
+      },
+    });
+  },
+  upsertPayPolicy(
+    token: string,
+    policyId: string,
+    body: PayPolicyPayload,
+    idempotencyKey?: string
+  ) {
+    const key =
+      idempotencyKey ||
+      (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : '00000000-0000-4000-8000-000000000002');
+    return requestJson<PayPolicyUpdatedDto>(`/payroll/policies/${policyId}`, {
+      method: 'PUT',
+      token,
+      headers: { 'Idempotency-Key': key },
       body,
     });
   },
