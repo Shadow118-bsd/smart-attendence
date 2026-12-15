@@ -28,6 +28,7 @@ import java.util.Map;
         "com.smartattendance.modules.scheduling",
         "com.smartattendance.modules.requests_approvals",
         "com.smartattendance.modules.audit_notifications",
+        "com.smartattendance.modules.cafe_revenue",
         "com.smartattendance.integration"
 })
 @Order(Ordered.LOWEST_PRECEDENCE)

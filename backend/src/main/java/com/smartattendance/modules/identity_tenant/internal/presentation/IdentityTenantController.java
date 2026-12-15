@@ -1,6 +1,7 @@
 package com.smartattendance.modules.identity_tenant.internal.presentation;
 
 import com.smartattendance.modules.identity_tenant.internal.application.AuthService;
+import com.smartattendance.modules.identity_tenant.internal.application.BranchInviteService;
 import com.smartattendance.modules.identity_tenant.internal.application.DeviceBindingService;
 import com.smartattendance.modules.identity_tenant.internal.application.OrganizationBranchService;
 import com.smartattendance.modules.identity_tenant.internal.application.UserManagementService;
@@ -28,17 +29,20 @@ public class IdentityTenantController {
     private final OrganizationBranchService orgBranchService;
     private final UserManagementService userService;
     private final DeviceBindingService deviceService;
+    private final BranchInviteService inviteService;
 
     public IdentityTenantController(
             AuthService authService,
             OrganizationBranchService orgBranchService,
             UserManagementService userService,
-            DeviceBindingService deviceService
+            DeviceBindingService deviceService,
+            BranchInviteService inviteService
     ) {
         this.authService = authService;
         this.orgBranchService = orgBranchService;
         this.userService = userService;
         this.deviceService = deviceService;
+        this.inviteService = inviteService;
     }
 
     @PostMapping("/organizations/onboarding")
@@ -53,6 +57,14 @@ public class IdentityTenantController {
             @RequestHeader(value = "X-Device-Id", required = false) String deviceId
     ) {
         return ResponseEntity.ok(ApiEnvelope.ok(authService.login(req, deviceId), "live"));
+    }
+
+    @PostMapping("/auth/join-by-code")
+    public ResponseEntity<ApiEnvelope<JoinByCodeResponseDto>> joinByCode(
+            @Valid @RequestBody JoinByCodeRequest req
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiEnvelope.ok(inviteService.joinByCode(req), "live"));
     }
 
     @PostMapping("/auth/refresh")
@@ -121,6 +133,65 @@ public class IdentityTenantController {
         return ResponseEntity.ok(ApiEnvelope.ok(
                 orgBranchService.updateBranchLocationWifi(principal, branchId, req), "live"
         ));
+    }
+
+    @PostMapping("/branches/{branchId}/invites")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER')")
+    public ResponseEntity<ApiEnvelope<BranchInviteDto>> createBranchInvite(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @PathVariable UUID branchId,
+            @RequestBody(required = false) CreateBranchInviteRequest req
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiEnvelope.ok(inviteService.createInvite(principal, branchId, req), "live"));
+    }
+
+    @GetMapping("/branches/invites")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
+    public ResponseEntity<ApiEnvelope<List<BranchInviteDto>>> listBranchInvites(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @RequestParam(required = false) UUID branchId
+    ) {
+        return ResponseEntity.ok(ApiEnvelope.ok(inviteService.listInvites(principal, branchId), "live"));
+    }
+
+    @PostMapping("/branches/invites/{inviteId}/revoke")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER')")
+    public ResponseEntity<ApiEnvelope<BranchInviteDto>> revokeBranchInvite(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @PathVariable UUID inviteId
+    ) {
+        return ResponseEntity.ok(ApiEnvelope.ok(inviteService.revokeInvite(principal, inviteId), "live"));
+    }
+
+    @GetMapping("/branches/join-requests")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
+    public ResponseEntity<ApiEnvelope<List<MemberJoinLogDto>>> listJoinRequests(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @RequestParam(required = false) UUID branchId,
+            @RequestParam(required = false) String status
+    ) {
+        return ResponseEntity.ok(ApiEnvelope.ok(inviteService.listJoinRequests(principal, branchId, status), "live"));
+    }
+
+    @PostMapping("/branches/join-requests/{joinLogId}/decision")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER')")
+    public ResponseEntity<ApiEnvelope<MemberJoinLogDto>> decideJoinRequest(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @PathVariable UUID joinLogId,
+            @Valid @RequestBody DecideJoinRequest req
+    ) {
+        return ResponseEntity.ok(ApiEnvelope.ok(inviteService.decideJoinRequest(principal, joinLogId, req), "live"));
+    }
+
+    @PostMapping("/users/{userId}/unlink-branch")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER')")
+    public ResponseEntity<ApiEnvelope<MemberJoinLogDto>> unlinkBranchMember(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @PathVariable UUID userId,
+            @Valid @RequestBody UnlinkBranchRequest req
+    ) {
+        return ResponseEntity.ok(ApiEnvelope.ok(inviteService.unlinkBranchMember(principal, userId, req), "live"));
     }
 
     @GetMapping("/users")

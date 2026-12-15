@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /**
  * Public contract exposed by identity_tenant to scheduling, requests_approvals,
- * and M2-M3 integration adapters.
+ * cafe_revenue, and M2-M3 integration adapters.
  */
 public interface TenantIdentityPort {
 
@@ -22,7 +22,13 @@ public interface TenantIdentityPort {
 
     List<UserIdentityDto> findActiveUsersByBranch(UUID tenantId, UUID branchId);
 
+    List<UserIdentityDto> findActiveUsersByRoles(UUID tenantId, Collection<String> roles);
+
+    List<UserIdentityDto> findActiveManagersInBranch(UUID tenantId, UUID branchId);
+
     ZoneId findOrganizationZone(UUID tenantId);
+
+    String findOrganizationType(UUID tenantId);
 
     List<UserIdentityDto> findActiveBranchApprovers(UUID tenantId, UUID branchId);
 

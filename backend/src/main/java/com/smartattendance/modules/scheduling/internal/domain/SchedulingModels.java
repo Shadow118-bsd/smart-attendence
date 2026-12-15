@@ -45,8 +45,16 @@ public final class SchedulingModels {
             Instant scheduledEndAt,
             String status,
             long version,
-            Instant createdAt
-    ) {}
+            Instant createdAt,
+            UUID splitGroupId
+    ) {
+        public WorkShift(
+                UUID id, UUID tenantId, UUID branchId, UUID userId, UUID shiftTemplateId,
+                Instant scheduledStartAt, Instant scheduledEndAt, String status, long version, Instant createdAt
+        ) {
+            this(id, tenantId, branchId, userId, shiftTemplateId, scheduledStartAt, scheduledEndAt, status, version, createdAt, null);
+        }
+    }
 
     public record ShiftSwap(
             UUID id,

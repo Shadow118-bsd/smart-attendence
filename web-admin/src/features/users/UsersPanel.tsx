@@ -1,10 +1,16 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Lock, Pencil, RefreshCw, Smartphone, Unlock, UserPlus } from 'lucide-react';
-import { BranchDto, ManagedUserDto, webAdminApi } from '../../shared/api/client';
+import { KeyRound, Lock, Pencil, RefreshCw, Smartphone, Unlink, Unlock, UserCheck, UserPlus } from 'lucide-react';
+import {
+  BranchDto,
+  BranchInviteDto,
+  ManagedUserDto,
+  MemberJoinLogDto,
+  webAdminApi,
+} from '../../shared/api/client';
 import { Card, StateNotice, StatusBadge } from '../../shared/ui/Primitives';
-import { formatEmploymentLabel, formatRoleLabel } from '../../shared/utils/uxCopy';
+import { formatEmploymentLabel, formatRoleLabel, formatVnd } from '../../shared/utils/uxCopy';
 
 interface UsersPanelProps {
   token: string;
@@ -23,8 +29,17 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('123456');
   const [role, setRole] = useState('EMPLOYEE');
-  const [employmentType, setEmploymentType] = useState<'MONTHLY_FIXED' | 'HOURLY_SHIFT'>('MONTHLY_FIXED');
+  const [employmentType, setEmploymentType] = useState<'MONTHLY_FIXED' | 'HOURLY_SHIFT'>('HOURLY_SHIFT');
   const [defaultBranchId, setDefaultBranchId] = useState(branches[0]?.id || '');
+  const [jobTitle, setJobTitle] = useState('');
+  const [hourlyRate, setHourlyRate] = useState('');
+
+  // Branch invites & join approvals
+  const [invites, setInvites] = useState<BranchInviteDto[]>([]);
+  const [joinRequests, setJoinRequests] = useState<MemberJoinLogDto[]>([]);
+  const [inviteBranchId, setInviteBranchId] = useState(branches[0]?.id || '');
+  const [inviteRequiresApproval, setInviteRequiresApproval] = useState(true);
+  const [creatingInvite, setCreatingInvite] = useState(false);
 
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editRole, setEditRole] = useState('EMPLOYEE');
@@ -36,20 +51,30 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
   const isOrgOwnerOrAdmin = upperRole === 'OWNER' || upperRole === 'ADMIN';
   const canProvision = isOrgOwnerOrAdmin || upperRole === 'HR';
   const canResetDevice = isOrgOwnerOrAdmin || upperRole === 'MANAGER';
+  const canManageInvites = isOrgOwnerOrAdmin || upperRole === 'MANAGER';
 
   useEffect(() => {
     if (branches.length > 0 && !branches.some((b) => b.id === defaultBranchId)) {
       setDefaultBranchId(branches[0].id);
     }
-  }, [branches, defaultBranchId]);
+    if (branches.length > 0 && !branches.some((b) => b.id === inviteBranchId)) {
+      setInviteBranchId(branches[0].id);
+    }
+  }, [branches, defaultBranchId, inviteBranchId]);
 
   const loadUsers = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
       setError(null);
       try {
-        const list = await webAdminApi.getUsers(token, signal);
+        const [list, invList, joinList] = await Promise.all([
+          webAdminApi.getUsers(token, signal),
+          canManageInvites ? webAdminApi.getBranchInvites(token, undefined, signal).catch(() => []) : Promise.resolve([]),
+          canManageInvites ? webAdminApi.getJoinRequests(token, undefined, 'PENDING', signal).catch(() => []) : Promise.resolve([]),
+        ]);
         setUsers(list);
+        setInvites(invList);
+        setJoinRequests(joinList);
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
           setError(err instanceof Error ? err.message : 'Không thể tải danh sách tài khoản.');
@@ -58,7 +83,7 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
         setLoading(false);
       }
     },
-    [token]
+    [token, canManageInvites]
   );
 
   useEffect(() => {
@@ -81,10 +106,14 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
         role,
         employmentType,
         defaultBranchId,
+        jobTitle: jobTitle.trim() || undefined,
+        hourlyRate: hourlyRate ? Number(hourlyRate) : undefined,
       });
       setUsers((prev) => [created, ...prev]);
       setFullName('');
       setEmail('');
+      setJobTitle('');
+      setHourlyRate('');
       setSuccess(
         `Đã cấp tài khoản "${created.fullName}" (${formatRoleLabel(created.role)} · ${created.defaultBranchName}). Có thể đăng nhập ngay.`
       );
@@ -155,15 +184,172 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
     }
   };
 
+  const handleCreateInvite = async () => {
+    if (!canManageInvites || !inviteBranchId) return;
+    setCreatingInvite(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const inv = await webAdminApi.createBranchInvite(token, inviteBranchId, inviteRequiresApproval);
+      setInvites((prev) => [inv, ...prev]);
+      setSuccess(`Đã tạo mã mời ${inv.code} cho ${inv.branchName} (hiệu lực 60 phút).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tạo mã mời chi nhánh.');
+    } finally {
+      setCreatingInvite(false);
+    }
+  };
+
+  const handleDecideJoin = async (req: MemberJoinLogDto, decision: 'APPROVE' | 'REJECT') => {
+    setError(null);
+    setSuccess(null);
+    try {
+      await webAdminApi.decideJoinRequest(token, req.id, {
+        decision,
+        hourlyRate: decision === 'APPROVE' ? 20000 : undefined,
+        reason: decision === 'APPROVE' ? 'Đã duyệt gia nhập chi nhánh' : 'Từ chối yêu cầu',
+      });
+      setSuccess(
+        decision === 'APPROVE'
+          ? `Đã phê duyệt ${req.displayNameWithTitle} vào ${req.branchName}.`
+          : `Đã từ chối yêu cầu của ${req.fullName}.`
+      );
+      await loadUsers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xử lý yêu cầu gia nhập.');
+    }
+  };
+
+  const handleUnlinkBranch = async (target: ManagedUserDto) => {
+    if (!canManageInvites) return;
+    const reason = window.prompt(`Nhập lý do hủy liên kết chi nhánh cho "${target.fullName}":`, 'Điều chuyển chi nhánh');
+    if (!reason || !reason.trim()) return;
+    setBusyUserId(target.id);
+    setError(null);
+    setSuccess(null);
+    try {
+      await webAdminApi.unlinkBranchMember(token, target.id, { reason: reason.trim(), deactivateUser: false });
+      setSuccess(`Đã hủy liên kết chi nhánh cho "${target.fullName}". Nhân viên có thể tham gia chi nhánh mới.`);
+      await loadUsers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể hủy liên kết chi nhánh.');
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-teal-200/80 bg-teal-50/70 px-4 py-3 text-xs font-medium text-teal-900">
-        Mọi thay đổi cấp tài khoản và phân quyền đều được lưu vết kiểm toán tự động. Tài khoản Nhân viên chỉ sử dụng
-        trên ứng dụng di động và được bảo vệ tách biệt khỏi cổng quản trị.
+        Mọi thay đổi cấp tài khoản, mã mời chi nhánh (hiệu lực 1 giờ), duyệt gia nhập và hủy liên kết đều được lưu vết kiểm toán tự động.
       </div>
 
       {success && <StateNotice kind="success" message={success} />}
       {error && <StateNotice kind="error" message={error} onRetry={() => loadUsers()} />}
+
+      {canManageInvites && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Card
+            className="lg:col-span-6"
+            title="Mã mời chi nhánh (Hiệu lực 60 phút)"
+            subtitle="Tạo mã mời để nhân viên tự đăng ký vào đúng chi nhánh và khóa 1 chi nhánh"
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <select
+                value={inviteBranchId}
+                onChange={(e) => setInviteBranchId(e.target.value)}
+                aria-label="Chọn chi nhánh tạo mã mời"
+                className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-900"
+              >
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+              <label className="flex items-center gap-1.5 text-xs text-zinc-700">
+                <input
+                  type="checkbox"
+                  checked={inviteRequiresApproval}
+                  onChange={(e) => setInviteRequiresApproval(e.target.checked)}
+                />
+                Cần duyệt
+              </label>
+              <button
+                type="button"
+                disabled={creatingInvite || !inviteBranchId}
+                onClick={handleCreateInvite}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+              >
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                {creatingInvite ? 'Đang tạo...' : 'Tạo mã mời 1h'}
+              </button>
+            </div>
+            {invites.length > 0 && (
+              <div className="mt-3 space-y-2">
+                {invites.slice(0, 4).map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="flex items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-mono text-sm font-bold text-teal-800">{inv.code}</span>
+                      <span className="ml-2 text-zinc-600">{inv.branchName}</span>
+                    </div>
+                    <StatusBadge
+                      label={inv.status === 'ACTIVE' ? 'Đang hoạt động' : inv.status === 'REVOKED' ? 'Đã thu hồi' : 'Hết hạn'}
+                      tone={inv.status === 'ACTIVE' ? 'success' : 'neutral'}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card
+            className="lg:col-span-6"
+            title={`Yêu cầu gia nhập chờ duyệt (${joinRequests.length})`}
+            subtitle="Nhân viên đăng ký qua mã mời 1 giờ đang chờ phê duyệt vào quán"
+          >
+            {joinRequests.length === 0 ? (
+              <p className="text-xs text-zinc-500">Hiện không có yêu cầu gia nhập nào đang chờ duyệt.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {joinRequests.map((jr) => (
+                  <div
+                    key={jr.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-white p-3 text-xs"
+                  >
+                    <div>
+                      <p className="font-semibold text-zinc-950">{jr.displayNameWithTitle}</p>
+                      <p className="text-zinc-500">
+                        {jr.email} · {jr.branchName} · Mã {jr.inviteCode}
+                      </p>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleDecideJoin(jr, 'APPROVE')}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-teal-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-700"
+                      >
+                        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        Duyệt
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDecideJoin(jr, 'REJECT')}
+                        className="cursor-pointer rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                      >
+                        Từ chối
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {canProvision && (
@@ -278,6 +464,36 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
                 </select>
               </div>
 
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="u-jobtitle" className="block text-xs font-semibold text-zinc-700">
+                    Chức danh (tùy chọn)
+                  </label>
+                  <input
+                    id="u-jobtitle"
+                    type="text"
+                    placeholder="VD: Barista / Thu ngân"
+                    value={jobTitle}
+                    onChange={(e) => setJobTitle(e.target.value)}
+                    className="mt-1 block w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2 text-sm text-zinc-950 focus:border-teal-600 focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="u-rate" className="block text-xs font-semibold text-zinc-700">
+                    Lương giờ VNĐ/h (tùy chọn)
+                  </label>
+                  <input
+                    id="u-rate"
+                    type="number"
+                    min={0}
+                    placeholder="VD: 25000"
+                    value={hourlyRate}
+                    onChange={(e) => setHourlyRate(e.target.value)}
+                    className="mt-1 block w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2 text-sm text-zinc-950 focus:border-teal-600 focus:bg-white"
+                  />
+                </div>
+              </div>
+
               <button
                 type="submit"
                 disabled={saving}
@@ -326,24 +542,35 @@ export function UsersPanel({ token, userRole, branches }: UsersPanelProps) {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="text-sm font-semibold text-zinc-950">
-                            {u.fullName}{' '}
+                            {u.displayNameWithTitle || u.fullName}{' '}
                             <span className="text-xs font-normal text-zinc-500">({u.employeeCode})</span>
                           </p>
                           <StatusBadge
                             label={formatRoleLabel(u.role)}
                             tone={u.role === 'OWNER' || u.role === 'ADMIN' ? 'teal' : isEmployee ? 'neutral' : 'success'}
                           />
-                          <StatusBadge
-                            label={isEmployee ? 'Ứng dụng di động' : 'Quản trị & Di động'}
-                            tone={isEmployee ? 'neutral' : 'teal'}
-                          />
+                          {u.hourlyRate ? (
+                            <StatusBadge label={`${formatVnd(u.hourlyRate)}/h`} tone="teal" />
+                          ) : null}
+                          {u.branchLocked ? <StatusBadge label="Khóa 1 chi nhánh" tone="warning" /> : null}
                         </div>
                         <p className="mt-1 text-xs text-zinc-500">
-                          {u.email} · {u.defaultBranchName || 'Toàn hệ thống'} · {formatEmploymentLabel(u.employmentType)}
+                          {u.email} · {u.defaultBranchName || 'Chưa gắn chi nhánh'} · {formatEmploymentLabel(u.employmentType)}
                         </p>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        {canManageInvites && u.defaultBranchId && u.role !== 'OWNER' && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleUnlinkBranch(u)}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                          >
+                            <Unlink className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                            Hủy chi nhánh
+                          </button>
+                        )}
                         {canResetDevice && (
                           <button
                             type="button"

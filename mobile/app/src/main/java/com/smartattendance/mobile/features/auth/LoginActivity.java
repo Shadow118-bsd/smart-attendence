@@ -35,6 +35,20 @@ public class LoginActivity extends AppCompatActivity {
         authRepository = new AuthRepository(api, sessionManager);
 
         binding.btnLogin.setOnClickListener(v -> performLogin());
+        binding.btnOpenOnboarding.setOnClickListener(
+                v ->
+                        startActivity(
+                                new Intent(
+                                        this,
+                                        com.smartattendance.mobile.features.admin
+                                                .OrgOnboardingActivity.class)));
+        binding.btnOpenJoinInvite.setOnClickListener(
+                v ->
+                        startActivity(
+                                new Intent(
+                                        this,
+                                        com.smartattendance.mobile.features.admin
+                                                .JoinByInviteActivity.class)));
     }
 
     private void performLogin() {
@@ -72,7 +86,14 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void goToHome() {
-        startActivity(new Intent(this, HomeActivity.class));
+        boolean executiveOnly =
+                com.smartattendance.mobile.features.admin.AdminAccessPolicy.isExecutiveDashboardOnly(
+                        sessionManager.getUserRole());
+        Class<?> target =
+                executiveOnly
+                        ? com.smartattendance.mobile.features.admin.AdminHubActivity.class
+                        : HomeActivity.class;
+        startActivity(new Intent(this, target));
         finish();
     }
 }

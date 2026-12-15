@@ -150,6 +150,30 @@
                         android:textColor="@color/primary_dark"
                         android:textSize="12sp" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btnOpenOnboarding"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center"
+                    android:paddingVertical="8dp"
+                    android:text="Chưa có tổ chức? Đăng ký doanh nghiệp / quán mới →"
+                    android:textColor="@color/primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnOpenJoinInvite"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:paddingVertical="8dp"
+                    android:text="Có mã mời từ Quản lý? Tham gia chi nhánh ngay →"
+                    android:textColor="@color/text_body"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

@@ -1,6 +1,7 @@
 package com.smartattendance.modules.identity_tenant.internal.application;
 
 import com.smartattendance.modules.audit_notifications.contracts.AuditNotificationPort;
+import com.smartattendance.modules.identity_tenant.contracts.CafeDemoSeedRequestedEvent;
 import com.smartattendance.modules.identity_tenant.internal.application.port.IdentityStorePort;
 import com.smartattendance.modules.identity_tenant.internal.domain.IdentityAccessPolicy;
 import com.smartattendance.modules.identity_tenant.internal.domain.IdentityModels.*;
@@ -9,20 +10,26 @@ import com.smartattendance.shared.TimeOrderedUuid;
 import com.smartattendance.shared.error.AppException;
 import com.smartattendance.shared.security.AuthenticatedPrincipal;
 import com.smartattendance.shared.security.JwtTokenProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 /**
- * Organization onboarding, org mode configuration, and branch GPS/Wi-Fi management (FR-001, FR-002).
+ * Organization onboarding (with optional CAFE demo data seeding), org mode configuration,
+ * and branch GPS/Wi-Fi/closing-time management (FR-001, FR-002).
  */
 @Service
 @Profile("!dev-stub")
@@ -36,6 +43,7 @@ public class OrganizationBranchService {
     private final AuthService authService;
     private final JwtTokenProvider jwtTokenProvider;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     public OrganizationBranchService(
@@ -44,6 +52,7 @@ public class OrganizationBranchService {
             AuthService authService,
             JwtTokenProvider jwtTokenProvider,
             PasswordEncoder passwordEncoder,
+            ApplicationEventPublisher eventPublisher,
             Clock clock
     ) {
         this.store = store;
@@ -51,6 +60,7 @@ public class OrganizationBranchService {
         this.authService = authService;
         this.jwtTokenProvider = jwtTokenProvider;
         this.passwordEncoder = passwordEncoder;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
     }
 
@@ -75,31 +85,91 @@ public class OrganizationBranchService {
                 req.branchType(), "CAFE".equals(orgType) ? "CAFE" : "OFFICE"
         );
         String branchName = (req.branchName() == null || req.branchName().isBlank())
-                ? "Chi nhánh chính"
+                ? ("CAFE".equals(orgType) ? "Chi nhánh Quận 1" : "Chi nhánh chính")
                 : req.branchName().trim();
+        LocalTime closingTime = parseOptionalTime(req.closingTime());
+        if (closingTime == null && "CAFE".equals(orgType)) {
+            closingTime = LocalTime.of(22, 0);
+        }
+
         UUID branchId = TimeOrderedUuid.create(now);
         Branch branch = store.saveBranch(new Branch(
-                branchId, tenantId, branchName, null, 10.7769, 106.7009, 100, false, defaultBranchType, now, now
+                branchId, tenantId, branchName, null, 10.7769, 106.7009, 100, false,
+                defaultBranchType, closingTime, now, now
         ));
 
         UUID ownerId = TimeOrderedUuid.create(now);
         UserAccount owner = store.saveUser(new UserAccount(
                 ownerId, tenantId, branchId, "OWN-001", req.ownerName().trim(), ownerEmail,
-                passwordEncoder.encode(req.ownerPassword()), "OWNER", "MONTHLY_FIXED", true, now, now
+                passwordEncoder.encode(req.ownerPassword()), "OWNER", "MONTHLY_FIXED", true,
+                false, "APPROVED", null, "Chủ hệ thống", now, now
         ));
+
+        List<BranchDto> returnedBranches = new ArrayList<>();
+        returnedBranches.add(AuthService.toBranchDto(branch, List.of()));
+
+        boolean seeded = false;
+        if (Boolean.TRUE.equals(req.seedDemoData()) && "CAFE".equals(orgType)) {
+            Branch secondBranch = seedCafeDemoData(tenantId, ownerId, branchId, now);
+            returnedBranches.add(AuthService.toBranchDto(secondBranch, List.of()));
+            seeded = true;
+        }
 
         auditNotification.recordAudit(
                 tenantId, ownerId, "ORG_ONBOARDED", "ORGANIZATION", tenantId.toString(),
-                "SUCCESS", Map.of("orgType", org.orgType(), "branchId", branch.id().toString())
+                "SUCCESS", Map.of("orgType", org.orgType(), "branchId", branch.id().toString(), "seedDemoData", seeded)
         );
 
         String accessToken = jwtTokenProvider.createAccessToken(AuthService.toPrincipal(owner));
         String refreshToken = authService.issueRefreshToken(tenantId, ownerId, now);
-        BranchDto branchDto = new BranchDto(
-                branch.id().toString(), branch.name(), branch.latitude(), branch.longitude(),
-                branch.geofenceRadiusMeters(), List.of(), branch.branchType()
-        );
-        return new LoginData(accessToken, refreshToken, AuthService.toUserDto(owner), List.of(branchDto), org.orgType());
+        return new LoginData(accessToken, refreshToken, AuthService.toUserDto(owner), returnedBranches, org.orgType());
+    }
+
+    private Branch seedCafeDemoData(UUID tenantId, UUID ownerId, UUID primaryBranchId, Instant now) {
+        UUID secondBranchId = TimeOrderedUuid.create(now);
+        Branch secondBranch = store.saveBranch(new Branch(
+                secondBranchId, tenantId, "Chi nhánh Quận 3", "180 Võ Văn Tần, Quận 3, TP.HCM",
+                10.7745, 106.6889, 100, false, "CAFE", LocalTime.of(22, 30), now, now
+        ));
+
+        String rawHex = tenantId.toString().replace("-", "").toLowerCase(Locale.ROOT);
+        String slug = rawHex.substring(rawHex.length() - 8);
+        String defaultHash = passwordEncoder.encode("123456");
+
+        store.saveUser(new UserAccount(
+                TimeOrderedUuid.create(now), tenantId, primaryBranchId, "ACC-001",
+                "Nguyễn Kế Toán", "demo." + slug + ".accountant@cafe.vn", defaultHash,
+                "ACCOUNTANT", "MONTHLY_FIXED", true, false, "APPROVED", null, "Kế toán trưởng", now, now
+        ));
+        store.saveUser(new UserAccount(
+                TimeOrderedUuid.create(now), tenantId, primaryBranchId, "MGR-001",
+                "Trần Quản Lý", "demo." + slug + ".manager@cafe.vn", defaultHash,
+                "MANAGER", "MONTHLY_FIXED", true, true, "APPROVED", null, "Quản lý cửa hàng", now, now
+        ));
+        UserAccount emp1 = store.saveUser(new UserAccount(
+                TimeOrderedUuid.create(now), tenantId, primaryBranchId, "EMP-001",
+                "Lê Minh Barista", "demo." + slug + ".barista@cafe.vn", defaultHash,
+                "EMPLOYEE", "HOURLY_SHIFT", true, true, "APPROVED",
+                new BigDecimal("25000"), "Barista", now, now
+        ));
+        UserAccount emp2 = store.saveUser(new UserAccount(
+                TimeOrderedUuid.create(now), tenantId, primaryBranchId, "EMP-002",
+                "Phạm Thu Ngân", "demo." + slug + ".cashier@cafe.vn", defaultHash,
+                "EMPLOYEE", "HOURLY_SHIFT", true, true, "APPROVED",
+                new BigDecimal("20000"), "Thu ngân", now, now
+        ));
+        UserAccount emp3 = store.saveUser(new UserAccount(
+                TimeOrderedUuid.create(now), tenantId, secondBranchId, "EMP-003",
+                "Hoàng Phục Vụ", "demo." + slug + ".server@cafe.vn", defaultHash,
+                "EMPLOYEE", "HOURLY_SHIFT", true, true, "APPROVED",
+                new BigDecimal("20000"), "Phục vụ", now, now
+        ));
+
+        eventPublisher.publishEvent(new CafeDemoSeedRequestedEvent(
+                tenantId, ownerId, primaryBranchId, secondBranchId,
+                List.of(emp1.id(), emp2.id(), emp3.id())
+        ));
+        return secondBranch;
     }
 
     @Transactional(readOnly = true)
@@ -139,10 +209,7 @@ public class OrganizationBranchService {
                 principal.tenantId(), visible.stream().map(Branch::id).toList()
         );
         return visible.stream()
-                .map(b -> new BranchDto(
-                        b.id().toString(), b.name(), b.latitude(), b.longitude(),
-                        b.geofenceRadiusMeters(), bssids.getOrDefault(b.id(), List.of()), b.branchType()
-                ))
+                .map(b -> AuthService.toBranchDto(b, bssids.getOrDefault(b.id(), List.of())))
                 .toList();
     }
 
@@ -152,16 +219,21 @@ public class OrganizationBranchService {
             throw AppException.forbidden("FORBIDDEN", "Chỉ chủ doanh nghiệp hoặc quản trị viên mới có thể tạo chi nhánh.");
         }
         validateCoordinatesAndRadius(req.latitude(), req.longitude(), req.geofenceRadiusMeters());
+        LocalTime closingTime = parseOptionalTime(req.closingTime());
         Instant now = Instant.now(clock);
         String orgType = store.findOrganizationById(principal.tenantId()).map(Organization::orgType).orElse("HYBRID");
         String branchType = IdentityAccessPolicy.normalizeBranchType(
                 req.branchType(), "CAFE".equals(orgType) ? "CAFE" : "OFFICE"
         );
+        if (closingTime == null && "CAFE".equals(branchType)) {
+            closingTime = LocalTime.of(22, 0);
+        }
         UUID branchId = TimeOrderedUuid.create(now);
         Branch saved = store.saveBranch(new Branch(
                 branchId, principal.tenantId(), req.name().trim(),
                 req.address() == null ? null : req.address().trim(),
-                req.latitude(), req.longitude(), req.geofenceRadiusMeters(), false, branchType, now, now
+                req.latitude(), req.longitude(), req.geofenceRadiusMeters(), false,
+                branchType, closingTime, now, now
         ));
         List<String> bssids = store.replaceBranchBssids(
                 principal.tenantId(), branchId, saved.name(), req.approvedBssids(), now
@@ -170,10 +242,7 @@ public class OrganizationBranchService {
                 principal.tenantId(), principal.userId(), "BRANCH_CREATED", "BRANCH",
                 branchId.toString(), "SUCCESS", Map.of("name", saved.name(), "branchType", saved.branchType(), "wifiCount", bssids.size())
         );
-        return new BranchDto(
-                saved.id().toString(), saved.name(), saved.latitude(), saved.longitude(),
-                saved.geofenceRadiusMeters(), bssids, saved.branchType()
-        );
+        return AuthService.toBranchDto(saved, bssids);
     }
 
     @Transactional(noRollbackFor = AppException.class)
@@ -193,12 +262,13 @@ public class OrganizationBranchService {
             throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Bạn không có quyền quản lý chi nhánh này.");
         }
         validateCoordinatesAndRadius(req.latitude(), req.longitude(), req.geofenceRadiusMeters());
+        LocalTime closingTime = parseOptionalTime(req.closingTime());
 
         Instant now = Instant.now(clock);
         Branch existing = store.findBranchById(principal.tenantId(), branchId)
                 .orElseThrow(() -> AppException.notFound("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh."));
         Branch updated = store.updateBranchLocation(
-                principal.tenantId(), branchId, req.latitude(), req.longitude(), req.geofenceRadiusMeters(), now
+                principal.tenantId(), branchId, req.latitude(), req.longitude(), req.geofenceRadiusMeters(), closingTime, now
         );
         List<String> bssids = store.replaceBranchBssids(
                 principal.tenantId(), branchId, existing.name(), req.approvedBssids(), now
@@ -207,10 +277,7 @@ public class OrganizationBranchService {
                 principal.tenantId(), principal.userId(), "BRANCH_LOCATION_WIFI_UPDATED", "BRANCH",
                 branchId.toString(), "SUCCESS", Map.of("geofenceRadiusMeters", updated.geofenceRadiusMeters(), "wifiCount", bssids.size())
         );
-        return new BranchDto(
-                updated.id().toString(), updated.name(), updated.latitude(), updated.longitude(),
-                updated.geofenceRadiusMeters(), bssids, updated.branchType()
-        );
+        return AuthService.toBranchDto(updated, bssids);
     }
 
     private void validateCoordinatesAndRadius(double lat, double lon, int radiusMeters) {
@@ -222,6 +289,15 @@ public class OrganizationBranchService {
                     "VALIDATION_ERROR",
                     "Bán kính định vị phải nằm trong khoảng 20 đến 1000 mét."
             );
+        }
+    }
+
+    private LocalTime parseOptionalTime(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return LocalTime.parse(raw.trim());
+        } catch (DateTimeParseException ex) {
+            throw AppException.badRequest("VALIDATION_ERROR", "Giờ đóng cửa phải đúng định dạng HH:mm (ví dụ 22:00).");
         }
     }
 }

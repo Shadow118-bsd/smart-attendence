@@ -37,7 +37,16 @@ public final class BottomNavHelper {
 
         tabHome.setOnClickListener(v -> {
             if (activeTab != TAB_HOME) {
-                Intent i = new Intent(activity, HomeActivity.class);
+                com.smartattendance.mobile.core.security.SecureSessionManager sm =
+                        new com.smartattendance.mobile.core.security.SecureSessionManager(activity);
+                boolean executiveOnly =
+                        com.smartattendance.mobile.features.admin.AdminAccessPolicy
+                                .isExecutiveDashboardOnly(sm.getUserRole());
+                Class<?> homeTarget =
+                        executiveOnly
+                                ? com.smartattendance.mobile.features.admin.AdminHubActivity.class
+                                : HomeActivity.class;
+                Intent i = new Intent(activity, homeTarget);
                 i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 activity.startActivity(i);
                 activity.overridePendingTransition(0, 0);

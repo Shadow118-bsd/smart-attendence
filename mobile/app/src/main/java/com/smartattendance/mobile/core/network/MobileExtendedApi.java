@@ -33,6 +33,10 @@ public interface MobileExtendedApi {
         public double remainingLeaveDays;
         public int linkedWifiCount;
         public int geofenceRadiusMeters;
+        public java.math.BigDecimal hourlyRate;
+        public String jobTitle;
+        public String displayNameWithTitle;
+        public boolean branchLocked;
     }
 
     class DirectoryEmployeeDto {

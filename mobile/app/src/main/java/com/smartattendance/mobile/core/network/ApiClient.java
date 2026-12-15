@@ -85,4 +85,9 @@ public class ApiClient {
             Context context, SecureSessionManager sessionManager, String baseUrl) {
         return buildRetrofit(context, sessionManager, baseUrl).create(MobileExtendedApi.class);
     }
+
+    public static AdminPlatformApi createAdminApi(
+            Context context, SecureSessionManager sessionManager, String baseUrl) {
+        return buildRetrofit(context, sessionManager, baseUrl).create(AdminPlatformApi.class);
+    }
 }

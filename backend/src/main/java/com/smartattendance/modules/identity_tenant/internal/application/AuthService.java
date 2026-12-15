@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +30,8 @@ import java.util.UUID;
 @Service
 @Profile("!dev-stub")
 public class AuthService {
+
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
     private final IdentityStorePort store;
     private final AuditNotificationPort auditNotification;
@@ -55,7 +58,6 @@ public class AuthService {
         Instant now = Instant.now(clock);
         String email = req.email().trim().toLowerCase(Locale.ROOT);
         UserAccount user = store.findUserByEmail(email)
-                .filter(UserAccount::active)
                 .orElseThrow(() -> AppException.unauthorized("AUTH_INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng."));
 
         if (!passwordEncoder.matches(req.password(), user.passwordHash())) {
@@ -63,6 +65,26 @@ public class AuthService {
                     user.tenantId(), user.id(), "USER_LOGIN_FAILED", "USER", user.id().toString(),
                     "DENIED", Map.of("reason", "INVALID_PASSWORD")
             );
+            throw AppException.unauthorized("AUTH_INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng.");
+        }
+
+        if ("PENDING_APPROVAL".equalsIgnoreCase(user.joinStatus())) {
+            auditNotification.recordAudit(
+                    user.tenantId(), user.id(), "USER_LOGIN_PENDING_APPROVAL", "USER", user.id().toString(),
+                    "DENIED", Map.of("joinStatus", "PENDING_APPROVAL")
+            );
+            throw AppException.forbidden(
+                    "JOIN_PENDING_APPROVAL",
+                    "Tài khoản đang chờ quản lý chi nhánh duyệt tham gia."
+            );
+        }
+        if ("REJECTED".equalsIgnoreCase(user.joinStatus())) {
+            throw AppException.forbidden(
+                    "JOIN_REJECTED",
+                    "Yêu cầu tham gia chi nhánh của bạn đã bị từ chối."
+            );
+        }
+        if (!user.active()) {
             throw AppException.unauthorized("AUTH_INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng.");
         }
 
@@ -241,11 +263,16 @@ public class AuthService {
                 user.tenantId(), visible.stream().map(Branch::id).toList()
         );
         return visible.stream()
-                .map(b -> new BranchDto(
-                        b.id().toString(), b.name(), b.latitude(), b.longitude(),
-                        b.geofenceRadiusMeters(), bssids.getOrDefault(b.id(), List.of()), b.branchType()
-                ))
+                .map(b -> toBranchDto(b, bssids.getOrDefault(b.id(), List.of())))
                 .toList();
+    }
+
+    static BranchDto toBranchDto(Branch b, List<String> bssids) {
+        String closing = b.closingTime() != null ? HH_MM.format(b.closingTime()) : null;
+        return new BranchDto(
+                b.id().toString(), b.name(), b.address(), b.latitude(), b.longitude(),
+                b.geofenceRadiusMeters(), bssids, b.branchType(), closing
+        );
     }
 
     static AuthenticatedPrincipal toPrincipal(UserAccount user) {

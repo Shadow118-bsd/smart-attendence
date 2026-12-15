@@ -139,8 +139,66 @@ export function formatAuditActionLabel(action?: string): string {
       return 'Ghi nhận vào ca hợp lệ';
     case 'CHECK_OUT_ACCEPTED':
       return 'Ghi nhận ra ca hợp lệ';
+    case 'BRANCH_INVITE_CREATED':
+      return 'Tạo mã mời chi nhánh (hiệu lực 1 giờ)';
+    case 'BRANCH_JOIN_APPROVED':
+      return 'Duyệt nhân viên gia nhập chi nhánh';
+    case 'BRANCH_MEMBER_UNLINKED':
+      return 'Hủy liên kết nhân viên khỏi chi nhánh';
+    case 'SPLIT_SHIFT_ASSIGNED':
+      return 'Xếp ca gãy 2 khung giờ';
+    case 'REVENUE_CREATED':
+      return 'Ghi nhận doanh thu chi nhánh';
+    case 'REVENUE_LOCKED':
+      return 'Chốt khóa doanh thu ngày';
+    case 'REVENUE_EDIT_BLOCKED_LOCKED':
+      return 'Chặn sửa trực tiếp doanh thu đã khóa';
+    case 'REVENUE_EDIT_REQUESTED':
+      return 'Gửi yêu cầu sửa doanh thu đã khóa';
+    case 'REVENUE_EDIT_APPROVED':
+      return 'Chủ hệ thống duyệt sửa doanh thu';
+    case 'MANUAL_TIME_ADJUSTMENT_CROSSCHECK':
+      return 'Đối soát điều chỉnh giờ chấm công thủ công';
     default:
       return 'Ghi nhận hoạt động hệ thống';
+  }
+}
+
+export function formatRevenueStatusLabel(status?: string): string {
+  return (status || '').toUpperCase() === 'LOCKED' ? 'Đã chốt khóa' : 'Đang mở';
+}
+
+export function formatRevenueActionLabel(action?: string): string {
+  switch ((action || '').toUpperCase()) {
+    case 'CREATE':
+      return 'Tạo mới doanh thu';
+    case 'UPDATE_OPEN':
+      return 'Cập nhật khi đang mở';
+    case 'LOCK':
+      return 'Chốt khóa doanh thu';
+    case 'BLOCKED_EDIT_LOCKED':
+      return 'Bị chặn sửa trực tiếp (đã khóa)';
+    case 'EDIT_REQUESTED':
+      return 'Gửi yêu cầu sửa kèm lý do';
+    case 'EDIT_APPROVED':
+      return 'Chủ hệ thống phê duyệt sửa';
+    case 'EDIT_REJECTED':
+      return 'Chủ hệ thống từ chối sửa';
+    default:
+      return 'Thao tác doanh thu';
+  }
+}
+
+export function formatLaborCostStatusLabel(status?: string): string {
+  switch ((status || '').toUpperCase()) {
+    case 'OPTIMAL':
+      return 'Tối ưu (≤ 25%)';
+    case 'WARNING':
+      return 'Cần theo dõi (25% – 35%)';
+    case 'HIGH':
+      return 'Vượt ngưỡng (> 35%)';
+    default:
+      return 'Chưa có doanh thu';
   }
 }
 

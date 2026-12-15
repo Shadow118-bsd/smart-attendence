@@ -75,6 +75,13 @@ class RequestApprovalPersistenceAdapter implements RequestApprovalStorePort {
     }
 
     @Override
+    public List<HrRequest> findApprovedByTypes(UUID tenantId, java.util.Collection<String> requestTypes) {
+        if (requestTypes == null || requestTypes.isEmpty()) return List.of();
+        return requestRepo.findByTenantIdAndStatusAndRequestTypeInOrderByCreatedAtDesc(tenantId, "APPROVED", requestTypes)
+                .stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public HrRequest updateRequestStatusWithVersion(UUID tenantId, UUID requestId, String nextStatus, long expectedVersion) {
         HrRequestJpaEntity entity = requestRepo.findByTenantIdAndId(tenantId, requestId)
                 .orElseThrow(() -> AppException.notFound("REQUEST_NOT_FOUND", "Không tìm thấy đơn từ."));
@@ -95,6 +102,16 @@ class RequestApprovalPersistenceAdapter implements RequestApprovalStorePort {
                 saved.getId(), saved.getTenantId(), saved.getRequestId(),
                 saved.getApproverId(), saved.getDecision(), saved.getComment(), saved.getDecidedAt()
         );
+    }
+
+    @Override
+    public List<ApprovalLog> findApprovalLogsByRequestIds(UUID tenantId, java.util.Collection<UUID> requestIds) {
+        if (requestIds == null || requestIds.isEmpty()) return List.of();
+        return approvalLogRepo.findByTenantIdAndRequestIdInOrderByDecidedAtDesc(tenantId, requestIds).stream()
+                .map(l -> new ApprovalLog(
+                        l.getId(), l.getTenantId(), l.getRequestId(),
+                        l.getApproverId(), l.getDecision(), l.getComment(), l.getDecidedAt()
+                )).toList();
     }
 
     @Override

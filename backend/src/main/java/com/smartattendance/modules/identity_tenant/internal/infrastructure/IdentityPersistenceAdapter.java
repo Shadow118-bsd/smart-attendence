@@ -5,7 +5,9 @@ import com.smartattendance.modules.identity_tenant.internal.domain.IdentityModel
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -24,6 +26,8 @@ class IdentityPersistenceAdapter implements IdentityStorePort {
     private final UserJpaRepository userRepo;
     private final UserDeviceJpaRepository userDeviceRepo;
     private final RefreshTokenJpaRepository refreshTokenRepo;
+    private final BranchInviteJpaRepository inviteRepo;
+    private final MemberJoinLogJpaRepository joinLogRepo;
 
     IdentityPersistenceAdapter(
             OrganizationJpaRepository orgRepo,
@@ -31,7 +35,9 @@ class IdentityPersistenceAdapter implements IdentityStorePort {
             BranchWifiApJpaRepository wifiApRepo,
             UserJpaRepository userRepo,
             UserDeviceJpaRepository userDeviceRepo,
-            RefreshTokenJpaRepository refreshTokenRepo
+            RefreshTokenJpaRepository refreshTokenRepo,
+            BranchInviteJpaRepository inviteRepo,
+            MemberJoinLogJpaRepository joinLogRepo
     ) {
         this.orgRepo = orgRepo;
         this.branchRepo = branchRepo;
@@ -39,6 +45,8 @@ class IdentityPersistenceAdapter implements IdentityStorePort {
         this.userRepo = userRepo;
         this.userDeviceRepo = userDeviceRepo;
         this.refreshTokenRepo = refreshTokenRepo;
+        this.inviteRepo = inviteRepo;
+        this.joinLogRepo = joinLogRepo;
     }
 
     @Override
@@ -69,13 +77,20 @@ class IdentityPersistenceAdapter implements IdentityStorePort {
     public Branch saveBranch(Branch branch) {
         return toBranch(branchRepo.save(new BranchJpaEntity(
                 branch.id(), branch.tenantId(), branch.name(), branch.address(),
-                branch.latitude(), branch.longitude(), branch.geofenceRadiusMeters(), branch.branchType(), branch.createdAt()
+                branch.latitude(), branch.longitude(), branch.geofenceRadiusMeters(),
+                branch.branchType(), branch.closingTime(), branch.createdAt()
         )));
     }
 
     @Override
     public Optional<Branch> findBranchById(UUID tenantId, UUID branchId) {
         return branchRepo.findByTenantIdAndId(tenantId, branchId).map(this::toBranch);
+    }
+
+    @Override
+    public Optional<String> findBranchNameByIdGlobal(UUID branchId) {
+        if (branchId == null) return Optional.empty();
+        return branchRepo.findById(branchId).map(BranchJpaEntity::getName);
     }
 
     @Override
@@ -89,9 +104,11 @@ class IdentityPersistenceAdapter implements IdentityStorePort {
     }
 
     @Override
-    public Branch updateBranchLocation(UUID tenantId, UUID branchId, double lat, double lon, int radiusMeters, Instant now) {
+    public Branch updateBranchLocation(
+            UUID tenantId, UUID branchId, double lat, double lon, int radiusMeters, LocalTime closingTime, Instant now
+    ) {
         BranchJpaEntity entity = branchRepo.findByTenantIdAndId(tenantId, branchId).orElseThrow();
-        entity.updateLocation(lat, lon, radiusMeters, now);
+        entity.updateLocation(lat, lon, radiusMeters, closingTime, now);
         return toBranch(branchRepo.save(entity));
     }
 
@@ -132,7 +149,9 @@ class IdentityPersistenceAdapter implements IdentityStorePort {
     public UserAccount saveUser(UserAccount user) {
         return toUser(userRepo.save(new UserJpaEntity(
                 user.id(), user.tenantId(), user.defaultBranchId(), user.employeeCode(),
-                user.fullName(), user.email(), user.passwordHash(), user.role(), user.employmentType(), user.createdAt()
+                user.fullName(), user.email(), user.passwordHash(), user.role(), user.employmentType(),
+                user.active(), user.branchLocked(), user.joinStatus(), user.hourlyRate(), user.jobTitle(),
+                user.createdAt()
         )));
     }
 
@@ -181,10 +200,28 @@ class IdentityPersistenceAdapter implements IdentityStorePort {
 
     @Override
     public UserAccount updateUserAccess(
-            UUID tenantId, UUID userId, String nextRole, String nextEmpType, UUID nextBranchId, Boolean nextActive, Instant now
+            UUID tenantId, UUID userId, String nextRole, String nextEmpType, UUID nextBranchId,
+            Boolean nextActive, Boolean nextBranchLocked, BigDecimal nextHourlyRate, String nextJobTitle, Instant now
     ) {
         UserJpaEntity entity = userRepo.findByTenantIdAndId(tenantId, userId).orElseThrow();
-        entity.updateAccess(nextRole, nextEmpType, nextBranchId, nextActive, now);
+        entity.updateAccess(nextRole, nextEmpType, nextBranchId, nextActive, nextBranchLocked, nextHourlyRate, nextJobTitle, now);
+        return toUser(userRepo.save(entity));
+    }
+
+    @Override
+    public UserAccount applyUserJoinState(
+            UUID tenantId, UUID userId, UUID targetBranchId, boolean active,
+            boolean branchLocked, String joinStatus, BigDecimal hourlyRate, String jobTitle, Instant now
+    ) {
+        UserJpaEntity entity = userRepo.findByTenantIdAndId(tenantId, userId).orElseThrow();
+        entity.applyJoinState(targetBranchId, active, branchLocked, joinStatus, hourlyRate, jobTitle, now);
+        return toUser(userRepo.save(entity));
+    }
+
+    @Override
+    public UserAccount unlinkUserBranch(UUID tenantId, UUID userId, Boolean deactivateUser, Instant now) {
+        UserJpaEntity entity = userRepo.findByTenantIdAndId(tenantId, userId).orElseThrow();
+        entity.unlinkBranch(deactivateUser, now);
         return toUser(userRepo.save(entity));
     }
 
@@ -193,6 +230,88 @@ class IdentityPersistenceAdapter implements IdentityStorePort {
         UserJpaEntity entity = userRepo.findByTenantIdAndId(tenantId, userId).orElseThrow();
         entity.changePasswordHash(newHash, now);
         userRepo.save(entity);
+    }
+
+    @Override
+    public BranchInvite saveBranchInvite(BranchInvite invite) {
+        return toInvite(inviteRepo.save(new BranchInviteJpaEntity(
+                invite.id(), invite.tenantId(), invite.branchId(), invite.code(), invite.createdBy(),
+                invite.requiresApproval(), invite.expiresAt(), invite.status(), invite.createdAt()
+        )));
+    }
+
+    @Override
+    public Optional<BranchInvite> findBranchInviteByCode(String code) {
+        if (code == null || code.isBlank()) return Optional.empty();
+        return inviteRepo.findByCodeIgnoreCase(code.trim()).map(this::toInvite);
+    }
+
+    @Override
+    public Optional<BranchInvite> findBranchInviteById(UUID tenantId, UUID inviteId) {
+        return inviteRepo.findByTenantIdAndId(tenantId, inviteId).map(this::toInvite);
+    }
+
+    @Override
+    public List<BranchInvite> findBranchInvitesByTenant(UUID tenantId) {
+        return inviteRepo.findByTenantIdOrderByCreatedAtDesc(tenantId).stream().map(this::toInvite).toList();
+    }
+
+    @Override
+    public List<BranchInvite> findBranchInvitesByBranch(UUID tenantId, UUID branchId) {
+        return inviteRepo.findByTenantIdAndBranchIdOrderByCreatedAtDesc(tenantId, branchId)
+                .stream().map(this::toInvite).toList();
+    }
+
+    @Override
+    public BranchInvite revokeBranchInvite(UUID tenantId, UUID inviteId, Instant now) {
+        BranchInviteJpaEntity entity = inviteRepo.findByTenantIdAndId(tenantId, inviteId).orElseThrow();
+        entity.revoke(now);
+        return toInvite(inviteRepo.save(entity));
+    }
+
+    @Override
+    public void markBranchInviteExpired(UUID inviteId) {
+        inviteRepo.findById(inviteId).ifPresent(e -> {
+            e.markExpired();
+            inviteRepo.save(e);
+        });
+    }
+
+    @Override
+    public MemberJoinLog saveMemberJoinLog(MemberJoinLog log) {
+        return toJoinLog(joinLogRepo.save(new MemberJoinLogJpaEntity(
+                log.id(), log.tenantId(), log.userId(), log.branchId(), log.inviteCode(),
+                log.invitedBy(), log.approvedBy(), log.status(), log.joinedAt(),
+                log.unlinkedAt(), log.unlinkedBy(), log.reason()
+        )));
+    }
+
+    @Override
+    public Optional<MemberJoinLog> findMemberJoinLogById(UUID tenantId, UUID logId) {
+        return joinLogRepo.findByTenantIdAndId(tenantId, logId).map(this::toJoinLog);
+    }
+
+    @Override
+    public List<MemberJoinLog> findMemberJoinLogs(UUID tenantId, UUID branchId, String status) {
+        List<MemberJoinLogJpaEntity> rows;
+        boolean hasStatus = status != null && !status.isBlank();
+        if (branchId != null && hasStatus) {
+            rows = joinLogRepo.findByTenantIdAndBranchIdAndStatusOrderByJoinedAtDesc(tenantId, branchId, status.trim().toUpperCase(Locale.ROOT));
+        } else if (branchId != null) {
+            rows = joinLogRepo.findByTenantIdAndBranchIdOrderByJoinedAtDesc(tenantId, branchId);
+        } else if (hasStatus) {
+            rows = joinLogRepo.findByTenantIdAndStatusOrderByJoinedAtDesc(tenantId, status.trim().toUpperCase(Locale.ROOT));
+        } else {
+            rows = joinLogRepo.findByTenantIdOrderByJoinedAtDesc(tenantId);
+        }
+        return rows.stream().map(this::toJoinLog).toList();
+    }
+
+    @Override
+    public MemberJoinLog decideMemberJoinLog(UUID tenantId, UUID logId, String nextStatus, UUID approverId, String reason) {
+        MemberJoinLogJpaEntity entity = joinLogRepo.findByTenantIdAndId(tenantId, logId).orElseThrow();
+        entity.decide(nextStatus, approverId, reason);
+        return toJoinLog(joinLogRepo.save(entity));
     }
 
     @Override
@@ -264,12 +383,26 @@ class IdentityPersistenceAdapter implements IdentityStorePort {
 
     private Branch toBranch(BranchJpaEntity e) {
         return new Branch(e.getId(), e.getTenantId(), e.getName(), e.getAddress(), e.getLatitude(), e.getLongitude(),
-                e.getGeofenceRadiusMeters(), e.isEmergencyGpsOnlyMode(), e.getBranchType(), e.getCreatedAt(), e.getUpdatedAt());
+                e.getGeofenceRadiusMeters(), e.isEmergencyGpsOnlyMode(), e.getBranchType(), e.getClosingTime(),
+                e.getCreatedAt(), e.getUpdatedAt());
     }
 
     private UserAccount toUser(UserJpaEntity e) {
         return new UserAccount(e.getId(), e.getTenantId(), e.getDefaultBranchId(), e.getEmployeeCode(), e.getFullName(),
-                e.getEmail(), e.getPasswordHash(), e.getRole(), e.getEmploymentType(), e.isActive(), e.getCreatedAt(), e.getUpdatedAt());
+                e.getEmail(), e.getPasswordHash(), e.getRole(), e.getEmploymentType(), e.isActive(),
+                e.isBranchLocked(), e.getJoinStatus(), e.getHourlyRate(), e.getJobTitle(),
+                e.getCreatedAt(), e.getUpdatedAt());
+    }
+
+    private BranchInvite toInvite(BranchInviteJpaEntity e) {
+        return new BranchInvite(e.getId(), e.getTenantId(), e.getBranchId(), e.getCode(), e.getCreatedBy(),
+                e.isRequiresApproval(), e.getExpiresAt(), e.getRevokedAt(), e.getStatus(), e.getCreatedAt());
+    }
+
+    private MemberJoinLog toJoinLog(MemberJoinLogJpaEntity e) {
+        return new MemberJoinLog(e.getId(), e.getTenantId(), e.getUserId(), e.getBranchId(), e.getInviteCode(),
+                e.getInvitedBy(), e.getApprovedBy(), e.getStatus(), e.getJoinedAt(),
+                e.getUnlinkedAt(), e.getUnlinkedBy(), e.getReason());
     }
 
     private UserDevice toDevice(UserDeviceJpaEntity d) {

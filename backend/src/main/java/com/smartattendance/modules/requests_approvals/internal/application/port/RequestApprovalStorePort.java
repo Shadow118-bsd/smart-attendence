@@ -16,9 +16,11 @@ public interface RequestApprovalStorePort {
     List<HrRequest> findPendingRequestsByTenant(UUID tenantId);
     List<HrRequest> findApprovedRequestsInRange(UUID tenantId, Instant from, Instant to);
     List<HrRequest> findApprovedByUserAndType(UUID tenantId, UUID userId, String requestType);
+    List<HrRequest> findApprovedByTypes(UUID tenantId, java.util.Collection<String> requestTypes);
     HrRequest updateRequestStatusWithVersion(UUID tenantId, UUID requestId, String nextStatus, long expectedVersion);
 
     ApprovalLog saveApprovalLog(ApprovalLog log);
+    List<ApprovalLog> findApprovalLogsByRequestIds(UUID tenantId, java.util.Collection<UUID> requestIds);
 
     EvidenceAttachment saveEvidence(EvidenceAttachment attachment);
     Optional<EvidenceAttachment> findEvidenceByOwner(UUID tenantId, UUID userId, UUID evidenceId);

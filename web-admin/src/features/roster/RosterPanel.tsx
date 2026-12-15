@@ -100,6 +100,10 @@ export function RosterPanel({
   const [assignUserId, setAssignUserId] = useState('');
   const [assignTemplateId, setAssignTemplateId] = useState('');
   const [assignDate, setAssignDate] = useState(todayIso);
+  const [splitSeg1Start, setSplitSeg1Start] = useState('07:00');
+  const [splitSeg1End, setSplitSeg1End] = useState('11:00');
+  const [splitSeg2Start, setSplitSeg2Start] = useState('17:00');
+  const [splitSeg2End, setSplitSeg2End] = useState('21:00');
 
   const visibleBranches = useMemo(() => {
     if (selectedBranchId !== 'ALL') {
@@ -262,6 +266,41 @@ export function RosterPanel({
       setFeedback(`Đã phân "${tpl.name}" ngày ${assignDate} cho ${targetUser.fullName}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể phân ca cho nhân sự này.');
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const handleAssignSplitShift = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEditRoster || !assignUserId || !assignDate) return;
+    const targetUser = users.find((u) => u.id === assignUserId);
+    if (!targetUser) return;
+    const targetBranchId =
+      selectedBranchId !== 'ALL' ? selectedBranchId : targetUser.defaultBranchId || branches[0]?.id;
+    if (!targetBranchId) return;
+    setAssigning(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const s1Start = new Date(`${assignDate}T${splitSeg1Start}:00+07:00`).toISOString();
+      const s1End = new Date(`${assignDate}T${splitSeg1End}:00+07:00`).toISOString();
+      const s2Start = new Date(`${assignDate}T${splitSeg2Start}:00+07:00`).toISOString();
+      const s2End = new Date(`${assignDate}T${splitSeg2End}:00+07:00`).toISOString();
+      const created = await webAdminApi.assignSplitShift(token, {
+        userId: targetUser.id,
+        branchId: targetBranchId,
+        segment1StartAt: s1Start,
+        segment1EndAt: s1End,
+        segment2StartAt: s2Start,
+        segment2EndAt: s2End,
+      });
+      setShifts((prev) => [...prev, ...created]);
+      setFeedback(
+        `Đã xếp Ca Gãy (${splitSeg1Start}–${splitSeg1End} & ${splitSeg2Start}–${splitSeg2End}) ngày ${assignDate} cho ${targetUser.fullName}.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xếp ca gãy 2 khung giờ.');
     } finally {
       setAssigning(false);
     }
@@ -601,6 +640,73 @@ export function RosterPanel({
             </Card>
           )}
 
+          {canEditRoster && (
+            <Card
+              title="Xếp Ca Gãy Cafe (2 khung giờ tùy chỉnh trong ngày)"
+              subtitle="Tự động tạo 2 phân đoạn liên kết chung một nhóm ca gãy và kiểm tra chống trùng giờ"
+            >
+              <form onSubmit={handleAssignSplitShift} className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <div>
+                  <label htmlFor="sp-s1" className="block text-[11px] font-semibold text-zinc-600">
+                    Khung 1 từ
+                  </label>
+                  <input
+                    id="sp-s1"
+                    type="time"
+                    value={splitSeg1Start}
+                    onChange={(e) => setSplitSeg1Start(e.target.value)}
+                    className="mt-1 block w-full rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="sp-e1" className="block text-[11px] font-semibold text-zinc-600">
+                    Khung 1 đến
+                  </label>
+                  <input
+                    id="sp-e1"
+                    type="time"
+                    value={splitSeg1End}
+                    onChange={(e) => setSplitSeg1End(e.target.value)}
+                    className="mt-1 block w-full rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="sp-s2" className="block text-[11px] font-semibold text-zinc-600">
+                    Khung 2 từ
+                  </label>
+                  <input
+                    id="sp-s2"
+                    type="time"
+                    value={splitSeg2Start}
+                    onChange={(e) => setSplitSeg2Start(e.target.value)}
+                    className="mt-1 block w-full rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="sp-e2" className="block text-[11px] font-semibold text-zinc-600">
+                    Khung 2 đến
+                  </label>
+                  <input
+                    id="sp-e2"
+                    type="time"
+                    value={splitSeg2End}
+                    onChange={(e) => setSplitSeg2End(e.target.value)}
+                    className="mt-1 block w-full rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div className="col-span-2 flex items-end sm:col-span-1">
+                  <button
+                    type="submit"
+                    disabled={assigning || scopedUsers.length === 0}
+                    className="inline-flex w-full cursor-pointer items-center justify-center rounded-xl bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+                  >
+                    Xếp ca gãy
+                  </button>
+                </div>
+              </form>
+            </Card>
+          )}
+
           {/* Saved Templates & Active Shifts */}
           <Card
             title={`Mẫu ca (${templates.length}) & Ca đã phân (${shifts.length})`}
@@ -648,6 +754,7 @@ export function RosterPanel({
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-zinc-950">
                         {shift.employeeName || 'Nhân sự'} — {shift.title}
+                        {shift.splitGroupId ? ' (Ca gãy)' : ''}
                       </p>
                       <p className="mt-0.5 text-xs text-zinc-500 tabular-nums">
                         {toLocalDateKey(shift.scheduledStartAt)} · {formatHm(shift.scheduledStartAt)} –{' '}

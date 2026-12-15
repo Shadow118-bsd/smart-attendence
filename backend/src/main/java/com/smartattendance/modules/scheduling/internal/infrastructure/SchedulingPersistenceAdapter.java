@@ -69,7 +69,7 @@ class SchedulingPersistenceAdapter implements SchedulingStorePort {
     public WorkShift saveWorkShift(WorkShift s) {
         WorkShiftJpaEntity saved = workShiftRepo.save(new WorkShiftJpaEntity(
                 s.id(), s.tenantId(), s.branchId(), s.userId(), s.shiftTemplateId(),
-                s.scheduledStartAt(), s.scheduledEndAt(), s.status(), s.createdAt()
+                s.splitGroupId(), s.scheduledStartAt(), s.scheduledEndAt(), s.status(), s.createdAt()
         ));
         return toDomain(saved);
     }
@@ -139,7 +139,8 @@ class SchedulingPersistenceAdapter implements SchedulingStorePort {
     private WorkShift toDomain(WorkShiftJpaEntity e) {
         return new WorkShift(
                 e.getId(), e.getTenantId(), e.getBranchId(), e.getUserId(), e.getShiftTemplateId(),
-                e.getScheduledStartAt(), e.getScheduledEndAt(), e.getStatus(), e.getVersion(), e.getCreatedAt()
+                e.getScheduledStartAt(), e.getScheduledEndAt(), e.getStatus(), e.getVersion(), e.getCreatedAt(),
+                e.getSplitGroupId()
         );
     }
 

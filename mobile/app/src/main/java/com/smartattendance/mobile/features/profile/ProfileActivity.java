@@ -87,12 +87,18 @@ public class ProfileActivity extends AppCompatActivity {
                 if (response.isSuccessful() && response.body() != null && response.body().data != null) {
                     MobileExtendedApi.UserProfileDetailDto me = response.body().data;
                     runOnUiThread(() -> {
-                        binding.tvProfileFullName.setText(me.fullName);
+                        String displayTitle = (me.displayNameWithTitle != null && !me.displayNameWithTitle.isEmpty())
+                                ? me.displayNameWithTitle
+                                : me.fullName;
+                        binding.tvProfileFullName.setText(displayTitle);
                         binding.tvProfileInitials.setText(extractInitials(me.fullName));
                         binding.tvProfileCodeEmail.setText(me.employeeCode + " • " + me.email);
                         binding.tvProfileRoleBadge.setText("• " + me.roleLabel + " • " + me.workplaceName);
+                        String rateSuffix = me.hourlyRate != null
+                                ? " • Mức lương: " + com.smartattendance.mobile.features.admin.AdminUxFormatter.formatHourlyRate(me.hourlyRate)
+                                : "";
                         binding.tvProfileWorkplaceBanner.setText("Nơi làm việc: Đã liên kết " + me.linkedWifiCount
-                                + " mạng Wi-Fi • Phạm vi " + me.geofenceRadiusMeters + "m");
+                                + " mạng Wi-Fi • Phạm vi " + me.geofenceRadiusMeters + "m" + rateSuffix);
                     });
                 }
             }

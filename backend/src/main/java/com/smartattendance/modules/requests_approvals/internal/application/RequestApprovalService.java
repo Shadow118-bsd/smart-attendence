@@ -3,6 +3,7 @@ package com.smartattendance.modules.requests_approvals.internal.application;
 import com.smartattendance.modules.attendance.contracts.AttendanceCorrectionPort;
 import com.smartattendance.modules.audit_notifications.contracts.AuditNotificationPort;
 import com.smartattendance.modules.biometrics.contracts.BiometricReenrollmentPort;
+import com.smartattendance.modules.identity_tenant.contracts.BranchSummaryDto;
 import com.smartattendance.modules.identity_tenant.contracts.TenantIdentityPort;
 import com.smartattendance.modules.identity_tenant.contracts.UserIdentityDto;
 import com.smartattendance.modules.requests_approvals.internal.application.port.RequestApprovalStorePort;
@@ -211,26 +212,39 @@ public class RequestApprovalService {
             throw AppException.conflict("REQUEST_ALREADY_DECIDED", "Đơn từ này đã được xử lý trước đó.");
         }
 
+        String comment = req.comment() != null ? req.comment().trim() : "";
+        boolean approved = "APPROVED".equals(normalizedDecision);
+        boolean isManualTimeAdjustment = isManualTimeAdjustmentType(existing.requestType());
+        if (approved && isManualTimeAdjustment && comment.isBlank()) {
+            throw AppException.badRequest(
+                    "REASON_REQUIRED",
+                    "Bắt buộc nhập lý do xác nhận khi duyệt điều chỉnh giờ chấm công thủ công."
+            );
+        }
+
         HrRequest updated = store.updateRequestStatusWithVersion(
                 principal.tenantId(), requestId, normalizedDecision, req.expectedVersion()
         );
 
         Instant now = Instant.now(clock);
         UUID approvalLogId = TimeOrderedUuid.create(now);
-        String comment = req.comment() != null ? req.comment().trim() : "";
         store.saveApprovalLog(new ApprovalLog(
                 approvalLogId, principal.tenantId(), updated.id(), principal.userId(),
                 normalizedDecision, comment, now
         ));
 
-        boolean approved = "APPROVED".equals(normalizedDecision);
         triggerDownstreamHooks(principal, updated, approvalLogId, approved, comment);
 
         auditNotification.recordAudit(
                 principal.tenantId(), principal.userId(), "HR_REQUEST_" + normalizedDecision, "HR_REQUEST",
                 updated.id().toString(), "SUCCESS",
-                Map.of("requestType", updated.requestType(), "requesterId", updated.userId().toString(), "version", updated.version())
+                Map.of("requestType", updated.requestType(), "requesterId", updated.userId().toString(),
+                        "version", updated.version(), "comment", comment)
         );
+
+        if (approved && isManualTimeAdjustment) {
+            notifyCrossCheckOnManualAdjustment(principal, updated, requester, comment);
+        }
 
         auditNotification.sendNotification(
                 principal.tenantId(), updated.userId(), "APPROVAL_RESULT",
@@ -240,6 +254,103 @@ public class RequestApprovalService {
         );
 
         return toDto(updated, requester != null ? requester.fullName() : "Nhân sự");
+    }
+
+    @Transactional(readOnly = true)
+    public List<ManualAdjustmentAuditDto> listManualAdjustments(AuthenticatedPrincipal principal, UUID branchIdFilter) {
+        List<HrRequest> approved = store.findApprovedByTypes(
+                principal.tenantId(),
+                List.of("CORRECTION", "LATE_CHECKOUT_REVIEW", "LOCKED_PERIOD_ADJUSTMENT")
+        );
+        if (approved.isEmpty()) return List.of();
+
+        List<UUID> reqIds = approved.stream().map(HrRequest::id).toList();
+        Map<UUID, ApprovalLog> latestLogByReq = new LinkedHashMap<>();
+        for (ApprovalLog log : store.findApprovalLogsByRequestIds(principal.tenantId(), reqIds)) {
+            latestLogByReq.putIfAbsent(log.requestId(), log);
+        }
+
+        Set<UUID> userIds = approved.stream().map(HrRequest::userId).collect(Collectors.toSet());
+        for (ApprovalLog log : latestLogByReq.values()) {
+            userIds.add(log.approverId());
+        }
+        Map<UUID, UserIdentityDto> users = identityPort.findUsersByIds(principal.tenantId(), userIds);
+        Map<UUID, String> branchNames = identityPort.findBranchesByTenant(principal.tenantId()).stream()
+                .collect(Collectors.toMap(BranchSummaryDto::id, BranchSummaryDto::name, (a, b) -> a));
+
+        return approved.stream()
+                .filter(r -> {
+                    UserIdentityDto emp = users.get(r.userId());
+                    UUID empBranch = emp != null ? emp.defaultBranchId() : null;
+                    if (branchIdFilter != null && !branchIdFilter.equals(empBranch)) return false;
+                    if (principal.isTenantWide()) return true;
+                    return empBranch != null && empBranch.equals(principal.defaultBranchId());
+                })
+                .map(r -> {
+                    UserIdentityDto emp = users.get(r.userId());
+                    ApprovalLog log = latestLogByReq.get(r.id());
+                    UserIdentityDto approver = log != null ? users.get(log.approverId()) : null;
+                    UUID empBranchId = emp != null ? emp.defaultBranchId() : null;
+                    String startAt = r.payload() != null && r.payload().get("startAt") != null
+                            ? String.valueOf(r.payload().get("startAt")) : "";
+                    String endAt = r.payload() != null && r.payload().get("endAt") != null
+                            ? String.valueOf(r.payload().get("endAt")) : "";
+                    String range = (!startAt.isBlank() || !endAt.isBlank()) ? (startAt + " -> " + endAt) : extractSummary(r);
+                    return new ManualAdjustmentAuditDto(
+                            r.id().toString(),
+                            r.requestType(),
+                            r.userId().toString(),
+                            emp != null ? emp.displayNameWithTitle() : "Nhân sự",
+                            empBranchId != null ? empBranchId.toString() : null,
+                            empBranchId != null ? branchNames.getOrDefault(empBranchId, "") : "",
+                            extractSummary(r),
+                            extractReason(r),
+                            log != null ? log.approverId().toString() : null,
+                            approver != null ? approver.displayNameWithTitle() : "Quản lý",
+                            log != null && log.comment() != null ? log.comment() : "",
+                            range,
+                            log != null && log.decidedAt() != null ? log.decidedAt().toString() : r.createdAt().toString()
+                    );
+                })
+                .toList();
+    }
+
+    private boolean isManualTimeAdjustmentType(String requestType) {
+        return "CORRECTION".equalsIgnoreCase(requestType)
+                || "LATE_CHECKOUT_REVIEW".equalsIgnoreCase(requestType)
+                || "LOCKED_PERIOD_ADJUSTMENT".equalsIgnoreCase(requestType);
+    }
+
+    private void notifyCrossCheckOnManualAdjustment(
+            AuthenticatedPrincipal approverPrincipal,
+            HrRequest updated,
+            UserIdentityDto employee,
+            String comment
+    ) {
+        UserIdentityDto approver = identityPort.findUserById(approverPrincipal.tenantId(), approverPrincipal.userId()).orElse(null);
+        String approverLabel = approver != null ? approver.displayNameWithTitle() : approverPrincipal.email();
+        String empLabel = employee != null ? employee.displayNameWithTitle() : "Nhân sự";
+
+        auditNotification.recordAudit(
+                approverPrincipal.tenantId(), approverPrincipal.userId(),
+                "MANUAL_TIME_ADJUSTMENT_CROSSCHECK", "HR_REQUEST", updated.id().toString(), "SUCCESS",
+                Map.of("employee", empLabel, "approver", approverLabel, "reason", comment, "requestType", updated.requestType())
+        );
+
+        List<UserIdentityDto> reviewers = identityPort.findActiveUsersByRoles(
+                approverPrincipal.tenantId(), List.of("ACCOUNTANT", "OWNER", "ADMIN")
+        );
+        for (UserIdentityDto reviewer : reviewers) {
+            if (!reviewer.id().equals(approverPrincipal.userId())) {
+                auditNotification.sendDeduplicatedNotification(
+                        approverPrincipal.tenantId(), reviewer.id(), "MANUAL_TIME_ADJUSTMENT_ALERT",
+                        "Cảnh báo sửa giờ chấm công thủ công",
+                        approverLabel + " vừa duyệt điều chỉnh giờ cho " + empLabel + ". Lý do: " + comment,
+                        updated.id().toString(),
+                        "MANUAL_ADJ:" + updated.id() + ":" + reviewer.id()
+                );
+            }
+        }
     }
 
     @Transactional

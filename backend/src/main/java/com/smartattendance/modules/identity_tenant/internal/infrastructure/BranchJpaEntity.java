@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.UUID;
 
 @Entity
@@ -40,6 +41,9 @@ public class BranchJpaEntity {
     @Column(name = "branch_type", nullable = false, length = 20)
     private String branchType;
 
+    @Column(name = "closing_time")
+    private LocalTime closingTime;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -51,7 +55,7 @@ public class BranchJpaEntity {
     public BranchJpaEntity(
             UUID id, UUID tenantId, String name, String address,
             double latitude, double longitude, int geofenceRadiusMeters,
-            String branchType, Instant now
+            String branchType, LocalTime closingTime, Instant now
     ) {
         this.id = id;
         this.tenantId = tenantId;
@@ -62,6 +66,7 @@ public class BranchJpaEntity {
         this.geofenceRadiusMeters = geofenceRadiusMeters;
         this.emergencyGpsOnlyMode = false;
         this.branchType = branchType;
+        this.closingTime = closingTime;
         this.createdAt = now;
         this.updatedAt = now;
     }
@@ -75,13 +80,15 @@ public class BranchJpaEntity {
     public int getGeofenceRadiusMeters() { return geofenceRadiusMeters; }
     public boolean isEmergencyGpsOnlyMode() { return emergencyGpsOnlyMode; }
     public String getBranchType() { return branchType; }
+    public LocalTime getClosingTime() { return closingTime; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
-    public void updateLocation(double latitude, double longitude, int geofenceRadiusMeters, Instant now) {
+    public void updateLocation(double latitude, double longitude, int geofenceRadiusMeters, LocalTime closingTime, Instant now) {
         this.latitude = latitude;
         this.longitude = longitude;
         if (geofenceRadiusMeters > 0) this.geofenceRadiusMeters = geofenceRadiusMeters;
+        if (closingTime != null) this.closingTime = closingTime;
         this.updatedAt = now;
     }
 }

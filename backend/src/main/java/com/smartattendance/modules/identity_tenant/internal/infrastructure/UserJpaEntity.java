@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -43,6 +44,18 @@ public class UserJpaEntity {
     @Column(name = "active", nullable = false)
     private boolean active;
 
+    @Column(name = "branch_locked", nullable = false)
+    private boolean branchLocked;
+
+    @Column(name = "join_status", nullable = false, length = 20)
+    private String joinStatus;
+
+    @Column(name = "hourly_rate", precision = 14, scale = 2)
+    private BigDecimal hourlyRate;
+
+    @Column(name = "job_title", length = 100)
+    private String jobTitle;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -54,7 +67,8 @@ public class UserJpaEntity {
     public UserJpaEntity(
             UUID id, UUID tenantId, UUID defaultBranchId, String employeeCode,
             String fullName, String email, String passwordHash, String role,
-            String employmentType, Instant now
+            String employmentType, boolean active, boolean branchLocked,
+            String joinStatus, BigDecimal hourlyRate, String jobTitle, Instant now
     ) {
         this.id = id;
         this.tenantId = tenantId;
@@ -65,7 +79,11 @@ public class UserJpaEntity {
         this.passwordHash = passwordHash;
         this.role = role;
         this.employmentType = employmentType;
-        this.active = true;
+        this.active = active;
+        this.branchLocked = branchLocked;
+        this.joinStatus = (joinStatus == null || joinStatus.isBlank()) ? "APPROVED" : joinStatus;
+        this.hourlyRate = hourlyRate;
+        this.jobTitle = jobTitle;
         this.createdAt = now;
         this.updatedAt = now;
     }
@@ -80,14 +98,57 @@ public class UserJpaEntity {
     public String getRole() { return role; }
     public String getEmploymentType() { return employmentType; }
     public boolean isActive() { return active; }
+    public boolean isBranchLocked() { return branchLocked; }
+    public String getJoinStatus() { return joinStatus; }
+    public BigDecimal getHourlyRate() { return hourlyRate; }
+    public String getJobTitle() { return jobTitle; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
-    public void updateAccess(String nextRole, String nextEmploymentType, UUID nextDefaultBranchId, Boolean nextActive, Instant now) {
+    public void updateAccess(
+            String nextRole,
+            String nextEmploymentType,
+            UUID nextDefaultBranchId,
+            Boolean nextActive,
+            Boolean nextBranchLocked,
+            BigDecimal nextHourlyRate,
+            String nextJobTitle,
+            Instant now
+    ) {
         if (nextRole != null && !nextRole.isBlank()) this.role = nextRole;
         if (nextEmploymentType != null && !nextEmploymentType.isBlank()) this.employmentType = nextEmploymentType;
         if (nextDefaultBranchId != null) this.defaultBranchId = nextDefaultBranchId;
         if (nextActive != null) this.active = nextActive;
+        if (nextBranchLocked != null) this.branchLocked = nextBranchLocked;
+        if (nextHourlyRate != null) this.hourlyRate = nextHourlyRate;
+        if (nextJobTitle != null) this.jobTitle = nextJobTitle.isBlank() ? null : nextJobTitle.trim();
+        this.updatedAt = now;
+    }
+
+    public void applyJoinState(
+            UUID targetBranchId,
+            boolean nextActive,
+            boolean nextBranchLocked,
+            String nextJoinStatus,
+            BigDecimal nextHourlyRate,
+            String nextJobTitle,
+            Instant now
+    ) {
+        this.defaultBranchId = targetBranchId;
+        this.active = nextActive;
+        this.branchLocked = nextBranchLocked;
+        this.joinStatus = nextJoinStatus;
+        if (nextHourlyRate != null) this.hourlyRate = nextHourlyRate;
+        if (nextJobTitle != null && !nextJobTitle.isBlank()) this.jobTitle = nextJobTitle.trim();
+        this.updatedAt = now;
+    }
+
+    public void unlinkBranch(Boolean deactivateUser, Instant now) {
+        this.branchLocked = false;
+        this.defaultBranchId = null;
+        if (Boolean.TRUE.equals(deactivateUser)) {
+            this.active = false;
+        }
         this.updatedAt = now;
     }
 

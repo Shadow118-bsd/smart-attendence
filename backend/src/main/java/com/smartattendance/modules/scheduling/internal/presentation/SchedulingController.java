@@ -60,6 +60,16 @@ public class SchedulingController {
                 .body(ApiEnvelope.ok(schedulingService.bulkAssignRoster(principal, req), "live"));
     }
 
+    @PostMapping("/shifts/roster/split")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
+    public ResponseEntity<ApiEnvelope<List<WorkShiftDto>>> assignSplitShift(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @Valid @RequestBody AssignSplitShiftRequest req
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiEnvelope.ok(schedulingService.assignSplitShift(principal, req), "live"));
+    }
+
     @GetMapping("/shifts/my-upcoming")
     public ResponseEntity<ApiEnvelope<List<WorkShiftDto>>> getMyUpcoming(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,

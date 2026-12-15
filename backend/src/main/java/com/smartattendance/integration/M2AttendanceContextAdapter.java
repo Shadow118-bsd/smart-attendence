@@ -135,12 +135,37 @@ class M2AttendanceContextAdapter implements AttendanceContextPort {
                 ref,
                 "MISSING_CHECKOUT:" + session
         );
-        for (UserIdentityDto approver : identityPort.findActiveBranchApprovers(tenant, branch)) {
+
+        UserIdentityDto subject = identityPort.findUserById(tenant, user).orElse(null);
+        String subjectLabel = subject != null ? subject.displayNameWithTitle() : "Nhân sự";
+        boolean subjectIsManager = subject != null && "MANAGER".equalsIgnoreCase(subject.role());
+
+        // 1-level-up escalation:
+        // EMPLOYEE -> Branch MANAGER(s) (fallback OWNER/ADMIN if branch has no manager)
+        // MANAGER  -> OWNER/ADMIN
+        List<UserIdentityDto> escalationTargets;
+        if (subjectIsManager) {
+            escalationTargets = identityPort.findActiveUsersByRoles(tenant, List.of("OWNER", "ADMIN"));
+        } else {
+            List<UserIdentityDto> branchManagers = identityPort.findActiveManagersInBranch(tenant, branch);
+            escalationTargets = !branchManagers.isEmpty()
+                    ? branchManagers
+                    : identityPort.findActiveUsersByRoles(tenant, List.of("OWNER", "ADMIN"));
+        }
+
+        String title = subjectIsManager
+                ? "Quản lý chi nhánh thiếu giờ ra ca"
+                : "Nhân sự thiếu giờ ra ca";
+        String body = subjectIsManager
+                ? subjectLabel + " quên check-out ca làm việc tại chi nhánh. Vui lòng kiểm tra và duyệt bổ sung."
+                : subjectLabel + " có ca làm việc tự đóng do thiếu lượt check-out.";
+
+        for (UserIdentityDto approver : escalationTargets) {
             if (!approver.id().equals(user)) {
                 auditNotification.sendDeduplicatedNotification(
                         tenant, approver.id(), "MISSING_CHECKOUT_ALERT",
-                        "Nhân sự thiếu giờ ra ca",
-                        "Một ca làm việc tại chi nhánh đã được tự đóng do thiếu lượt check-out.",
+                        title,
+                        body,
                         ref,
                         "MISSING_CHECKOUT_MGR:" + session + ":" + approver.id()
                 );

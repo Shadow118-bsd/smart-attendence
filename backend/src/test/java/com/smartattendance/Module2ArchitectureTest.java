@@ -36,6 +36,11 @@ public class Module2ArchitectureTest {
             .should().dependOnClassesThat().resideInAPackage("..modules.audit_notifications.internal..");
 
     @ArchTest
+    static final ArchRule cafe_revenue_internals_are_private = noClasses()
+            .that().resideOutsideOfPackage("..modules.cafe_revenue..")
+            .should().dependOnClassesThat().resideInAPackage("..modules.cafe_revenue.internal..");
+
+    @ArchTest
     static final ArchRule shared_never_depends_on_modules_or_integration = noClasses()
             .that().resideInAPackage("..shared..")
             .should().dependOnClassesThat().resideInAnyPackage("..modules..", "..integration..");
@@ -46,7 +51,8 @@ public class Module2ArchitectureTest {
                     "..modules.identity_tenant.internal.domain..",
                     "..modules.scheduling.internal.domain..",
                     "..modules.requests_approvals.internal.domain..",
-                    "..modules.audit_notifications.internal.domain.."
+                    "..modules.audit_notifications.internal.domain..",
+                    "..modules.cafe_revenue.internal.domain.."
             )
             .should().onlyDependOnClassesThat().resideInAnyPackage("java..", "..contracts..", "..internal.domain..");
 
@@ -56,7 +62,8 @@ public class Module2ArchitectureTest {
                     "..modules.identity_tenant.internal.application..",
                     "..modules.scheduling.internal.application..",
                     "..modules.requests_approvals.internal.application..",
-                    "..modules.audit_notifications.internal.application.."
+                    "..modules.audit_notifications.internal.application..",
+                    "..modules.cafe_revenue.internal.application.."
             )
             .should().dependOnClassesThat().resideInAnyPackage(
                     "..internal.infrastructure..",

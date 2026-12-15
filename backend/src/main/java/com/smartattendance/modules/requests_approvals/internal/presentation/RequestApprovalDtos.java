@@ -49,4 +49,20 @@ public final class RequestApprovalDtos {
             long version,
             String createdAt
     ) {}
+
+    public record ManualAdjustmentAuditDto(
+            String requestId,
+            String requestType,
+            String employeeId,
+            String employeeDisplay,
+            String branchId,
+            String branchName,
+            String summary,
+            String employeeReason,
+            String approverId,
+            String approverName,
+            String approverComment,
+            String adjustedTimeRange,
+            String decidedAt
+    ) {}
 }

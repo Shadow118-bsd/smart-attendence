@@ -62,6 +62,21 @@
                     app:tint="@color/text_primary" />
             </LinearLayout>
 
+            <!-- Admin Hub Top CTA (Visible immediately at top for OWNER / ADMIN / HR / ACCOUNTANT / MANAGER) -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnOpenAdminHub"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="14dp"
+                android:backgroundTint="@color/primary_dark"
+                android:text="Mở Dashboard &amp; Quản trị hệ thống →"
+                android:textAllCaps="false"
+                android:textColor="@color/white"
+                android:textSize="13.5sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                app:cornerRadius="14dp" />
+
             <!-- ShiftSelectorStrip (Horizontal Pills) + Link to Weekly Schedule (16) -->
             <HorizontalScrollView
                 android:layout_width="match_parent"
@@ -266,7 +281,13 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Tiện ích nhân sự (2x2 Grid — Figma 02 + REQ-UX-COPY clean) -->
+            <!-- Tiện ích cá nhân (2x2 Grid — Ẩn với OWNER/ADMIN để không trùng Dashboard quản trị) -->
+            <LinearLayout
+                android:id="@+id/sectionPersonalUtilities"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -275,10 +296,11 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/tvPersonalUtilitiesHeader"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Tiện ích nhân sự"
+                    android:text="Tiện ích cá nhân"
                     android:textColor="@color/text_primary"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -287,7 +309,7 @@
                     android:id="@+id/btnViewWeeklySchedule"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Lịch ca tuần →"
+                    android:text="Lịch ca của tôi →"
                     android:textColor="@color/primary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -391,10 +413,11 @@
                         app:tint="@color/primary" />
 
                     <TextView
+                        android:id="@+id/tvPayrollTileTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Bảng công &amp; Lương"
+                        android:text="Công &amp; Lương của tôi"
                         android:textColor="@color/text_primary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -441,10 +464,11 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Đơn từ &amp; giải trình"
+                        android:text="Bổ sung &amp; minh chứng"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
                 </LinearLayout>
+            </LinearLayout>
             </LinearLayout>
 
             <!-- Manager Extra Quick Strip (RBAC hidden for Employees) -->

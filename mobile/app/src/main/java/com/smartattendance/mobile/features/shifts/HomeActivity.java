@@ -44,10 +44,19 @@ public class HomeActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        sessionManager = new SecureSessionManager(this);
+        if (com.smartattendance.mobile.features.admin.AdminAccessPolicy.isExecutiveDashboardOnly(
+                sessionManager.getUserRole())) {
+            startActivity(
+                    new Intent(
+                            this,
+                            com.smartattendance.mobile.features.admin.AdminHubActivity.class));
+            finish();
+            return;
+        }
         binding = ActivityHomeBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
-        sessionManager = new SecureSessionManager(this);
         attendanceRepository =
                 new AttendanceRepository(
                         this,
@@ -128,18 +137,32 @@ public class HomeActivity extends AppCompatActivity {
         binding.tvSubGreeting.setText(code + " • " + workplace);
 
         boolean isManager = sessionManager.isManagerOrOwner();
+        boolean hasAdminHub = sessionManager.canAccessAdminHub();
+        String upperRole =
+                sessionManager.getUserRole() == null
+                        ? "EMPLOYEE"
+                        : sessionManager.getUserRole().trim().toUpperCase(Locale.ROOT);
+        boolean isOrgOwnerOrAdmin = "OWNER".equals(upperRole) || "ADMIN".equals(upperRole);
         boolean isHourly =
                 SecureSessionManager.isHourlyShiftWorker(sessionManager.getEmploymentType());
-        if (isManager) {
-            binding.tvPayrollTileSub.setText("Lương tháng / Lương giờ");
-        } else if (isHourly) {
+        if (isHourly) {
             binding.tvPayrollTileSub.setText("Lương giờ theo ca (Part-time)");
         } else {
             binding.tvPayrollTileSub.setText("Lương tháng cố định (Full-time)");
         }
 
-        binding.sectionManagerQuick.setVisibility(isManager ? View.VISIBLE : View.GONE);
-        if (isManager) {
+        binding.btnOpenAdminHub.setVisibility(hasAdminHub ? View.VISIBLE : View.GONE);
+        // Tránh trùng lặp hoàn toàn với Dashboard Quản trị:
+        // - OWNER/ADMIN: ẩn khối Tiện ích cá nhân (Phê duyệt, Đơn từ, Công & Lương) vì mọi thao tác nằm trong Dashboard.
+        // - MANAGER/HR/ACCOUNTANT: giữ 4 ô hoàn toàn là tiện ích CÁ NHÂN (ô 4 là Giải trình công cá nhân, KHÔNG lặp Phê duyệt).
+        binding.sectionPersonalUtilities.setVisibility(isOrgOwnerOrAdmin ? View.GONE : View.VISIBLE);
+        binding.sectionManagerQuick.setVisibility((isManager && !hasAdminHub) ? View.VISIBLE : View.GONE);
+
+        if (hasAdminHub) {
+            binding.tvPersonalUtilitiesHeader.setText("Tiện ích cá nhân của tôi");
+            binding.tvFourthTileTitle.setText("Giải trình công");
+            binding.tvFourthTileSub.setText("Bổ sung & minh chứng cá nhân");
+        } else if (isManager) {
             binding.tvFourthTileTitle.setText("Phê duyệt");
             binding.tvFourthTileSub.setText("Đơn từ & giải trình");
         } else {
@@ -191,13 +214,20 @@ public class HomeActivity extends AppCompatActivity {
                 v -> startActivity(new Intent(this, MonthlyTimesheetActivity.class)));
         binding.cardApprovalsOrAppeal.setOnClickListener(
                 v -> {
-                    if (sessionManager.isManagerOrOwner()) {
+                    if (sessionManager.isManagerOrOwner() && !sessionManager.canAccessAdminHub()) {
                         startActivity(new Intent(this, ApprovalListActivity.class));
                     } else {
                         startActivity(new Intent(this, AttendanceCorrectionActivity.class));
                     }
                 });
 
+        binding.btnOpenAdminHub.setOnClickListener(
+                v ->
+                        startActivity(
+                                new Intent(
+                                        this,
+                                        com.smartattendance.mobile.features.admin.AdminHubActivity
+                                                .class)));
         binding.btnLivePresence.setOnClickListener(
                 v -> startActivity(new Intent(this, ManagerLivePresenceActivity.class)));
         binding.btnPinBranch.setOnClickListener(

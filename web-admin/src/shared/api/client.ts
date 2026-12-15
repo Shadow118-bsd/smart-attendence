@@ -20,11 +20,13 @@ export interface UserDto {
 export interface BranchDto {
   id: string;
   name: string;
+  address?: string | null;
   latitude: number;
   longitude: number;
   geofenceRadiusMeters: number;
   approvedBssids: string[];
   branchType?: 'OFFICE' | 'CAFE';
+  closingTime?: string | null;
 }
 
 export interface ManagedUserDto {
@@ -37,6 +39,11 @@ export interface ManagedUserDto {
   defaultBranchId: string;
   defaultBranchName: string;
   active: boolean;
+  branchLocked?: boolean;
+  joinStatus?: string;
+  hourlyRate?: number | null;
+  jobTitle?: string | null;
+  displayNameWithTitle?: string;
 }
 
 export interface OnboardingPayload {
@@ -47,6 +54,8 @@ export interface OnboardingPayload {
   ownerName: string;
   ownerEmail: string;
   ownerPassword: string;
+  seedDemoData?: boolean;
+  closingTime?: string;
 }
 
 export interface CreateUserPayload {
@@ -56,6 +65,9 @@ export interface CreateUserPayload {
   role: string;
   employmentType: 'MONTHLY_FIXED' | 'HOURLY_SHIFT';
   defaultBranchId: string;
+  hourlyRate?: number;
+  jobTitle?: string;
+  branchLocked?: boolean;
 }
 
 export interface UpdateUserAccessPayload {
@@ -63,6 +75,9 @@ export interface UpdateUserAccessPayload {
   employmentType?: 'MONTHLY_FIXED' | 'HOURLY_SHIFT';
   defaultBranchId?: string;
   active?: boolean;
+  branchLocked?: boolean;
+  hourlyRate?: number;
+  jobTitle?: string;
 }
 
 export type OrgType = 'OFFICE' | 'CAFE' | 'HYBRID';
@@ -93,6 +108,181 @@ export interface WorkShiftDto {
   breakPolicy: string;
   heartbeatEnabled: boolean;
   status: string;
+  splitGroupId?: string | null;
+}
+
+export interface AssignSplitShiftPayload {
+  userId: string;
+  branchId: string;
+  shiftTemplateId?: string;
+  segment1StartAt: string;
+  segment1EndAt: string;
+  segment2StartAt: string;
+  segment2EndAt: string;
+}
+
+export interface BranchInviteDto {
+  id: string;
+  branchId: string;
+  branchName: string;
+  code: string;
+  createdBy: string;
+  createdByName: string;
+  requiresApproval: boolean;
+  status: 'ACTIVE' | 'EXPIRED' | 'REVOKED' | string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface MemberJoinLogDto {
+  id: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  jobTitle?: string | null;
+  displayNameWithTitle: string;
+  branchId: string;
+  branchName: string;
+  inviteCode?: string | null;
+  invitedByName?: string | null;
+  approvedByName?: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'UNLINKED' | string;
+  joinedAt: string;
+  unlinkedAt?: string | null;
+  unlinkedByName?: string | null;
+  reason?: string | null;
+}
+
+export interface ManualAdjustmentAuditDto {
+  requestId: string;
+  requestType: string;
+  employeeId: string;
+  employeeDisplay: string;
+  branchId: string | null;
+  branchName: string;
+  summary: string;
+  employeeReason: string;
+  approverId: string | null;
+  approverName: string;
+  approverComment: string;
+  adjustedTimeRange: string;
+  decidedAt: string;
+}
+
+export interface DailyRevenueDto {
+  id: string;
+  branchId: string;
+  branchName: string;
+  revenueDate: string;
+  totalRevenue: number;
+  orderCount: number;
+  status: 'OPEN' | 'LOCKED' | string;
+  daysOpen: number;
+  overdueTier: string;
+  alert3dSent: boolean;
+  alert7dSent: boolean;
+  note?: string | null;
+  recordedByName: string;
+  lockedByName?: string | null;
+  lockedAt?: string | null;
+  version: number;
+}
+
+export interface RevenueChangeLogDto {
+  id: string;
+  revenueId: string;
+  action: string;
+  oldValue: number | null;
+  newValue: number | null;
+  reason?: string | null;
+  actorName: string;
+  approvedByName?: string | null;
+  createdAt: string;
+}
+
+export interface RevenueEditRequestDto {
+  id: string;
+  revenueId: string;
+  branchId: string;
+  branchName: string;
+  revenueDate: string;
+  currentRevenue: number;
+  proposedRevenue: number;
+  proposedOrderCount: number;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+  requestedByName: string;
+  decidedByName?: string | null;
+  decisionNote?: string | null;
+  decidedAt?: string | null;
+  version: number;
+  createdAt: string;
+}
+
+export interface OverdueRevenueAlertDto {
+  revenueId: string;
+  branchId: string;
+  branchName: string;
+  revenueDate: string;
+  totalRevenue: number;
+  daysOpen: number;
+  alertTier: string;
+  message: string;
+}
+
+export interface BranchStaffMemberDto {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  jobTitle?: string | null;
+  displayNameWithTitle: string;
+  role: string;
+  employmentType: string;
+  hourlyRate?: number | null;
+  branchLocked: boolean;
+}
+
+export interface BranchRevenueBreakdownDto {
+  branchId: string;
+  branchName: string;
+  address?: string | null;
+  branchType: string;
+  closingTime?: string | null;
+  geofenceRadiusMeters: number;
+  approvedWifiCount: number;
+  totalRevenue: number;
+  lockedRevenue: number;
+  openRevenue: number;
+  orderCount: number;
+  payrollCost: number;
+  laborCostPercent: number | null;
+  laborCostStatus: string;
+  staffCount: number;
+  staff: BranchStaffMemberDto[];
+}
+
+export interface RevenueSummaryDto {
+  fromDate: string;
+  toDate: string;
+  totalRevenue: number;
+  lockedRevenue: number;
+  openRevenue: number;
+  totalOrders: number;
+  lockedCount: number;
+  openCount: number;
+  totalPayrollCost: number;
+  laborCostPercent: number | null;
+  laborCostStatus: string;
+  overdueAlerts: OverdueRevenueAlertDto[];
+  dailySeries: Array<{
+    date: string;
+    totalRevenue: number;
+    lockedRevenue: number;
+    openRevenue: number;
+    orderCount: number;
+  }>;
+  branches: BranchRevenueBreakdownDto[];
+  revenues: DailyRevenueDto[];
 }
 
 export interface CreateBranchPayload {
@@ -543,5 +733,115 @@ export const webAdminApi = {
       token,
       body,
     });
+  },
+  createBranchInvite(token: string, branchId: string, requiresApproval = true) {
+    return requestJson<BranchInviteDto>(`/branches/${branchId}/invites`, {
+      method: 'POST',
+      token,
+      body: { requiresApproval },
+    });
+  },
+  getBranchInvites(token: string, branchId?: string, signal?: AbortSignal) {
+    const qs = branchId && branchId !== 'ALL' ? `?branchId=${encodeURIComponent(branchId)}` : '';
+    return requestJson<BranchInviteDto[]>(`/branches/invites${qs}`, { token, signal });
+  },
+  revokeBranchInvite(token: string, inviteId: string) {
+    return requestJson<BranchInviteDto>(`/branches/invites/${inviteId}/revoke`, {
+      method: 'POST',
+      token,
+    });
+  },
+  getJoinRequests(token: string, branchId?: string, status?: string, signal?: AbortSignal) {
+    const params = new URLSearchParams();
+    if (branchId && branchId !== 'ALL') params.set('branchId', branchId);
+    if (status) params.set('status', status);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return requestJson<MemberJoinLogDto[]>(`/branches/join-requests${qs}`, { token, signal });
+  },
+  decideJoinRequest(
+    token: string,
+    joinLogId: string,
+    body: { decision: 'APPROVE' | 'REJECT'; reason?: string; hourlyRate?: number; jobTitle?: string }
+  ) {
+    return requestJson<MemberJoinLogDto>(`/branches/join-requests/${joinLogId}/decision`, {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+  unlinkBranchMember(token: string, userId: string, body: { reason: string; deactivateUser?: boolean }) {
+    return requestJson<MemberJoinLogDto>(`/users/${userId}/unlink-branch`, {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+  assignSplitShift(token: string, body: AssignSplitShiftPayload) {
+    return requestJson<WorkShiftDto[]>('/shifts/roster/split', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+  getManualAdjustments(token: string, branchId?: string, signal?: AbortSignal) {
+    const qs = branchId && branchId !== 'ALL' ? `?branchId=${encodeURIComponent(branchId)}` : '';
+    return requestJson<ManualAdjustmentAuditDto[]>(`/approvals/manual-adjustments${qs}`, { token, signal });
+  },
+  getRevenueSummary(token: string, from: string, to: string, branchId?: string, signal?: AbortSignal) {
+    const params = new URLSearchParams({ from, to });
+    if (branchId && branchId !== 'ALL') params.set('branchId', branchId);
+    return requestJson<RevenueSummaryDto>(`/revenues/summary?${params.toString()}`, { token, signal });
+  },
+  upsertRevenue(
+    token: string,
+    body: { branchId: string; revenueDate: string; totalRevenue: number; orderCount: number; note?: string }
+  ) {
+    return requestJson<DailyRevenueDto>('/revenues', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+  lockRevenue(token: string, revenueId: string, expectedVersion: number) {
+    return requestJson<DailyRevenueDto>(`/revenues/${revenueId}/lock`, {
+      method: 'POST',
+      token,
+      body: { expectedVersion },
+    });
+  },
+  requestEditRevenue(
+    token: string,
+    revenueId: string,
+    body: { proposedRevenue: number; proposedOrderCount: number; reason: string }
+  ) {
+    return requestJson<RevenueEditRequestDto>(`/revenues/${revenueId}/edit-requests`, {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+  getRevenueEditRequests(token: string, status?: string, signal?: AbortSignal) {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return requestJson<RevenueEditRequestDto[]>(`/revenues/edit-requests${qs}`, { token, signal });
+  },
+  decideRevenueEditRequest(
+    token: string,
+    requestId: string,
+    body: { decision: 'APPROVE' | 'REJECT'; expectedVersion: number; decisionNote?: string }
+  ) {
+    return requestJson<RevenueEditRequestDto>(`/revenues/edit-requests/${requestId}/decision`, {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+  getRevenueHistory(token: string, revenueId: string, signal?: AbortSignal) {
+    return requestJson<RevenueChangeLogDto[]>(`/revenues/${revenueId}/history`, { token, signal });
+  },
+  checkOverdueRevenues(token: string) {
+    return requestJson<{ alertsTriggered: number; overdueEntries: OverdueRevenueAlertDto[] }>(
+      '/revenues/check-overdue',
+      { method: 'POST', token }
+    );
   },
 };

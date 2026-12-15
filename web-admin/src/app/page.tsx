@@ -13,6 +13,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ShieldCheck,
+  TrendingUp,
   Users,
   Wallet,
   Wifi,
@@ -22,13 +23,14 @@ import { ApprovalsPanel } from '../features/approvals/ApprovalsPanel';
 import { AuditPresencePanel } from '../features/audit/AuditPresencePanel';
 import { BranchesPanel } from '../features/onboarding/BranchesPanel';
 import { PayrollPanel } from '../features/payroll/PayrollPanel';
+import { RevenuePanel } from '../features/revenue/RevenuePanel';
 import { RosterPanel } from '../features/roster/RosterPanel';
 import { UsersPanel } from '../features/users/UsersPanel';
 import { BranchDto, LoginData, OrgType, UserDto, webAdminApi } from '../shared/api/client';
 import { StateNotice, StatusBadge } from '../shared/ui/Primitives';
 import { formatOrgTypeLabel, formatRoleLabel } from '../shared/utils/uxCopy';
 
-type TabKey = 'audit' | 'roster' | 'approvals' | 'payroll' | 'users' | 'branches';
+type TabKey = 'audit' | 'roster' | 'approvals' | 'revenue' | 'payroll' | 'users' | 'branches';
 
 interface NavItem {
   key: TabKey;
@@ -55,6 +57,12 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Phê duyệt đơn từ',
     description: 'Duyệt nghỉ phép, tăng ca, đổi ca và giải trình kèm ảnh',
     icon: CheckSquare,
+  },
+  {
+    key: 'revenue',
+    label: 'Doanh thu & Labor Cost',
+    description: 'Chốt doanh thu ngày, duyệt sửa kèm lý do & đối soát sửa công thủ công',
+    icon: TrendingUp,
   },
   {
     key: 'payroll',
@@ -129,12 +137,13 @@ export default function WebAdminPage() {
   const [authScreen, setAuthScreen] = useState<'LOGIN' | 'ONBOARDING'>('LOGIN');
   const [email, setEmail] = useState('owner@demo.vn');
   const [password, setPassword] = useState('123456');
-  const [obOrgName, setObOrgName] = useState('Chuỗi Cafe & Văn phòng Demo');
-  const [obOrgType, setObOrgType] = useState<OrgType>('HYBRID');
-  const [obBranchName, setObBranchName] = useState('Chi nhánh Trung tâm');
+  const [obOrgName, setObOrgName] = useState('Chuỗi Cafe Sài Gòn');
+  const [obOrgType, setObOrgType] = useState<OrgType>('CAFE');
+  const [obBranchName, setObBranchName] = useState('Chi nhánh Quận 1');
   const [obOwnerName, setObOwnerName] = useState('Nguyễn Chủ Doanh Nghiệp');
   const [obOwnerEmail, setObOwnerEmail] = useState('founder@demo.vn');
   const [obOwnerPassword, setObOwnerPassword] = useState('123456');
+  const [obSeedDemo, setObSeedDemo] = useState(true);
 
   const [loggingIn, setLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -181,6 +190,8 @@ export default function WebAdminPage() {
         ownerName: obOwnerName,
         ownerEmail: obOwnerEmail,
         ownerPassword: obOwnerPassword,
+        seedDemoData: obOrgType === 'CAFE' ? obSeedDemo : false,
+        closingTime: obOrgType === 'CAFE' ? '22:00' : undefined,
       });
       applyAuthenticatedSession(data);
     } catch (err) {
@@ -507,6 +518,18 @@ export default function WebAdminPage() {
                       />
                     </div>
 
+                    {obOrgType === 'CAFE' && (
+                      <label className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-2 text-xs font-medium text-teal-900">
+                        <input
+                          type="checkbox"
+                          checked={obSeedDemo}
+                          onChange={(e) => setObSeedDemo(e.target.checked)}
+                          className="h-4 w-4 rounded border-teal-300 text-teal-600"
+                        />
+                        Tạo sẵn dữ liệu mẫu Chuỗi Cafe (2 chi nhánh, 5 ca F&amp;B &amp; nhân sự mẫu)
+                      </label>
+                    )}
+
                     <button
                       type="submit"
                       disabled={loggingIn}
@@ -527,7 +550,10 @@ export default function WebAdminPage() {
 
   const upperRole = user.role.toUpperCase();
   const canViewUsers = ['OWNER', 'ADMIN', 'HR', 'MANAGER', 'ACCOUNTANT'].includes(upperRole);
-  const visibleNavItems = NAV_ITEMS.filter((item) => item.key !== 'users' || canViewUsers);
+  const canViewRevenue = ['OWNER', 'ADMIN', 'ACCOUNTANT'].includes(upperRole);
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => (item.key !== 'users' || canViewUsers) && (item.key !== 'revenue' || canViewRevenue)
+  );
   const currentNav = visibleNavItems.find((item) => item.key === activeTab) || visibleNavItems[0];
   const singleBranch = branches.length === 1 ? branches[0] : null;
 
@@ -732,6 +758,14 @@ export default function WebAdminPage() {
               <ApprovalsPanel
                 token={token}
                 userRole={user.role}
+                selectedBranchId={selectedBranchId}
+              />
+            )}
+            {activeTab === 'revenue' && canViewRevenue && (
+              <RevenuePanel
+                token={token}
+                userRole={user.role}
+                branches={branches}
                 selectedBranchId={selectedBranchId}
               />
             )}

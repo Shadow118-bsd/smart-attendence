@@ -226,6 +226,72 @@ public class SchedulingService {
         return mapWorkShiftDtos(principal.tenantId(), created);
     }
 
+    /**
+     * Assigns a Split Shift (2 customizable time windows on the same operational day)
+     * sharing one splitGroupId in a single transaction.
+     */
+    @Transactional
+    public List<WorkShiftDto> assignSplitShift(AuthenticatedPrincipal principal, AssignSplitShiftRequest req) {
+        if (!req.segment1EndAt().isAfter(req.segment1StartAt())) {
+            throw AppException.badRequest("VALIDATION_ERROR", "Giờ kết thúc khung 1 phải sau giờ bắt đầu khung 1.");
+        }
+        if (!req.segment2EndAt().isAfter(req.segment2StartAt())) {
+            throw AppException.badRequest("VALIDATION_ERROR", "Giờ kết thúc khung 2 phải sau giờ bắt đầu khung 2.");
+        }
+        if (!req.segment2StartAt().isAfter(req.segment1EndAt())) {
+            throw AppException.badRequest("VALIDATION_ERROR", "Khung giờ 2 của ca gãy phải bắt đầu sau khi khung giờ 1 kết thúc.");
+        }
+        if (identityPort.findBranchById(principal.tenantId(), req.branchId()).isEmpty()
+                || !identityPort.canAccessBranch(principal.tenantId(), principal.role(), principal.defaultBranchId(), req.branchId())) {
+            throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Bạn không có quyền xếp ca tại chi nhánh này.");
+        }
+        identityPort.findUserById(principal.tenantId(), req.userId())
+                .filter(UserIdentityDto::active)
+                .orElseThrow(() -> AppException.notFound("USER_NOT_FOUND", "Không tìm thấy nhân sự đang hoạt động để xếp ca."));
+
+        int minRestMinutes = ShiftOverlapPolicy.DEFAULT_MIN_REST_MINUTES;
+        if (req.shiftTemplateId() != null) {
+            ShiftTemplate tpl = store.findTemplateById(principal.tenantId(), req.shiftTemplateId())
+                    .orElseThrow(() -> AppException.notFound("SHIFT_TEMPLATE_NOT_FOUND", "Không tìm thấy mẫu ca làm việc."));
+            minRestMinutes = tpl.minRestMinutesBetweenShifts();
+        }
+
+        Instant guardStart = req.segment1StartAt().minus(24, ChronoUnit.HOURS);
+        Instant guardEnd = req.segment2EndAt().plus(24, ChronoUnit.HOURS);
+        List<WorkShift> existing = store.findUserShiftsInRange(principal.tenantId(), req.userId(), guardStart, guardEnd);
+
+        if (ShiftOverlapPolicy.hasOverlap(req.segment1StartAt(), req.segment1EndAt(), existing)
+                || ShiftOverlapPolicy.hasOverlap(req.segment2StartAt(), req.segment2EndAt(), existing)) {
+            throw AppException.conflict("SHIFT_OVERLAP", "Nhân sự đã có ca làm việc trùng với một trong hai khung giờ ca gãy.");
+        }
+        if (ShiftOverlapPolicy.violatesClopeningGuard(req.segment1StartAt(), req.segment1EndAt(), existing, DEFAULT_ZONE, minRestMinutes)
+                || ShiftOverlapPolicy.violatesClopeningGuard(req.segment2StartAt(), req.segment2EndAt(), existing, DEFAULT_ZONE, minRestMinutes)) {
+            throw AppException.conflict("CLOPENING_VIOLATION", "Khoảng nghỉ sau ca đêm/ca tối muộn chưa đạt tối thiểu " + (minRestMinutes / 60) + " giờ.");
+        }
+
+        Instant now = Instant.now(clock);
+        UUID splitGroupId = TimeOrderedUuid.create(now);
+        WorkShift seg1 = store.saveWorkShift(new WorkShift(
+                TimeOrderedUuid.create(now), principal.tenantId(), req.branchId(), req.userId(),
+                req.shiftTemplateId(), req.segment1StartAt(), req.segment1EndAt(),
+                "SCHEDULED", 0L, now, splitGroupId
+        ));
+        WorkShift seg2 = store.saveWorkShift(new WorkShift(
+                TimeOrderedUuid.create(now), principal.tenantId(), req.branchId(), req.userId(),
+                req.shiftTemplateId(), req.segment2StartAt(), req.segment2EndAt(),
+                "SCHEDULED", 0L, now, splitGroupId
+        ));
+
+        auditNotification.recordAudit(
+                principal.tenantId(), principal.userId(), "SPLIT_SHIFT_ASSIGNED", "WORK_SHIFT",
+                splitGroupId.toString(), "SUCCESS",
+                Map.of("userId", req.userId().toString(), "branchId", req.branchId().toString(),
+                        "segment1Id", seg1.id().toString(), "segment2Id", seg2.id().toString())
+        );
+
+        return mapWorkShiftDtos(principal.tenantId(), List.of(seg1, seg2));
+    }
+
     @Transactional(readOnly = true)
     public List<WorkShiftDto> getMyUpcomingShifts(AuthenticatedPrincipal principal, Instant from, Instant to) {
         Instant now = Instant.now(clock);
@@ -420,14 +486,15 @@ public class SchedulingService {
                     s.id().toString(),
                     s.branchId().toString(),
                     s.userId().toString(),
-                    user != null ? user.fullName() : "Nhân sự",
+                    user != null ? user.displayNameWithTitle() : "Nhân sự",
                     title,
                     ISO_OFFSET.format(s.scheduledStartAt()),
                     ISO_OFFSET.format(s.scheduledEndAt()),
                     tpl != null && tpl.crossesMidnight(),
                     tpl != null ? tpl.breakPolicy() : "NONE",
                     tpl == null || tpl.heartbeatEnabled(),
-                    s.status()
+                    s.status(),
+                    s.splitGroupId() != null ? s.splitGroupId().toString() : null
             );
         }).toList();
     }

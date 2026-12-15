@@ -18,4 +18,7 @@ interface HrRequestJpaRepository extends JpaRepository<HrRequestJpaEntity, UUID>
     List<HrRequestJpaEntity> findByTenantIdAndUserIdAndRequestTypeAndStatus(
             UUID tenantId, UUID userId, String requestType, String status
     );
+    List<HrRequestJpaEntity> findByTenantIdAndStatusAndRequestTypeInOrderByCreatedAtDesc(
+            UUID tenantId, String status, java.util.Collection<String> requestTypes
+    );
 }

@@ -70,6 +70,20 @@ public final class SchedulingDtos {
             @NotEmpty @Size(max = 200) List<@Valid RosterItemRequest> items
     ) {}
 
+    /**
+     * Split Shift assignment with 2 customizable windows on the same operational day.
+     * Both windows share a single splitGroupId and create 2 independent WorkShift segments.
+     */
+    public record AssignSplitShiftRequest(
+            @NotNull UUID userId,
+            @NotNull UUID branchId,
+            UUID shiftTemplateId,
+            @NotNull Instant segment1StartAt,
+            @NotNull Instant segment1EndAt,
+            @NotNull Instant segment2StartAt,
+            @NotNull Instant segment2EndAt
+    ) {}
+
     public record WorkShiftDto(
             String id,
             String branchId,
@@ -81,7 +95,8 @@ public final class SchedulingDtos {
             boolean crossesMidnight,
             String breakPolicy,
             boolean heartbeatEnabled,
-            String status
+            String status,
+            String splitGroupId
     ) {}
 
     public record WeeklyShiftItemDto(

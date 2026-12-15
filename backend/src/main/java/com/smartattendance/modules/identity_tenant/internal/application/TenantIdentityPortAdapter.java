@@ -6,6 +6,7 @@ import com.smartattendance.modules.identity_tenant.contracts.UserIdentityDto;
 import com.smartattendance.modules.identity_tenant.internal.application.port.IdentityStorePort;
 import com.smartattendance.modules.identity_tenant.internal.domain.IdentityAccessPolicy;
 import com.smartattendance.modules.identity_tenant.internal.domain.IdentityModels.Branch;
+import com.smartattendance.modules.identity_tenant.internal.domain.IdentityModels.Organization;
 import com.smartattendance.modules.identity_tenant.internal.domain.IdentityModels.UserAccount;
 import com.smartattendance.modules.identity_tenant.internal.domain.IdentityModels.UserDevice;
 import org.springframework.context.annotation.Profile;
@@ -16,8 +17,10 @@ import java.security.interfaces.ECPublicKey;
 import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -61,6 +64,30 @@ public class TenantIdentityPortAdapter implements TenantIdentityPort {
     }
 
     @Override
+    public List<UserIdentityDto> findActiveUsersByRoles(UUID tenantId, Collection<String> roles) {
+        if (roles == null || roles.isEmpty()) return List.of();
+        Set<String> normalized = roles.stream()
+                .filter(r -> r != null && !r.isBlank())
+                .map(r -> r.trim().toUpperCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        if (normalized.isEmpty()) return List.of();
+        return storePort.findUsersByTenant(tenantId).stream()
+                .filter(UserAccount::active)
+                .filter(u -> u.role() != null && normalized.contains(u.role().toUpperCase(Locale.ROOT)))
+                .map(this::toUserIdentity)
+                .toList();
+    }
+
+    @Override
+    public List<UserIdentityDto> findActiveManagersInBranch(UUID tenantId, UUID branchId) {
+        if (branchId == null) return List.of();
+        return storePort.findActiveUsersByBranch(tenantId, branchId).stream()
+                .filter(u -> "MANAGER".equalsIgnoreCase(u.role()))
+                .map(this::toUserIdentity)
+                .toList();
+    }
+
+    @Override
     public ZoneId findOrganizationZone(UUID tenantId) {
         return storePort.findOrganizationById(tenantId)
                 .map(org -> {
@@ -72,6 +99,13 @@ public class TenantIdentityPortAdapter implements TenantIdentityPort {
                     }
                 })
                 .orElse(DEFAULT_ZONE);
+    }
+
+    @Override
+    public String findOrganizationType(UUID tenantId) {
+        return storePort.findOrganizationById(tenantId)
+                .map(Organization::orgType)
+                .orElse("HYBRID");
     }
 
     @Override
@@ -173,14 +207,16 @@ public class TenantIdentityPortAdapter implements TenantIdentityPort {
     private UserIdentityDto toUserIdentity(UserAccount u) {
         return new UserIdentityDto(
                 u.id(), u.tenantId(), u.employeeCode(), u.fullName(),
-                u.email(), u.role(), u.employmentType(), u.defaultBranchId(), u.active()
+                u.email(), u.role(), u.employmentType(), u.defaultBranchId(), u.active(),
+                u.branchLocked(), u.joinStatus(), u.hourlyRate(), u.jobTitle()
         );
     }
 
     private BranchSummaryDto toBranchSummary(Branch b, List<String> bssids) {
         return new BranchSummaryDto(
-                b.id(), b.tenantId(), b.name(), b.branchType(),
-                b.latitude(), b.longitude(), b.geofenceRadiusMeters(), b.emergencyGpsOnlyMode(), bssids
+                b.id(), b.tenantId(), b.name(), b.address(), b.branchType(),
+                b.latitude(), b.longitude(), b.geofenceRadiusMeters(), b.emergencyGpsOnlyMode(),
+                b.closingTime(), bssids
         );
     }
 }

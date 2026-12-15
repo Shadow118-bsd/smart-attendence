@@ -73,6 +73,17 @@ public class RequestApprovalController {
         ));
     }
 
+    @GetMapping("/approvals/manual-adjustments")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT','MANAGER')")
+    public ResponseEntity<ApiEnvelope<List<ManualAdjustmentAuditDto>>> listManualAdjustments(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @RequestParam(required = false) UUID branchId
+    ) {
+        return ResponseEntity.ok(ApiEnvelope.ok(
+                service.listManualAdjustments(principal, branchId), "live"
+        ));
+    }
+
     @PostMapping("/evidence")
     public ResponseEntity<ApiEnvelope<EvidenceAttachmentDto>> registerEvidence(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,

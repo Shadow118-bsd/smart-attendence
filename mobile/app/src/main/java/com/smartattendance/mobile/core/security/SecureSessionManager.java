@@ -266,6 +266,20 @@ public class SecureSessionManager {
         return canApproveRequests(getUserRole());
     }
 
+    public boolean canAccessAdminHub() {
+        return canAccessAdminHub(getUserRole());
+    }
+
+    public static boolean canAccessAdminHub(String role) {
+        if (role == null) return false;
+        String r = role.trim().toUpperCase(Locale.ROOT);
+        return "OWNER".equals(r)
+                || "ADMIN".equals(r)
+                || "HR".equals(r)
+                || "ACCOUNTANT".equals(r)
+                || "MANAGER".equals(r);
+    }
+
     public static boolean canApproveRequests(String role) {
         if (role == null) return false;
         String r = role.trim().toUpperCase(Locale.ROOT);

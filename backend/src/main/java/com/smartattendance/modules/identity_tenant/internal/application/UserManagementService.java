@@ -2,6 +2,7 @@ package com.smartattendance.modules.identity_tenant.internal.application;
 
 import com.smartattendance.modules.audit_notifications.contracts.AuditNotificationPort;
 import com.smartattendance.modules.identity_tenant.internal.application.port.IdentityStorePort;
+import com.smartattendance.modules.identity_tenant.internal.domain.BranchInvitePolicy;
 import com.smartattendance.modules.identity_tenant.internal.domain.IdentityAccessPolicy;
 import com.smartattendance.modules.identity_tenant.internal.domain.IdentityModels.*;
 import com.smartattendance.modules.identity_tenant.internal.presentation.IdentityDtos.*;
@@ -13,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -24,7 +26,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * User provisioning, RBAC/ABAC access management, self-profile, and employee directory.
+ * User provisioning, RBAC/ABAC access management, self-profile (including read-only hourly rate),
+ * and employee directory.
  */
 @Service
 @Profile("!dev-stub")
@@ -119,11 +122,17 @@ public class UserManagementService {
         long nextSeq = store.countUsersByTenant(principal.tenantId()) + 1;
         String employeeCode = String.format("EMP-%03d", nextSeq);
         String rawPassword = (req.password() == null || req.password().isBlank()) ? "123456" : req.password();
+        BigDecimal hourlyRate = validateHourlyRate(req.hourlyRate());
+        String jobTitle = (req.jobTitle() == null || req.jobTitle().isBlank()) ? null : req.jobTitle().trim();
+        boolean branchLocked = req.branchLocked() != null
+                ? req.branchLocked()
+                : ("CAFE".equalsIgnoreCase(targetBranch.branchType()) && ("EMPLOYEE".equals(targetRole) || "MANAGER".equals(targetRole)));
 
         UUID userId = TimeOrderedUuid.create(now);
         UserAccount saved = store.saveUser(new UserAccount(
                 userId, principal.tenantId(), targetBranch.id(), employeeCode, req.fullName().trim(),
-                email, passwordEncoder.encode(rawPassword), targetRole, empType, true, now, now
+                email, passwordEncoder.encode(rawPassword), targetRole, empType, true,
+                branchLocked, "APPROVED", hourlyRate, jobTitle, now, now
         ));
 
         auditNotification.recordAudit(
@@ -132,10 +141,7 @@ public class UserManagementService {
                 Map.of("role", saved.role(), "employmentType", saved.employmentType(), "branchId", targetBranch.id().toString())
         );
 
-        return new ManagedUserDto(
-                saved.id().toString(), saved.employeeCode(), saved.fullName(), saved.email(),
-                saved.role(), saved.employmentType(), targetBranch.id().toString(), targetBranch.name(), saved.active()
-        );
+        return toManagedUserDto(saved, Map.of(targetBranch.id(), targetBranch.name()));
     }
 
     @Transactional
@@ -180,9 +186,11 @@ public class UserManagementService {
             nextBranchId = parsedBranchId;
         }
 
+        BigDecimal nextHourlyRate = validateHourlyRate(req.hourlyRate());
         Instant now = Instant.now(clock);
         UserAccount updated = store.updateUserAccess(
-                principal.tenantId(), targetUserId, nextRole, nextEmpType, nextBranchId, req.active(), now
+                principal.tenantId(), targetUserId, nextRole, nextEmpType, nextBranchId,
+                req.active(), req.branchLocked(), nextHourlyRate, req.jobTitle(), now
         );
 
         if (Boolean.FALSE.equals(req.active())) {
@@ -198,12 +206,7 @@ public class UserManagementService {
                 Map.of("role", updated.role(), "employmentType", updated.employmentType(), "active", updated.active())
         );
 
-        return new ManagedUserDto(
-                updated.id().toString(), updated.employeeCode(), updated.fullName(), updated.email(),
-                updated.role(), updated.employmentType(),
-                updated.defaultBranchId() == null ? null : updated.defaultBranchId().toString(),
-                branchName, updated.active()
-        );
+        return toManagedUserDto(updated, updated.defaultBranchId() == null ? Map.of() : Map.of(updated.defaultBranchId(), branchName));
     }
 
     @Transactional(readOnly = true)
@@ -235,7 +238,11 @@ public class UserManagementService {
                 deviceName,
                 12.0,
                 wifiCount,
-                branch != null ? branch.geofenceRadiusMeters() : 100
+                branch != null ? branch.geofenceRadiusMeters() : 100,
+                user.hourlyRate(),
+                user.jobTitle(),
+                BranchInvitePolicy.formatDisplayNameWithTitle(user.fullName(), user.jobTitle(), user.role()),
+                user.branchLocked()
         );
     }
 
@@ -261,18 +268,21 @@ public class UserManagementService {
                 .filter(u -> needle.isEmpty()
                         || u.fullName().toLowerCase(Locale.ROOT).contains(needle)
                         || u.employeeCode().toLowerCase(Locale.ROOT).contains(needle)
-                        || u.email().toLowerCase(Locale.ROOT).contains(needle))
+                        || u.email().toLowerCase(Locale.ROOT).contains(needle)
+                        || (u.jobTitle() != null && u.jobTitle().toLowerCase(Locale.ROOT).contains(needle)))
                 .limit(limit)
                 .map(u -> {
                     Branch b = u.defaultBranchId() == null ? null : branchMap.get(u.defaultBranchId());
                     String workplace = b != null ? b.name() : "Chưa gán chi nhánh";
                     String dept = b != null && "CAFE".equals(b.branchType()) ? "Vận hành Cửa hàng" : "Văn phòng";
+                    String title = (u.jobTitle() != null && !u.jobTitle().isBlank())
+                            ? u.jobTitle() : roleDisplayLabel(u.role());
                     return new DirectoryEmployeeDto(
                             u.id().toString(),
                             computeInitials(u.fullName()),
                             u.fullName(),
                             u.employeeCode(),
-                            roleDisplayLabel(u.role()),
+                            title,
                             dept,
                             workplace,
                             "ACTIVE",
@@ -298,6 +308,14 @@ public class UserManagementService {
                 .orElseThrow(() -> AppException.badRequest("BRANCH_REQUIRED", "Tổ chức chưa có chi nhánh nào."));
     }
 
+    private BigDecimal validateHourlyRate(BigDecimal rate) {
+        if (rate == null) return null;
+        if (rate.compareTo(BigDecimal.ZERO) < 0) {
+            throw AppException.badRequest("VALIDATION_ERROR", "Đơn giá lương giờ không được âm.");
+        }
+        return rate;
+    }
+
     private ManagedUserDto toManagedUserDto(UserAccount u, Map<UUID, String> branchNames) {
         return new ManagedUserDto(
                 u.id().toString(),
@@ -308,7 +326,12 @@ public class UserManagementService {
                 u.employmentType(),
                 u.defaultBranchId() == null ? null : u.defaultBranchId().toString(),
                 u.defaultBranchId() == null ? "" : branchNames.getOrDefault(u.defaultBranchId(), ""),
-                u.active()
+                u.active(),
+                u.branchLocked(),
+                u.joinStatus(),
+                u.hourlyRate(),
+                u.jobTitle(),
+                BranchInvitePolicy.formatDisplayNameWithTitle(u.fullName(), u.jobTitle(), u.role())
         );
     }
 
