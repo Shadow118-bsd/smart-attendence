@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -321,15 +322,27 @@ class CafeChainOperationsIntegrationTest {
         JsonNode users = getJson("/api/v1/users", ownerToken, 200);
         String accEmail = null;
         String accId = null;
+        String baristaId = null;
         for (JsonNode u : users.at("/data")) {
             if ("ACCOUNTANT".equals(u.path("role").asText())) {
                 accEmail = u.path("email").asText();
                 accId = u.path("id").asText();
+            } else if ("EMPLOYEE".equals(u.path("role").asText()) && baristaId == null) {
+                baristaId = u.path("id").asText();
             }
         }
         String accToken = loginToken(accEmail, "123456");
 
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+
+        // 0. Owner MUST NOT be allowed to input revenue (403 FORBIDDEN)
+        postJson("/api/v1/revenues", ownerToken, Map.of(
+                "branchId", branch1Id,
+                "revenueDate", today.toString(),
+                "totalRevenue", 12500000,
+                "orderCount", 210,
+                "note", "Owner không được phép nhập doanh thu"
+        ), 403);
 
         // 1. Accountant enters OPEN daily revenue & updates it freely
         JsonNode rev1 = postJson("/api/v1/revenues", accToken, Map.of(
@@ -341,6 +354,9 @@ class CafeChainOperationsIntegrationTest {
         ), 201);
         String rev1Id = rev1.at("/data/id").asText();
         assertThat(rev1.at("/data/status").asText()).isEqualTo("OPEN");
+
+        // Owner MUST NOT be allowed to lock revenue either (403 FORBIDDEN)
+        postJson("/api/v1/revenues/" + rev1Id + "/lock", ownerToken, Map.of("expectedVersion", 0), 403);
 
         JsonNode rev1Updated = postJson("/api/v1/revenues", accToken, Map.of(
                 "branchId", branch1Id,
@@ -384,7 +400,13 @@ class CafeChainOperationsIntegrationTest {
                 "DELETE FROM revenue_change_logs WHERE revenue_id = ?", UUID.fromString(rev1Id)
         )).isInstanceOf(DataAccessException.class);
 
-        // 5. Accountant submits edit request with mandatory reason -> Accountant cannot self-approve (403) -> Owner approves
+        // 5. Owner cannot create edit-requests (403); Accountant submits edit request with mandatory reason -> Accountant cannot self-approve (403) -> Owner approves
+        postJson("/api/v1/revenues/" + rev1Id + "/edit-requests", ownerToken, Map.of(
+                "proposedRevenue", 13250000,
+                "proposedOrderCount", 222,
+                "reason", "Owner không gửi yêu cầu sửa thay Kế toán"
+        ), 403);
+
         JsonNode editReq = postJson("/api/v1/revenues/" + rev1Id + "/edit-requests", accToken, Map.of(
                 "proposedRevenue", 13250000,
                 "proposedOrderCount", 222,
@@ -462,6 +484,64 @@ class CafeChainOperationsIntegrationTest {
         assertThat(summary.at("/data/overdueAlerts").size()).isEqualTo(2);
         assertThat(summary.at("/data/branches").size()).isEqualTo(2);
         assertThat(summary.at("/data/branches/0/staff/0/displayNameWithTitle").asText()).contains(" - ");
+
+        // 8. Accountant views revenue-only summary (quarterly/year range supported, Labor Cost hidden)
+        JsonNode accSummary = getJson(
+                "/api/v1/revenues/summary?from=" + today.getYear() + "-01-01&to=" + today.getYear() + "-12-31",
+                accToken, 200
+        );
+        assertThat(accSummary.at("/data/totalRevenue").decimalValue()).isEqualByComparingTo("30250000");
+        assertThat(accSummary.at("/data/laborCostStatus").asText()).isEqualTo("HIDDEN");
+        assertThat(accSummary.at("/data/laborCostPercent").isNull()).isTrue();
+        assertThat(accSummary.at("/data/dailySeries").size()).isGreaterThanOrEqualTo(3);
+
+        // 9. Accountant full employee payroll workflow: update pay-rate, assign M3 pay policy, preview & view reports
+        assertThat(baristaId).isNotBlank();
+        JsonNode updatedRate = putJson("/api/v1/users/" + baristaId + "/pay-rate", accToken, null, Map.of(
+                "employmentType", "HOURLY_SHIFT",
+                "hourlyRate", 28000
+        ), 200);
+        assertThat(updatedRate.at("/data/hourlyRate").decimalValue()).isEqualByComparingTo("28000");
+
+        LocalDate periodStart = today.withDayOfMonth(1);
+        LocalDate periodEnd = today.withDayOfMonth(today.lengthOfMonth());
+        UUID policyId = UUID.randomUUID();
+        JsonNode policyUpdated = putJson("/api/v1/payroll/policies/" + policyId, accToken, UUID.randomUUID().toString(), Map.of(
+                "name", "Lương Barista giờ",
+                "employmentType", "HOURLY_SHIFT",
+                "baseRate", 28000,
+                "roundingRule", "ACTUAL_MINUTES",
+                "effectiveFrom", periodStart.toString(),
+                "effectiveTo", periodEnd.toString(),
+                "employeeIds", java.util.List.of(baristaId),
+                "version", 0
+        ), 200);
+        assertThat(policyUpdated.at("/data/id").asText()).isEqualTo(policyId.toString());
+        assertThat(policyUpdated.at("/data/version").asLong()).isEqualTo(1L);
+
+        // Verify GET /payroll/policies returns active assignment & allows Accountant to update salary cleanly (no 409!)
+        JsonNode activePolicies = getJson("/api/v1/payroll/policies?from=" + periodStart + "&to=" + periodEnd, accToken, 200);
+        assertThat(activePolicies.at("/data").size()).isEqualTo(1);
+        assertThat(activePolicies.at("/data/0/policyId").asText()).isEqualTo(policyId.toString());
+        assertThat(activePolicies.at("/data/0/version").asLong()).isEqualTo(1L);
+
+        JsonNode policyUpdatedV2 = putJson("/api/v1/payroll/policies/" + policyId, accToken, UUID.randomUUID().toString(), Map.of(
+                "name", "Lương Barista giờ (cập nhật)",
+                "employmentType", "HOURLY_SHIFT",
+                "baseRate", 30000,
+                "roundingRule", "ACTUAL_MINUTES",
+                "effectiveFrom", periodStart.toString(),
+                "effectiveTo", periodEnd.toString(),
+                "employeeIds", java.util.List.of(baristaId),
+                "version", 1
+        ), 200);
+        assertThat(policyUpdatedV2.at("/data/version").asLong()).isEqualTo(2L);
+
+        postJson("/api/v1/payroll/runs/preview", accToken, Map.of(
+                "periodStart", periodStart.toString(),
+                "periodEnd", periodEnd.toString()
+        ), 200);
+        getJson("/api/v1/payroll/reports?from=" + periodStart + "&to=" + periodEnd, accToken, 200);
     }
 
     private String loginToken(String email, String password) throws Exception {
@@ -488,6 +568,19 @@ class CafeChainOperationsIntegrationTest {
         var req = get(path);
         if (token != null) req.header("Authorization", "Bearer " + token);
         MvcResult result = mockMvc.perform(req).andExpect(status().is(expectedStatus)).andReturn();
+        return json.readTree(result.getResponse().getContentAsByteArray());
+    }
+
+    private JsonNode putJson(String path, String token, String idempotencyKey, Map<String, Object> body, int expectedStatus) throws Exception {
+        var req = put(path).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(body != null ? body : new LinkedHashMap<>()));
+        if (token != null) req.header("Authorization", "Bearer " + token);
+        if (idempotencyKey != null) req.header("Idempotency-Key", idempotencyKey);
+        MvcResult result = mockMvc.perform(req).andReturn();
+        assertThat(result.getResponse().getStatus())
+                .withFailMessage("PUT %s expected %d but got %d: %s",
+                        path, expectedStatus, result.getResponse().getStatus(), result.getResponse().getContentAsString())
+                .isEqualTo(expectedStatus);
         return json.readTree(result.getResponse().getContentAsByteArray());
     }
 }

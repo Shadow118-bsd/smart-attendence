@@ -229,6 +229,18 @@ public class IdentityTenantController {
         ));
     }
 
+    @PutMapping("/users/{userId}/pay-rate")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','ACCOUNTANT')")
+    public ResponseEntity<ApiEnvelope<ManagedUserDto>> updateUserPayRate(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @PathVariable UUID userId,
+            @Valid @RequestBody UpdatePayRateRequest req
+    ) {
+        return ResponseEntity.ok(ApiEnvelope.ok(
+                userService.updatePayRate(principal, userId, req), "live"
+        ));
+    }
+
     @GetMapping({"/users/me", "/users/me/profile"})
     public ResponseEntity<ApiEnvelope<UserProfileDetailDto>> getMyProfile(
             @AuthenticationPrincipal AuthenticatedPrincipal principal

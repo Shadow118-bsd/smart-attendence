@@ -12,7 +12,7 @@ public interface PayrollAccess {
             branches = Set.copyOf(branches);
         }
         public void web(Set<UUID> required, boolean policy) {
-            if (!(policy ? Set.of("OWNER","ADMIN") : Set.of("OWNER","ADMIN","HR","ACCOUNTANT","MANAGER")).contains(role)
+            if (!(policy ? Set.of("OWNER","ADMIN","ACCOUNTANT") : Set.of("OWNER","ADMIN","HR","ACCOUNTANT","MANAGER")).contains(role)
                     || branches.isEmpty() || !branches.containsAll(required)) throw new SecurityException();
         }
         public void mobile(UUID device) {

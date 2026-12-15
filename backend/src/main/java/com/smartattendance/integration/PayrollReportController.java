@@ -10,6 +10,8 @@ import com.smartattendance.shared.security.AuthenticatedPrincipal;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,15 +19,18 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Web Admin payroll report endpoint delegating strictly to M3 PayrollQueryPort.report(...)
- * and enriching employee/branch display metadata via M2 TenantIdentityPort.
+ * Web Admin & Mobile payroll report and active policy-assignment metadata endpoint
+ * delegating strictly to M3 PayrollQueryPort.report(...) and enriching via M2 TenantIdentityPort.
  */
 @RestController
 @Profile("!dev-stub")
@@ -34,13 +39,16 @@ public class PayrollReportController {
 
     private final ObjectProvider<PayrollQueryPort> payrollQueryProvider;
     private final TenantIdentityPort identityPort;
+    private final JdbcOperations jdbc;
 
     public PayrollReportController(
             ObjectProvider<PayrollQueryPort> payrollQueryProvider,
-            TenantIdentityPort identityPort
+            TenantIdentityPort identityPort,
+            JdbcOperations jdbc
     ) {
         this.payrollQueryProvider = payrollQueryProvider;
         this.identityPort = identityPort;
+        this.jdbc = jdbc;
     }
 
     @GetMapping("/reports")
@@ -109,6 +117,91 @@ public class PayrollReportController {
 
         return ApiEnvelope.ok(rows, "live");
     }
+
+    /**
+     * Trả về metadata các chính sách lương đang hiệu lực trong kỳ (policyId, version, chế độ)
+     * để Android & Web Admin cập nhật lại mức lương bằng đúng policyId + version mà không bị 409 conflict.
+     */
+    @GetMapping("/policies")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','ACCOUNTANT','MANAGER')")
+    public ApiEnvelope<List<ActivePolicyAssignmentDto>> getActivePolicyAssignments(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
+    ) {
+        if (to.isBefore(from)) {
+            throw AppException.badRequest("INVALID_DATE_RANGE", "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.");
+        }
+
+        String role = principal.role() == null ? "EMPLOYEE" : principal.role().trim().toUpperCase(Locale.ROOT);
+        Set<UUID> allowedUserIds = null;
+        if ("MANAGER".equals(role)) {
+            UUID mgrBranch = principal.defaultBranchId();
+            if (mgrBranch == null) {
+                return ApiEnvelope.ok(List.of(), "live");
+            }
+            allowedUserIds = identityPort.findActiveUsersByTenant(principal.tenantId()).stream()
+                    .filter(u -> mgrBranch.equals(u.defaultBranchId()))
+                    .map(UserIdentityDto::id)
+                    .collect(Collectors.toSet());
+        }
+
+        List<ActivePolicyAssignmentDto> all = jdbc.query(
+                """
+                SELECT a.user_id,
+                       p.id AS policy_id,
+                       p.version,
+                       p.employment_type,
+                       p.rounding_rule,
+                       a.valid_from,
+                       a.valid_to,
+                       (SELECT COUNT(*) FROM payroll_assignments a2
+                        WHERE a2.tenant_id = p.tenant_id AND a2.policy_id = p.id) AS assigned_count
+                FROM payroll_assignments a
+                JOIN pay_policies p ON p.tenant_id = a.tenant_id AND p.id = a.policy_id
+                WHERE a.tenant_id = ?
+                  AND a.valid_from <= ?
+                  AND a.valid_to >= ?
+                ORDER BY a.valid_from DESC, p.version DESC
+                """,
+                (rs, rowNum) -> {
+                    Date vf = rs.getDate("valid_from");
+                    Date vt = rs.getDate("valid_to");
+                    return new ActivePolicyAssignmentDto(
+                            rs.getObject("user_id", UUID.class).toString(),
+                            rs.getObject("policy_id", UUID.class).toString(),
+                            rs.getLong("version"),
+                            rs.getString("employment_type"),
+                            rs.getString("rounding_rule"),
+                            vf != null ? vf.toLocalDate().toString() : from.toString(),
+                            vt != null ? vt.toLocalDate().toString() : to.toString(),
+                            rs.getInt("assigned_count")
+                    );
+                },
+                principal.tenantId(),
+                Date.valueOf(to),
+                Date.valueOf(from)
+        );
+
+        if (allowedUserIds != null) {
+            Set<UUID> scope = allowedUserIds;
+            all = all.stream()
+                    .filter(item -> scope.contains(UUID.fromString(item.employeeId())))
+                    .toList();
+        }
+        return ApiEnvelope.ok(all, "live");
+    }
+
+    public record ActivePolicyAssignmentDto(
+            String employeeId,
+            String policyId,
+            long version,
+            String employmentType,
+            String roundingRule,
+            String validFrom,
+            String validTo,
+            int assignedCount
+    ) {}
 
     public record PayrollReportRowDto(
             String payslipId,

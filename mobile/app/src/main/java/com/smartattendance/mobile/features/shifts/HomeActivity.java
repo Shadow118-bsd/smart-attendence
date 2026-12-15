@@ -143,6 +143,7 @@ public class HomeActivity extends AppCompatActivity {
                         ? "EMPLOYEE"
                         : sessionManager.getUserRole().trim().toUpperCase(Locale.ROOT);
         boolean isOrgOwnerOrAdmin = "OWNER".equals(upperRole) || "ADMIN".equals(upperRole);
+        boolean isAccountant = "ACCOUNTANT".equals(upperRole);
         boolean isHourly =
                 SecureSessionManager.isHourlyShiftWorker(sessionManager.getEmploymentType());
         if (isHourly) {
@@ -151,7 +152,12 @@ public class HomeActivity extends AppCompatActivity {
             binding.tvPayrollTileSub.setText("Lương tháng cố định (Full-time)");
         }
 
+        // Kế toán thấy ngay 2 chức năng cốt lõi (Nhập doanh thu & Làm lương nhân viên) ở màn Trang chủ
+        binding.sectionAccountantQuick.setVisibility(isAccountant ? View.VISIBLE : View.GONE);
         binding.btnOpenAdminHub.setVisibility(hasAdminHub ? View.VISIBLE : View.GONE);
+        if (isAccountant) {
+            binding.btnOpenAdminHub.setText("Xem tổng quan Kế toán & Nhân sự →");
+        }
         // Tránh trùng lặp hoàn toàn với Dashboard Quản trị:
         // - OWNER/ADMIN: ẩn khối Tiện ích cá nhân (Phê duyệt, Đơn từ, Công & Lương) vì mọi thao tác nằm trong Dashboard.
         // - MANAGER/HR/ACCOUNTANT: giữ 4 ô hoàn toàn là tiện ích CÁ NHÂN (ô 4 là Giải trình công cá nhân, KHÔNG lặp Phê duyệt).
@@ -220,6 +226,21 @@ public class HomeActivity extends AppCompatActivity {
                         startActivity(new Intent(this, AttendanceCorrectionActivity.class));
                     }
                 });
+
+        binding.cardHomeAccountantRevenue.setOnClickListener(
+                v ->
+                        startActivity(
+                                new Intent(
+                                        this,
+                                        com.smartattendance.mobile.features.admin.AdminRevenueActivity
+                                                .class)));
+        binding.cardHomeAccountantPayroll.setOnClickListener(
+                v ->
+                        startActivity(
+                                new Intent(
+                                        this,
+                                        com.smartattendance.mobile.features.admin.AdminPayrollActivity
+                                                .class)));
 
         binding.btnOpenAdminHub.setOnClickListener(
                 v ->

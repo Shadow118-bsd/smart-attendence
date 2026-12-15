@@ -82,9 +82,26 @@ public final class AdminAccessPolicy {
                 || "MANAGER".equals(r);
     }
 
-    public static boolean canManageRevenue(String role) {
+    public static boolean canViewRevenue(String role) {
         String r = norm(role);
         return "OWNER".equals(r) || "ADMIN".equals(r) || "ACCOUNTANT".equals(r);
+    }
+
+    /**
+     * Chỉ Kế toán được phép nhập doanh thu ngày, chốt khóa và gửi yêu cầu sửa sau khóa.
+     * Chủ hệ thống (OWNER / ADMIN) chỉ xem biểu đồ/chi tiết doanh thu và phê duyệt sửa.
+     */
+    public static boolean canInputRevenue(String role) {
+        return "ACCOUNTANT".equals(norm(role));
+    }
+
+    public static boolean canViewLaborCost(String role) {
+        String r = norm(role);
+        return "OWNER".equals(r) || "ADMIN".equals(r);
+    }
+
+    public static boolean canManageRevenue(String role) {
+        return canViewRevenue(role);
     }
 
     public static boolean canApproveLockedRevenueEdit(String role) {
@@ -102,7 +119,15 @@ public final class AdminAccessPolicy {
 
     public static boolean canManagePayPolicies(String role) {
         String r = norm(role);
-        return "OWNER".equals(r) || "ADMIN".equals(r);
+        return "OWNER".equals(r) || "ADMIN".equals(r) || "ACCOUNTANT".equals(r);
+    }
+
+    public static boolean canUpdateEmployeePayRate(String role) {
+        String r = norm(role);
+        return "OWNER".equals(r)
+                || "ADMIN".equals(r)
+                || "HR".equals(r)
+                || "ACCOUNTANT".equals(r);
     }
 
     public static boolean canRunPayroll(String role) {

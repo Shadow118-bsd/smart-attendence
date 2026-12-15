@@ -1,11 +1,14 @@
 package com.smartattendance.mobile.features.admin;
 
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -26,14 +29,17 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
 /**
- * Sổ doanh thu ngày Chuỗi Cafe (OPEN -> LOCKED), duyệt sửa doanh thu kèm lý do bắt buộc,
- * cảnh báo chậm chốt 3/7 ngày, Labor Cost % và đối soát sửa công thủ công cho Kế toán / Chủ hệ thống.
+ * Biểu đồ doanh thu chi tiết (Theo ngày / Theo tuần / Theo quý + Chọn khoảng ngày kèm lịch)
+ * và sổ doanh thu Chuỗi Cafe:
+ * - OWNER / ADMIN: xem biểu đồ doanh thu + Labor Cost %, duyệt sửa doanh thu đã khóa, đối soát công (KHÔNG nhập doanh thu).
+ * - ACCOUNTANT: xem biểu đồ chi tiết doanh thu (chỉ doanh thu, ẩn Labor Cost %), nhập/chốt khóa doanh thu và gửi yêu cầu sửa.
  */
 public class AdminRevenueActivity extends AppCompatActivity {
 
@@ -45,6 +51,8 @@ public class AdminRevenueActivity extends AppCompatActivity {
     private SecureSessionManager sessionManager;
     private AdminPlatformApi adminApi;
     private String actorRole;
+    private boolean canInputRevenue;
+    private boolean canViewLaborCost;
 
     private final List<AdminPlatformApi.AdminBranchDto> branches = new ArrayList<>();
     private final List<AdminPlatformApi.DailyRevenueDto> revenues = new ArrayList<>();
@@ -53,6 +61,9 @@ public class AdminRevenueActivity extends AppCompatActivity {
 
     private String selectedBranchId = null;
     private int activeTab = TAB_LEDGER;
+    private RevenueChartAggregator.Granularity granularity = RevenueChartAggregator.Granularity.DAY;
+    private LocalDate fromDate;
+    private LocalDate toDate;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -62,16 +73,55 @@ public class AdminRevenueActivity extends AppCompatActivity {
 
         sessionManager = new SecureSessionManager(this);
         actorRole = sessionManager.getUserRole();
-        if (!AdminAccessPolicy.canManageRevenue(actorRole)) {
+        if (!AdminAccessPolicy.canViewRevenue(actorRole)) {
             Toast.makeText(this, "Chỉ Chủ hệ thống hoặc Kế toán có quyền xem doanh thu.", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
+        canInputRevenue = AdminAccessPolicy.canInputRevenue(actorRole);
+        canViewLaborCost = AdminAccessPolicy.canViewLaborCost(actorRole);
         adminApi = ApiClient.createAdminApi(this, sessionManager, ApiClient.DEFAULT_BASE_URL);
 
+        // Configure role-specific UI visibility
+        if (canViewLaborCost) {
+            binding.tvRevenueTitle.setText("Chi tiết Doanh thu & Labor Cost");
+            binding.tvRevenueSubtitle.setText("Biểu đồ ngày / tuần / quý • Labor Cost % • Duyệt sửa");
+            binding.containerRevLaborCost.setVisibility(View.VISIBLE);
+        } else {
+            binding.tvRevenueTitle.setText("Chi tiết Doanh thu");
+            binding.tvRevenueSubtitle.setText("Biểu đồ ngày / tuần / quý • Nhập & chốt khóa sổ doanh thu");
+            binding.containerRevLaborCost.setVisibility(View.GONE);
+        }
+        binding.btnAddRevenue.setVisibility(canInputRevenue ? View.VISIBLE : View.GONE);
+
+        // Initialize default range (DAY = last 30 days)
+        LocalDate[] defaults =
+                RevenueChartAggregator.defaultRangeFor(
+                        granularity, LocalDate.now(AdminUxFormatter.VN_ZONE));
+        fromDate = defaults[0];
+        toDate = defaults[1];
+        syncDateInputs();
+        styleGranularityChips();
+
         binding.btnBackAdminRevenue.setOnClickListener(v -> finish());
-        binding.btnAddRevenue.setOnClickListener(v -> showUpsertRevenueDialog(null));
+        binding.btnAddRevenue.setOnClickListener(
+                v -> {
+                    if (canInputRevenue) showUpsertRevenueDialog(null);
+                });
         binding.btnCheckOverdueAlerts.setOnClickListener(v -> runOverdueCheck());
+
+        binding.chipGranularityDay.setOnClickListener(
+                v -> switchGranularity(RevenueChartAggregator.Granularity.DAY));
+        binding.chipGranularityWeek.setOnClickListener(
+                v -> switchGranularity(RevenueChartAggregator.Granularity.WEEK));
+        binding.chipGranularityQuarter.setOnClickListener(
+                v -> switchGranularity(RevenueChartAggregator.Granularity.QUARTER));
+
+        binding.btnPickFromDate.setOnClickListener(v -> openDatePicker(true));
+        binding.btnPickToDate.setOnClickListener(v -> openDatePicker(false));
+        binding.btnApplyDateRange.setOnClickListener(v -> applyManualDateRange());
+
+        binding.chartRevenueBars.setOnBucketSelectedListener(this::renderSelectedBucketHint);
 
         binding.tabRevLedger.setOnClickListener(v -> switchTab(TAB_LEDGER));
         binding.tabRevEditRequests.setOnClickListener(v -> switchTab(TAB_EDIT_REQUESTS));
@@ -82,6 +132,127 @@ public class AdminRevenueActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         loadBranchesAndData();
+    }
+
+    private void switchGranularity(RevenueChartAggregator.Granularity next) {
+        granularity = next;
+        LocalDate[] defaults =
+                RevenueChartAggregator.defaultRangeFor(
+                        granularity, LocalDate.now(AdminUxFormatter.VN_ZONE));
+        fromDate = defaults[0];
+        toDate = defaults[1];
+        syncDateInputs();
+        styleGranularityChips();
+        loadAllRevenuePanels();
+    }
+
+    private void styleGranularityChips() {
+        TextView[] chips = {
+            binding.chipGranularityDay, binding.chipGranularityWeek, binding.chipGranularityQuarter
+        };
+        RevenueChartAggregator.Granularity[] modes = {
+            RevenueChartAggregator.Granularity.DAY,
+            RevenueChartAggregator.Granularity.WEEK,
+            RevenueChartAggregator.Granularity.QUARTER
+        };
+        for (int i = 0; i < chips.length; i++) {
+            boolean active = modes[i] == granularity;
+            chips[i].setBackgroundResource(active ? R.drawable.bg_segmented_active : 0);
+            chips[i].setTextColor(
+                    ContextCompat.getColor(
+                            this, active ? R.color.text_primary : R.color.text_secondary));
+        }
+        String label =
+                granularity == RevenueChartAggregator.Granularity.QUARTER
+                        ? "Theo quý (" + fromDate.getYear() + ")"
+                        : (granularity == RevenueChartAggregator.Granularity.WEEK
+                                ? "Theo tuần"
+                                : "Theo ngày");
+        binding.tvChartRangeLabel.setText(label);
+    }
+
+    private void syncDateInputs() {
+        binding.edtRevFromDate.setText(fromDate.toString());
+        binding.edtRevToDate.setText(toDate.toString());
+    }
+
+    private void openDatePicker(boolean isFrom) {
+        LocalDate initial = parseDateOrFallback(
+                (isFrom ? binding.edtRevFromDate : binding.edtRevToDate).getText().toString(),
+                isFrom ? fromDate : toDate);
+        DatePickerDialog dialog =
+                new DatePickerDialog(
+                        this,
+                        (view, year, monthZeroBased, dayOfMonth) -> {
+                            LocalDate picked = LocalDate.of(year, monthZeroBased + 1, dayOfMonth);
+                            if (isFrom) {
+                                fromDate = picked;
+                                if (fromDate.isAfter(toDate)) {
+                                    toDate = fromDate;
+                                }
+                            } else {
+                                toDate = picked;
+                                if (toDate.isBefore(fromDate)) {
+                                    fromDate = toDate;
+                                }
+                            }
+                            syncDateInputs();
+                            loadAllRevenuePanels();
+                        },
+                        initial.getYear(),
+                        initial.getMonthValue() - 1,
+                        initial.getDayOfMonth());
+        dialog.show();
+    }
+
+    private void applyManualDateRange() {
+        String rawFrom = binding.edtRevFromDate.getText().toString().trim();
+        String rawTo = binding.edtRevToDate.getText().toString().trim();
+        try {
+            LocalDate parsedFrom = LocalDate.parse(rawFrom);
+            LocalDate parsedTo = LocalDate.parse(rawTo);
+            if (parsedFrom.isAfter(parsedTo)) {
+                Toast.makeText(this, "Từ ngày không được sau Đến ngày.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            fromDate = parsedFrom;
+            toDate = parsedTo;
+            styleGranularityChips();
+            loadAllRevenuePanels();
+        } catch (Exception ex) {
+            Toast.makeText(
+                            this,
+                            "Định dạng ngày hợp lệ là YYYY-MM-DD (hoặc chạm biểu tượng lịch bên cạnh).",
+                            Toast.LENGTH_LONG)
+                    .show();
+        }
+    }
+
+    private LocalDate parseDateOrFallback(String raw, LocalDate fallback) {
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (Exception ignored) {
+            return fallback != null ? fallback : LocalDate.now(AdminUxFormatter.VN_ZONE);
+        }
+    }
+
+    private void renderSelectedBucketHint(RevenueChartAggregator.Bucket b) {
+        if (b == null) {
+            binding.tvChartSelectedDetail.setText(
+                    "Chạm vào từng cột trên biểu đồ để xem chi tiết doanh thu.");
+            return;
+        }
+        binding.tvChartSelectedDetail.setText(
+                b.detailTitle
+                        + " • Tổng: "
+                        + AdminUxFormatter.formatVnd(b.totalRevenue)
+                        + "\nĐã khóa: "
+                        + AdminUxFormatter.formatVnd(b.lockedRevenue)
+                        + " • Đang mở: "
+                        + AdminUxFormatter.formatVnd(b.openRevenue)
+                        + " • "
+                        + b.orderCount
+                        + " đơn");
     }
 
     private void switchTab(int tab) {
@@ -159,9 +330,8 @@ public class AdminRevenueActivity extends AppCompatActivity {
     }
 
     private void loadAllRevenuePanels() {
-        LocalDate today = LocalDate.now(AdminUxFormatter.VN_ZONE);
-        String from = today.minusDays(29).toString();
-        String to = today.toString();
+        String from = fromDate.toString();
+        String to = toDate.toString();
 
         adminApi.getRevenueSummary(from, to, selectedBranchId)
                 .enqueue(
@@ -241,6 +411,15 @@ public class AdminRevenueActivity extends AppCompatActivity {
     }
 
     private void bindSummary(AdminPlatformApi.RevenueSummaryDto s) {
+        List<RevenueChartAggregator.Bucket> buckets =
+                RevenueChartAggregator.aggregate(s.dailySeries, granularity, fromDate, toDate);
+        binding.chartRevenueBars.setBuckets(buckets);
+        if (buckets.isEmpty()) {
+            binding.tvChartSelectedDetail.setText(
+                    "Chưa có dữ liệu doanh thu trong khoảng " + fromDate + " đến " + toDate + ".");
+        }
+
+        binding.tvRevTotalHeading.setText("Tổng doanh thu (" + fromDate + " → " + toDate + ")");
         binding.tvRevTotalAmount.setText(AdminUxFormatter.formatVnd(s.totalRevenue));
         binding.tvRevSplitBreakdown.setText(
                 "Đã khóa: "
@@ -251,26 +430,33 @@ public class AdminRevenueActivity extends AppCompatActivity {
                         + AdminUxFormatter.formatVnd(s.openRevenue)
                         + " ("
                         + s.openCount
-                        + ")");
+                        + ") • "
+                        + s.totalOrders
+                        + " đơn");
 
-        if (s.laborCostPercent != null) {
-            binding.tvRevLaborPercent.setText(s.laborCostPercent.toPlainString() + "%");
-            int colorRes =
-                    "HIGH".equalsIgnoreCase(s.laborCostStatus)
-                            ? R.color.danger
-                            : ("WARNING".equalsIgnoreCase(s.laborCostStatus)
-                                    ? R.color.warning_dark
-                                    : R.color.success_dark);
-            binding.tvRevLaborPercent.setTextColor(ContextCompat.getColor(this, colorRes));
+        if (canViewLaborCost) {
+            binding.containerRevLaborCost.setVisibility(View.VISIBLE);
+            if (s.laborCostPercent != null) {
+                binding.tvRevLaborPercent.setText(s.laborCostPercent.toPlainString() + "%");
+                int colorRes =
+                        "HIGH".equalsIgnoreCase(s.laborCostStatus)
+                                ? R.color.danger
+                                : ("WARNING".equalsIgnoreCase(s.laborCostStatus)
+                                        ? R.color.warning_dark
+                                        : R.color.success_dark);
+                binding.tvRevLaborPercent.setTextColor(ContextCompat.getColor(this, colorRes));
+            } else {
+                binding.tvRevLaborPercent.setText("—");
+                binding.tvRevLaborPercent.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            }
+            binding.tvRevLaborStatus.setText(
+                    "Quỹ lương: "
+                            + AdminUxFormatter.formatVnd(s.totalPayrollCost)
+                            + " • "
+                            + AdminUxFormatter.formatLaborCostStatus(s.laborCostStatus));
         } else {
-            binding.tvRevLaborPercent.setText("—");
-            binding.tvRevLaborPercent.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            binding.containerRevLaborCost.setVisibility(View.GONE);
         }
-        binding.tvRevLaborStatus.setText(
-                "Quỹ lương: "
-                        + AdminUxFormatter.formatVnd(s.totalPayrollCost)
-                        + " • "
-                        + AdminUxFormatter.formatLaborCostStatus(s.laborCostStatus));
 
         if (s.overdueAlerts != null && !s.overdueAlerts.isEmpty()) {
             binding.tvRevOverdueBanner.setVisibility(View.VISIBLE);
@@ -305,7 +491,10 @@ public class AdminRevenueActivity extends AppCompatActivity {
 
     private void renderLedgerTab() {
         if (revenues.isEmpty()) {
-            addEmpty("Chưa có doanh thu nào trong 30 ngày qua. Bấm '+ Nhập ngày' để ghi nhận.");
+            addEmpty(
+                    canInputRevenue
+                            ? "Chưa có doanh thu nào trong khoảng ngày chọn. Bấm '+ Nhập ngày' để ghi nhận."
+                            : "Chưa có dữ liệu doanh thu nào trong khoảng ngày chọn.");
             return;
         }
         for (AdminPlatformApi.DailyRevenueDto r : revenues) {
@@ -335,13 +524,48 @@ public class AdminRevenueActivity extends AppCompatActivity {
             actions.setOrientation(LinearLayout.HORIZONTAL);
             actions.setPadding(0, 16, 0, 0);
 
-            if (!locked) {
-                actions.addView(makeActionPill("Sửa số liệu", R.drawable.bg_pill_neutral, R.color.text_body, v -> showUpsertRevenueDialog(r), false));
-                actions.addView(makeActionPill("Chốt khóa", R.drawable.bg_pill_teal_solid, R.color.white, v -> confirmLockRevenue(r), true));
+            if (canInputRevenue) {
+                if (!locked) {
+                    actions.addView(
+                            makeActionPill(
+                                    "Sửa số liệu",
+                                    R.drawable.bg_pill_neutral,
+                                    R.color.text_body,
+                                    v -> showUpsertRevenueDialog(r),
+                                    false));
+                    actions.addView(
+                            makeActionPill(
+                                    "Chốt khóa",
+                                    R.drawable.bg_pill_teal_solid,
+                                    R.color.white,
+                                    v -> confirmLockRevenue(r),
+                                    true));
+                } else {
+                    actions.addView(
+                            makeActionPill(
+                                    "Xin sửa (kèm lý do)",
+                                    R.drawable.bg_pill_warning,
+                                    R.color.warning_dark,
+                                    v -> showRequestEditDialog(r),
+                                    false));
+                }
+                actions.addView(
+                        makeActionPill(
+                                "Lịch sử",
+                                R.drawable.bg_pill_teal,
+                                R.color.primary,
+                                v -> showHistoryDialog(r),
+                                true));
             } else {
-                actions.addView(makeActionPill("Xin sửa (kèm lý do)", R.drawable.bg_pill_warning, R.color.warning_dark, v -> showRequestEditDialog(r), false));
+                // OWNER / ADMIN: chỉ xem chi tiết & lịch sử thay đổi, không nhập/khóa doanh thu
+                actions.addView(
+                        makeActionPill(
+                                "Lịch sử thay đổi",
+                                R.drawable.bg_pill_teal,
+                                R.color.primary,
+                                v -> showHistoryDialog(r),
+                                false));
             }
-            actions.addView(makeActionPill("Lịch sử", R.drawable.bg_pill_teal, R.color.primary, v -> showHistoryDialog(r), true));
 
             card.addView(actions);
             binding.containerRevenueContent.addView(card);
@@ -356,7 +580,14 @@ public class AdminRevenueActivity extends AppCompatActivity {
         boolean canApprove = AdminAccessPolicy.canApproveLockedRevenueEdit(actorRole);
         for (AdminPlatformApi.RevenueEditRequestDto req : editRequests) {
             LinearLayout card = makeCard();
-            addTitle(card, req.branchName + " • " + req.revenueDate + " [" + req.status + "]");
+            addTitle(
+                    card,
+                    req.branchName
+                            + " • "
+                            + req.revenueDate
+                            + " ("
+                            + AdminUxFormatter.formatRevenueEditStatus(req.status)
+                            + ")");
             addSub(
                     card,
                     "Hiện tại: "
@@ -375,8 +606,20 @@ public class AdminRevenueActivity extends AppCompatActivity {
                 LinearLayout actions = new LinearLayout(this);
                 actions.setOrientation(LinearLayout.HORIZONTAL);
                 actions.setPadding(0, 16, 0, 0);
-                actions.addView(makeActionPill("Phê duyệt", R.drawable.bg_pill_teal_solid, R.color.white, v -> decideEditRequest(req, "APPROVE"), false));
-                actions.addView(makeActionPill("Từ chối", R.drawable.bg_pill_warning, R.color.warning_dark, v -> decideEditRequest(req, "REJECT"), true));
+                actions.addView(
+                        makeActionPill(
+                                "Phê duyệt",
+                                R.drawable.bg_pill_teal_solid,
+                                R.color.white,
+                                v -> decideEditRequest(req, "APPROVE"),
+                                false));
+                actions.addView(
+                        makeActionPill(
+                                "Từ chối",
+                                R.drawable.bg_pill_warning,
+                                R.color.warning_dark,
+                                v -> decideEditRequest(req, "REJECT"),
+                                true));
                 card.addView(actions);
             }
             binding.containerRevenueContent.addView(card);
@@ -408,6 +651,10 @@ public class AdminRevenueActivity extends AppCompatActivity {
     }
 
     private void showUpsertRevenueDialog(AdminPlatformApi.DailyRevenueDto existing) {
+        if (!canInputRevenue) {
+            Toast.makeText(this, "Chỉ Kế toán được phép nhập doanh thu.", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (branches.isEmpty()) {
             Toast.makeText(this, "Chưa có chi nhánh nào.", Toast.LENGTH_SHORT).show();
             return;
@@ -427,8 +674,35 @@ public class AdminRevenueActivity extends AppCompatActivity {
         spnBranch.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, bNames));
         spnBranch.setSelection(selIdx);
 
+        // Date input with inline Calendar icon picker
+        LinearLayout dateRow = new LinearLayout(this);
+        dateRow.setOrientation(LinearLayout.HORIZONTAL);
+        dateRow.setGravity(Gravity.CENTER_VERTICAL);
         EditText edtDate = makeInput("Ngày doanh thu (YYYY-MM-DD)", InputType.TYPE_CLASS_TEXT);
+        edtDate.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         edtDate.setText(existing != null ? existing.revenueDate : AdminUxFormatter.todayDateString());
+
+        ImageButton btnPickDialogDate = new ImageButton(this);
+        btnPickDialogDate.setImageResource(R.drawable.ic_lucide_calendar);
+        btnPickDialogDate.setColorFilter(ContextCompat.getColor(this, R.color.primary));
+        btnPickDialogDate.setBackgroundResource(R.drawable.bg_pill_teal);
+        btnPickDialogDate.setPadding(18, 18, 18, 18);
+        btnPickDialogDate.setContentDescription("Chọn ngày doanh thu trên lịch");
+        btnPickDialogDate.setOnClickListener(
+                v -> {
+                    LocalDate d0 = parseDateOrFallback(edtDate.getText().toString(), LocalDate.now(AdminUxFormatter.VN_ZONE));
+                    new DatePickerDialog(
+                                    this,
+                                    (dp, y, m, day) ->
+                                            edtDate.setText(
+                                                    String.format(Locale.ROOT, "%04d-%02d-%02d", y, m + 1, day)),
+                                    d0.getYear(),
+                                    d0.getMonthValue() - 1,
+                                    d0.getDayOfMonth())
+                            .show();
+                });
+        dateRow.addView(edtDate);
+        dateRow.addView(btnPickDialogDate);
 
         EditText edtAmount = makeInput("Tổng doanh thu (VNĐ)", InputType.TYPE_CLASS_NUMBER);
         if (existing != null && existing.totalRevenue != null) {
@@ -442,7 +716,7 @@ public class AdminRevenueActivity extends AppCompatActivity {
         if (existing != null && existing.note != null) edtNote.setText(existing.note);
 
         form.addView(spnBranch);
-        form.addView(edtDate);
+        form.addView(dateRow);
         form.addView(edtAmount);
         form.addView(edtOrders);
         form.addView(edtNote);
@@ -500,7 +774,12 @@ public class AdminRevenueActivity extends AppCompatActivity {
                                                         @NonNull Call<ApiEnvelope<AdminPlatformApi.DailyRevenueDto>> call,
                                                         @NonNull Throwable t) {
                                                     runOnUiThread(
-                                                            () -> Toast.makeText(AdminRevenueActivity.this, "Lỗi kết nối máy chủ.", Toast.LENGTH_SHORT).show());
+                                                            () ->
+                                                                    Toast.makeText(
+                                                                                    AdminRevenueActivity.this,
+                                                                                    "Lỗi kết nối máy chủ.",
+                                                                                    Toast.LENGTH_SHORT)
+                                                                            .show());
                                                 }
                                             });
                         })
@@ -528,12 +807,18 @@ public class AdminRevenueActivity extends AppCompatActivity {
                                                         runOnUiThread(
                                                                 () -> {
                                                                     if (res.isSuccessful()) {
-                                                                        Toast.makeText(AdminRevenueActivity.this, "Đã chốt khóa doanh thu.", Toast.LENGTH_SHORT).show();
+                                                                        Toast.makeText(
+                                                                                        AdminRevenueActivity.this,
+                                                                                        "Đã chốt khóa doanh thu.",
+                                                                                        Toast.LENGTH_SHORT)
+                                                                                .show();
                                                                         loadAllRevenuePanels();
                                                                     } else {
                                                                         Toast.makeText(
                                                                                         AdminRevenueActivity.this,
-                                                                                        AdminApiErrorParser.extractMessage(res, "Không thể chốt khóa."),
+                                                                                        AdminApiErrorParser.extractMessage(
+                                                                                                res,
+                                                                                                "Không thể chốt khóa."),
                                                                                         Toast.LENGTH_LONG)
                                                                                 .show();
                                                                     }
@@ -596,12 +881,18 @@ public class AdminRevenueActivity extends AppCompatActivity {
                                                     runOnUiThread(
                                                             () -> {
                                                                 if (res.isSuccessful()) {
-                                                                    Toast.makeText(AdminRevenueActivity.this, "Đã gửi yêu cầu duyệt sửa doanh thu.", Toast.LENGTH_SHORT).show();
+                                                                    Toast.makeText(
+                                                                                    AdminRevenueActivity.this,
+                                                                                    "Đã gửi yêu cầu duyệt sửa doanh thu.",
+                                                                                    Toast.LENGTH_SHORT)
+                                                                            .show();
                                                                     loadAllRevenuePanels();
                                                                 } else {
                                                                     Toast.makeText(
                                                                                     AdminRevenueActivity.this,
-                                                                                    AdminApiErrorParser.extractMessage(res, "Không thể gửi yêu cầu."),
+                                                                                    AdminApiErrorParser.extractMessage(
+                                                                                            res,
+                                                                                            "Không thể gửi yêu cầu."),
                                                                                     Toast.LENGTH_LONG)
                                                                             .show();
                                                                 }
@@ -649,12 +940,18 @@ public class AdminRevenueActivity extends AppCompatActivity {
                                                         runOnUiThread(
                                                                 () -> {
                                                                     if (res.isSuccessful()) {
-                                                                        Toast.makeText(AdminRevenueActivity.this, "Đã xử lý yêu cầu điều chỉnh.", Toast.LENGTH_SHORT).show();
+                                                                        Toast.makeText(
+                                                                                        AdminRevenueActivity.this,
+                                                                                        "Đã xử lý yêu cầu điều chỉnh.",
+                                                                                        Toast.LENGTH_SHORT)
+                                                                                .show();
                                                                         loadAllRevenuePanels();
                                                                     } else {
                                                                         Toast.makeText(
                                                                                         AdminRevenueActivity.this,
-                                                                                        AdminApiErrorParser.extractMessage(res, "Không thể xử lý yêu cầu."),
+                                                                                        AdminApiErrorParser.extractMessage(
+                                                                                                res,
+                                                                                                "Không thể xử lý yêu cầu."),
                                                                                         Toast.LENGTH_LONG)
                                                                                 .show();
                                                                     }
@@ -680,7 +977,11 @@ public class AdminRevenueActivity extends AppCompatActivity {
                                 runOnUiThread(
                                         () -> {
                                             if (!res.isSuccessful() || res.body() == null || res.body().data == null) {
-                                                Toast.makeText(AdminRevenueActivity.this, "Không tải được lịch sử.", Toast.LENGTH_SHORT).show();
+                                                Toast.makeText(
+                                                                AdminRevenueActivity.this,
+                                                                "Không tải được lịch sử.",
+                                                                Toast.LENGTH_SHORT)
+                                                        .show();
                                                 return;
                                             }
                                             StringBuilder sb = new StringBuilder();

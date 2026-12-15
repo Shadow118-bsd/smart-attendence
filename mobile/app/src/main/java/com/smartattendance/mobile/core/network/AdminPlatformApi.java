@@ -223,6 +223,16 @@ public interface AdminPlatformApi {
         }
     }
 
+    class UpdatePayRateRequest {
+        public final String employmentType;
+        public final BigDecimal hourlyRate;
+
+        public UpdatePayRateRequest(String employmentType, BigDecimal hourlyRate) {
+            this.employmentType = employmentType;
+            this.hourlyRate = hourlyRate;
+        }
+    }
+
     class CreateBranchInviteRequest {
         public final Boolean requiresApproval;
 
@@ -755,6 +765,17 @@ public interface AdminPlatformApi {
         public long version;
     }
 
+    class ActivePolicyAssignmentDto {
+        public String employeeId;
+        public String policyId;
+        public long version;
+        public String employmentType;
+        public String roundingRule;
+        public String validFrom;
+        public String validTo;
+        public int assignedCount;
+    }
+
     @POST("organizations/onboarding")
     Call<ApiEnvelope<Slice1Api.LoginData>> onboardOrganization(@Body OnboardingRequest request);
 
@@ -804,6 +825,10 @@ public interface AdminPlatformApi {
     @PUT("users/{userId}/access")
     Call<ApiEnvelope<ManagedUserDto>> updateUserAccess(
             @Path("userId") String userId, @Body UpdateUserAccessRequest request);
+
+    @PUT("users/{userId}/pay-rate")
+    Call<ApiEnvelope<ManagedUserDto>> updateUserPayRate(
+            @Path("userId") String userId, @Body UpdatePayRateRequest request);
 
     @POST("devices/{userId}/approve-reset")
     Call<ApiEnvelope<Map<String, Object>>> approveDeviceReset(@Path("userId") String userId);
@@ -869,6 +894,10 @@ public interface AdminPlatformApi {
             @Query("from") String from,
             @Query("to") String to,
             @Query("branchId") String branchId);
+
+    @GET("payroll/policies")
+    Call<ApiEnvelope<List<ActivePolicyAssignmentDto>>> getActivePayPolicies(
+            @Query("from") String from, @Query("to") String to);
 
     @PUT("payroll/policies/{policyId}")
     Call<ApiEnvelope<PayPolicyUpdatedDto>> upsertPayPolicy(

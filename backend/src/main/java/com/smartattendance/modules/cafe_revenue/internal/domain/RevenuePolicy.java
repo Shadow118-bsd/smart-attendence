@@ -17,13 +17,30 @@ public final class RevenuePolicy {
     public static final long OVERDUE_OWNER_DAYS = 7L;
     private static final BigDecimal OPTIMAL_LABOR_THRESHOLD = new BigDecimal("25.0");
     private static final BigDecimal WARNING_LABOR_THRESHOLD = new BigDecimal("35.0");
-    private static final Set<String> REVENUE_WRITERS = Set.of("ACCOUNTANT", "OWNER", "ADMIN");
+    private static final Set<String> REVENUE_VIEWERS = Set.of("ACCOUNTANT", "OWNER", "ADMIN");
+    private static final Set<String> REVENUE_INPUTTERS = Set.of("ACCOUNTANT");
     private static final Set<String> OWNER_APPROVERS = Set.of("OWNER", "ADMIN");
 
     private RevenuePolicy() {}
 
+    public static boolean canViewRevenue(String role) {
+        return role != null && REVENUE_VIEWERS.contains(role.trim().toUpperCase(Locale.ROOT));
+    }
+
+    /**
+     * Chỉ Kế toán được quyền nhập, cập nhật doanh thu đang mở, chốt khóa và gửi yêu cầu sửa sau khóa.
+     * Chủ hệ thống (OWNER/ADMIN) chỉ xem biểu đồ/chi tiết doanh thu và phê duyệt yêu cầu điều chỉnh.
+     */
+    public static boolean canInputRevenue(String role) {
+        return role != null && REVENUE_INPUTTERS.contains(role.trim().toUpperCase(Locale.ROOT));
+    }
+
     public static boolean canManageRevenue(String role) {
-        return role != null && REVENUE_WRITERS.contains(role.trim().toUpperCase(Locale.ROOT));
+        return canViewRevenue(role);
+    }
+
+    public static boolean canViewLaborCost(String role) {
+        return role != null && OWNER_APPROVERS.contains(role.trim().toUpperCase(Locale.ROOT));
     }
 
     public static boolean canApproveLockedEdit(String role) {

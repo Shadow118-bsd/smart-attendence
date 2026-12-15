@@ -4,14 +4,18 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.smartattendance.mobile.core.network.AdminPlatformApi;
 import com.smartattendance.mobile.core.security.SecureSessionManager;
 import com.smartattendance.mobile.features.admin.AdminAccessPolicy;
 import com.smartattendance.mobile.features.admin.AdminApiErrorParser;
 import com.smartattendance.mobile.features.admin.AdminUxFormatter;
+import com.smartattendance.mobile.features.admin.RevenueChartAggregator;
 
 import org.junit.Test;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -62,13 +66,27 @@ public class AdminModule2MobileTest {
         assertFalse(AdminAccessPolicy.canManagePayPolicies("MANAGER"));
         assertFalse(AdminAccessPolicy.canSwitchAllBranches("MANAGER"));
 
-        // Revenue & Locked Edit approval permissions
-        assertTrue(AdminAccessPolicy.canManageRevenue("OWNER"));
-        assertTrue(AdminAccessPolicy.canManageRevenue("ACCOUNTANT"));
+        // Revenue & Locked Edit & Accountant Payroll permissions
+        assertTrue(AdminAccessPolicy.canViewRevenue("OWNER"));
+        assertTrue(AdminAccessPolicy.canViewRevenue("ADMIN"));
+        assertTrue(AdminAccessPolicy.canViewRevenue("ACCOUNTANT"));
+        assertFalse(AdminAccessPolicy.canInputRevenue("OWNER"));
+        assertFalse(AdminAccessPolicy.canInputRevenue("ADMIN"));
+        assertTrue(AdminAccessPolicy.canInputRevenue("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canViewLaborCost("OWNER"));
+        assertTrue(AdminAccessPolicy.canViewLaborCost("ADMIN"));
+        assertFalse(AdminAccessPolicy.canViewLaborCost("ACCOUNTANT"));
         assertTrue(AdminAccessPolicy.canApproveLockedRevenueEdit("OWNER"));
         assertFalse(AdminAccessPolicy.canApproveLockedRevenueEdit("ACCOUNTANT"));
         assertTrue(AdminAccessPolicy.canViewManualAdjustments("ACCOUNTANT"));
         assertFalse(AdminAccessPolicy.canViewManualAdjustments("EMPLOYEE"));
+
+        // Accountant full payroll privileges
+        assertTrue(AdminAccessPolicy.canManagePayPolicies("OWNER"));
+        assertTrue(AdminAccessPolicy.canManagePayPolicies("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canUpdateEmployeePayRate("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canRunPayroll("ACCOUNTANT"));
+        assertFalse(AdminAccessPolicy.canManagePayPolicies("HR"));
     }
 
     @Test
@@ -114,5 +132,65 @@ public class AdminModule2MobileTest {
     public void apiErrorParserExtractsBackendMessageCleanly() {
         String json = "{\"success\":false,\"error\":{\"code\":\"SHIFT_OVERLAP\",\"message\":\"Nhân sự đã có ca làm việc trùng thời gian.\"}}";
         assertEquals("Nhân sự đã có ca làm việc trùng thời gian.", AdminApiErrorParser.extractFromJson(json));
+    }
+
+    @Test
+    public void revenueChartAggregatorGroupsByDayWeekAndQuarterCorrectly() {
+        AdminPlatformApi.DailySeriesPointDto p1 = point("2026-02-10", 5_000_000, 5_000_000, 0, 80);
+        AdminPlatformApi.DailySeriesPointDto p2 = point("2026-12-14", 10_000_000, 10_000_000, 0, 150);
+        AdminPlatformApi.DailySeriesPointDto p3 = point("2026-12-15", 4_800_000, 0, 4_800_000, 70);
+
+        List<RevenueChartAggregator.Bucket> byDay =
+                RevenueChartAggregator.aggregate(
+                        Arrays.asList(p2, p3),
+                        RevenueChartAggregator.Granularity.DAY,
+                        LocalDate.of(2026, 12, 1),
+                        LocalDate.of(2026, 12, 31));
+        assertEquals(2, byDay.size());
+        assertEquals("14/12", byDay.get(0).label);
+        assertEquals(0, BigDecimal.valueOf(10_000_000).compareTo(byDay.get(0).lockedRevenue));
+        assertEquals("15/12", byDay.get(1).label);
+        assertEquals(0, BigDecimal.valueOf(4_800_000).compareTo(byDay.get(1).openRevenue));
+
+        // 2026-12-14 (Mon) and 2026-12-15 (Tue) belong to the exact same ISO week
+        List<RevenueChartAggregator.Bucket> byWeek =
+                RevenueChartAggregator.aggregate(
+                        Arrays.asList(p2, p3),
+                        RevenueChartAggregator.Granularity.WEEK,
+                        LocalDate.of(2026, 11, 1),
+                        LocalDate.of(2026, 12, 31));
+        assertEquals(1, byWeek.size());
+        assertEquals(0, BigDecimal.valueOf(14_800_000).compareTo(byWeek.get(0).totalRevenue));
+        assertEquals(220, byWeek.get(0).orderCount);
+
+        // Quarterly across full 2026 produces Q1..Q4 with exact sums in Q1 and Q4
+        List<RevenueChartAggregator.Bucket> byQuarter =
+                RevenueChartAggregator.aggregate(
+                        Arrays.asList(p1, p2, p3),
+                        RevenueChartAggregator.Granularity.QUARTER,
+                        LocalDate.of(2026, 1, 1),
+                        LocalDate.of(2026, 12, 31));
+        assertEquals(4, byQuarter.size());
+        assertEquals("Q1/26", byQuarter.get(0).label);
+        assertEquals(0, BigDecimal.valueOf(5_000_000).compareTo(byQuarter.get(0).totalRevenue));
+        assertEquals("Q4/26", byQuarter.get(3).label);
+        assertEquals(0, BigDecimal.valueOf(14_800_000).compareTo(byQuarter.get(3).totalRevenue));
+
+        // Compact VND formatting
+        assertEquals("14.8tr", RevenueChartAggregator.formatCompactVnd(BigDecimal.valueOf(14_800_000)));
+        assertEquals("10tr", RevenueChartAggregator.formatCompactVnd(BigDecimal.valueOf(10_000_000)));
+        assertEquals("850k", RevenueChartAggregator.formatCompactVnd(BigDecimal.valueOf(850_000)));
+        assertEquals("1.2tỷ", RevenueChartAggregator.formatCompactVnd(BigDecimal.valueOf(1_200_000_000)));
+    }
+
+    private static AdminPlatformApi.DailySeriesPointDto point(
+            String date, long total, long locked, long open, int orders) {
+        AdminPlatformApi.DailySeriesPointDto dto = new AdminPlatformApi.DailySeriesPointDto();
+        dto.date = date;
+        dto.totalRevenue = BigDecimal.valueOf(total);
+        dto.lockedRevenue = BigDecimal.valueOf(locked);
+        dto.openRevenue = BigDecimal.valueOf(open);
+        dto.orderCount = orders;
+        return dto;
     }
 }

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Calculator, CheckCircle2, Download, Lock, Plus, RefreshCw, Wallet } from 'lucide-react';
 import {
+  ActivePolicyAssignmentDto,
   BranchDto,
   ManagedUserDto,
   OrgType,
@@ -89,6 +90,7 @@ export function PayrollPanel({
   const [modeFilter, setModeFilter] = useState<'ALL' | 'MONTHLY_FIXED' | 'HOURLY_SHIFT'>('ALL');
   const [reports, setReports] = useState<PayrollReportRowDto[]>([]);
   const [users, setUsers] = useState<ManagedUserDto[]>([]);
+  const [activePolicies, setActivePolicies] = useState<ActivePolicyAssignmentDto[]>([]);
   const [preview, setPreview] = useState<PayrollPreviewDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [previewing, setPreviewing] = useState(false);
@@ -111,7 +113,8 @@ export function PayrollPanel({
 
   const upperRole = userRole.toUpperCase();
   const canRunPayroll = ['MANAGER', 'OWNER', 'ADMIN', 'HR', 'ACCOUNTANT'].includes(upperRole);
-  const canManagePolicies = ['OWNER', 'ADMIN'].includes(upperRole);
+  const canManagePolicies = ['OWNER', 'ADMIN', 'ACCOUNTANT'].includes(upperRole);
+  const canUpdatePayRate = ['OWNER', 'ADMIN', 'HR', 'ACCOUNTANT'].includes(upperRole);
 
   const loadReports = useCallback(
     async (signal?: AbortSignal) => {
@@ -119,12 +122,14 @@ export function PayrollPanel({
       setError(null);
       setModuleUnavailable(false);
       try {
-        const [rows, userList] = await Promise.all([
+        const [rows, userList, policyList] = await Promise.all([
           webAdminApi.getPayrollReports(token, periodStart, periodEnd, selectedBranchId, signal),
           webAdminApi.getUsers(token, signal).catch(() => [] as ManagedUserDto[]),
+          webAdminApi.getActivePayPolicies(token, periodStart, periodEnd, signal).catch(() => [] as ActivePolicyAssignmentDto[]),
         ]);
         setReports(rows);
         setUsers(userList);
+        setActivePolicies(policyList);
         if (!policyEmpId && userList.length > 0) {
           setPolicyEmpId(userList[0].id);
         }
@@ -216,6 +221,21 @@ export function PayrollPanel({
     }
   };
 
+  const openPolicyForEmployee = (u: ManagedUserDto) => {
+    setPolicyEmpId(u.id);
+    const m = u.employmentType === 'HOURLY_SHIFT' ? 'HOURLY_SHIFT' : 'MONTHLY_FIXED';
+    setPolicyMode(m);
+    const rate =
+      u.hourlyRate && u.hourlyRate > 0
+        ? String(Math.round(u.hourlyRate))
+        : m === 'HOURLY_SHIFT'
+          ? '25000'
+          : '12000000';
+    setPolicyBaseRate(rate);
+    setPolicyName(`${m === 'HOURLY_SHIFT' ? 'Lương giờ' : 'Lương tháng'} ${u.fullName} (${periodMonth})`);
+    setShowPolicyForm(true);
+  };
+
   const handleSavePolicy = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!policyEmpId) {
@@ -231,10 +251,23 @@ export function PayrollPanel({
     setError(null);
     setNotice(null);
     try {
+      const existingPolicy = activePolicies.find(
+        (p) => p.employeeId === policyEmpId && p.assignedCount <= 1
+      );
       const policyId =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        existingPolicy?.policyId ||
+        (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
-          : '00000000-0000-4000-8000-000000000099';
+          : '00000000-0000-4000-8000-000000000099');
+      const nextVersion = existingPolicy ? existingPolicy.version : 0;
+      if (canUpdatePayRate) {
+        await webAdminApi
+          .updateUserPayRate(token, policyEmpId, {
+            employmentType: policyMode,
+            hourlyRate: baseRateNum,
+          })
+          .catch(() => {});
+      }
       await webAdminApi.upsertPayPolicy(token, policyId, {
         name: policyName.trim() || 'Chính sách lương',
         employmentType: policyMode,
@@ -243,10 +276,11 @@ export function PayrollPanel({
         effectiveFrom: periodStart,
         effectiveTo: periodEnd,
         employeeIds: [policyEmpId],
-        version: 0,
+        version: nextVersion,
       });
-      setNotice('Đã lưu và gán chính sách lương cho nhân sự thành công.');
+      setNotice('Đã lưu mức lương và gán chính sách lương cho nhân sự thành công.');
       setShowPolicyForm(false);
+      await loadReports();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể lưu chính sách lương lúc này.');
     } finally {
@@ -403,7 +437,13 @@ export function PayrollPanel({
                   if (found) {
                     const m = found.employmentType === 'HOURLY_SHIFT' ? 'HOURLY_SHIFT' : 'MONTHLY_FIXED';
                     setPolicyMode(m);
-                    setPolicyBaseRate(m === 'HOURLY_SHIFT' ? '35000' : '12000000');
+                    setPolicyBaseRate(
+                      found.hourlyRate && found.hourlyRate > 0
+                        ? String(Math.round(found.hourlyRate))
+                        : m === 'HOURLY_SHIFT'
+                          ? '25000'
+                          : '12000000'
+                    );
                   }
                 }}
                 className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-800"
@@ -587,6 +627,81 @@ export function PayrollPanel({
                       </td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Employee Payroll Roster for Accountant / Owner / Admin */}
+        {!loading && !moduleUnavailable && users.length > 0 && (
+          <div className="mt-6">
+            <h3 className="mb-3 font-display text-sm font-bold text-zinc-900">
+              Danh sách nhân sự làm lương kỳ {periodMonth}
+            </h3>
+            <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white">
+              <table className="min-w-full divide-y divide-zinc-200 text-left text-xs">
+                <thead className="bg-zinc-50 font-semibold text-zinc-600">
+                  <tr>
+                    <th className="px-4 py-2.5">Nhân sự</th>
+                    <th className="px-4 py-2.5">Chi nhánh</th>
+                    <th className="px-4 py-2.5">Chế độ</th>
+                    <th className="px-4 py-2.5 text-right">Mức lương hiện tại</th>
+                    <th className="px-4 py-2.5">Trạng thái kỳ</th>
+                    {canManagePolicies && <th className="px-4 py-2.5 text-right">Thao tác</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {users
+                    .filter((u) => u.active && u.role.toUpperCase() !== 'OWNER')
+                    .filter((u) => selectedBranchId === 'ALL' || u.defaultBranchId === selectedBranchId)
+                    .filter((u) => modeFilter === 'ALL' || u.employmentType === modeFilter)
+                    .map((u) => {
+                      const slip = reports.find((r) => r.employeeId === u.id);
+                      const hasPolicy = activePolicies.some((p) => p.employeeId === u.id);
+                      return (
+                        <tr key={u.id} className="hover:bg-zinc-50/70">
+                          <td className="px-4 py-2.5">
+                            <p className="font-semibold text-zinc-900">
+                              {u.displayNameWithTitle || u.fullName}
+                            </p>
+                            <p className="text-[11px] text-zinc-500">{u.employeeCode}</p>
+                          </td>
+                          <td className="px-4 py-2.5 text-zinc-700">{u.defaultBranchName || '—'}</td>
+                          <td className="px-4 py-2.5 text-zinc-700">
+                            {u.employmentType === 'HOURLY_SHIFT' ? 'Lương giờ / ca' : 'Lương tháng'}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-zinc-900">
+                            {u.hourlyRate && u.hourlyRate > 0
+                              ? `${formatVnd(u.hourlyRate)}${u.employmentType === 'HOURLY_SHIFT' ? '/h' : '/tháng'}`
+                              : 'Chưa thiết lập'}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <StatusBadge
+                              label={
+                                slip
+                                  ? `Đã khóa (${formatVnd(slip.netAmount)})`
+                                  : hasPolicy
+                                    ? 'Đã cài lương'
+                                    : 'Chưa cài lương'
+                              }
+                              tone={slip ? 'success' : hasPolicy ? 'success' : 'warning'}
+                            />
+                          </td>
+                          {canManagePolicies && (
+                            <td className="px-4 py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openPolicyForEmployee(u)}
+                                className="cursor-pointer rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100"
+                              >
+                                {hasPolicy ? 'Sửa mức lương' : 'Cài mức lương'}
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
                 </tbody>
               </table>
             </div>

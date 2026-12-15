@@ -29,7 +29,7 @@ public class CafeRevenueController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<ApiEnvelope<DailyRevenueDto>> upsertDailyRevenue(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @Valid @RequestBody UpsertRevenueRequest req
@@ -39,7 +39,7 @@ public class CafeRevenueController {
     }
 
     @PostMapping("/{id}/lock")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<ApiEnvelope<DailyRevenueDto>> lockRevenue(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID id,
@@ -49,7 +49,7 @@ public class CafeRevenueController {
     }
 
     @PostMapping("/{id}/edit-requests")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<ApiEnvelope<RevenueEditRequestDto>> requestEditLocked(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID id,

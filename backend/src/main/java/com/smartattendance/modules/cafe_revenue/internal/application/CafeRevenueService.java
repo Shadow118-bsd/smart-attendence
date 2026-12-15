@@ -70,8 +70,8 @@ public class CafeRevenueService {
 
     @Transactional(noRollbackFor = AppException.class)
     public DailyRevenueDto upsertDailyRevenue(AuthenticatedPrincipal principal, UpsertRevenueRequest req) {
-        if (!RevenuePolicy.canManageRevenue(principal.role())) {
-            throw AppException.forbidden("FORBIDDEN", "Chỉ Kế toán hoặc Chủ hệ thống mới có quyền ghi nhận doanh thu.");
+        if (!RevenuePolicy.canInputRevenue(principal.role())) {
+            throw AppException.forbidden("FORBIDDEN", "Chỉ Kế toán mới có quyền nhập và cập nhật doanh thu ngày.");
         }
         BranchSummaryDto branch = identityPort.findBranchById(principal.tenantId(), req.branchId())
                 .orElseThrow(() -> AppException.notFound("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh."));
@@ -140,8 +140,8 @@ public class CafeRevenueService {
 
     @Transactional
     public DailyRevenueDto lockRevenue(AuthenticatedPrincipal principal, UUID revenueId, LockRevenueRequest req) {
-        if (!RevenuePolicy.canManageRevenue(principal.role())) {
-            throw AppException.forbidden("FORBIDDEN", "Chỉ Kế toán hoặc Chủ hệ thống mới có quyền chốt khóa doanh thu.");
+        if (!RevenuePolicy.canInputRevenue(principal.role())) {
+            throw AppException.forbidden("FORBIDDEN", "Chỉ Kế toán mới có quyền chốt khóa doanh thu ngày.");
         }
         BranchDailyRevenue existing = store.findRevenueById(principal.tenantId(), revenueId)
                 .orElseThrow(() -> AppException.notFound("REVENUE_NOT_FOUND", "Không tìm thấy bản ghi doanh thu."));
@@ -176,8 +176,8 @@ public class CafeRevenueService {
             UUID revenueId,
             CreateRevenueEditRequest req
     ) {
-        if (!RevenuePolicy.canManageRevenue(principal.role())) {
-            throw AppException.forbidden("FORBIDDEN", "Chỉ Kế toán hoặc Chủ hệ thống mới có quyền gửi yêu cầu sửa doanh thu.");
+        if (!RevenuePolicy.canInputRevenue(principal.role())) {
+            throw AppException.forbidden("FORBIDDEN", "Chỉ Kế toán mới có quyền gửi yêu cầu sửa doanh thu đã khóa.");
         }
         if (req.reason() == null || req.reason().isBlank()) {
             throw AppException.badRequest("REASON_REQUIRED", "Bắt buộc nhập lý do khi yêu cầu điều chỉnh doanh thu đã khóa.");
@@ -423,8 +423,8 @@ public class CafeRevenueService {
             LocalDate toParam,
             UUID branchIdFilter
     ) {
-        if (!RevenuePolicy.canManageRevenue(principal.role())) {
-            throw AppException.forbidden("FORBIDDEN", "Chỉ Chủ hệ thống hoặc Kế toán mới có quyền xem báo cáo doanh thu & Labor Cost.");
+        if (!RevenuePolicy.canViewRevenue(principal.role())) {
+            throw AppException.forbidden("FORBIDDEN", "Chỉ Chủ hệ thống hoặc Kế toán mới có quyền xem báo cáo doanh thu.");
         }
         UUID tenantId = principal.tenantId();
         LocalDate today = todayForTenant(tenantId);
@@ -485,12 +485,20 @@ public class CafeRevenueService {
         Map<UUID, UserIdentityDto> userById = activeUsers.stream()
                 .collect(Collectors.toMap(UserIdentityDto::id, u -> u, (a, b) -> a));
 
-        Map<UUID, BigDecimal> payrollByBranch = computePayrollCostByBranch(from, to, branchIdFilter, userById);
-        BigDecimal totalPayroll = payrollByBranch.values().stream()
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean includeLaborCost = RevenuePolicy.canViewLaborCost(principal.role());
+        Map<UUID, BigDecimal> payrollByBranch = includeLaborCost
+                ? computePayrollCostByBranch(from, to, branchIdFilter, userById)
+                : Map.of();
+        BigDecimal totalPayroll = includeLaborCost
+                ? payrollByBranch.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)
+                : BigDecimal.ZERO;
 
-        BigDecimal laborPercent = RevenuePolicy.calculateLaborCostPercent(totalPayroll, totalRev);
-        String laborStatus = RevenuePolicy.classifyLaborCostStatus(laborPercent);
+        BigDecimal laborPercent = includeLaborCost
+                ? RevenuePolicy.calculateLaborCostPercent(totalPayroll, totalRev)
+                : null;
+        String laborStatus = includeLaborCost
+                ? RevenuePolicy.classifyLaborCostStatus(laborPercent)
+                : "HIDDEN";
 
         // Overdue alerts (all OPEN revenues >= 3 days, scoped by branchIdFilter if specified)
         List<OverdueRevenueAlertDto> overdueAlerts = store.findOpenRevenues(tenantId).stream()
@@ -526,8 +534,9 @@ public class CafeRevenueService {
                     BigDecimal bRev = revByBranch.getOrDefault(b.id(), BigDecimal.ZERO);
                     BigDecimal bLocked = lockedRevByBranch.getOrDefault(b.id(), BigDecimal.ZERO);
                     BigDecimal bOpen = openRevByBranch.getOrDefault(b.id(), BigDecimal.ZERO);
-                    BigDecimal bPay = payrollByBranch.getOrDefault(b.id(), BigDecimal.ZERO);
-                    BigDecimal bLabor = RevenuePolicy.calculateLaborCostPercent(bPay, bRev);
+                    BigDecimal bPay = includeLaborCost ? payrollByBranch.getOrDefault(b.id(), BigDecimal.ZERO) : BigDecimal.ZERO;
+                    BigDecimal bLabor = includeLaborCost ? RevenuePolicy.calculateLaborCostPercent(bPay, bRev) : null;
+                    String bLaborStatus = includeLaborCost ? RevenuePolicy.classifyLaborCostStatus(bLabor) : "HIDDEN";
                     List<BranchStaffMemberDto> staffDtos = staffByBranch.getOrDefault(b.id(), List.of()).stream()
                             .sorted(Comparator.comparing(UserIdentityDto::fullName))
                             .map(u -> new BranchStaffMemberDto(
@@ -556,7 +565,7 @@ public class CafeRevenueService {
                             ordersByBranch.getOrDefault(b.id(), 0),
                             bPay,
                             bLabor,
-                            RevenuePolicy.classifyLaborCostStatus(bLabor),
+                            bLaborStatus,
                             staffDtos.size(),
                             staffDtos
                     );

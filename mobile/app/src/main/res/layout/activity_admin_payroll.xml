@@ -35,7 +35,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Bảng công &amp; Chốt lương"
+                android:text="Làm lương nhân viên"
                 android:textColor="@color/text_primary"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -43,7 +43,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="2 chế độ độc lập • Đêm +30% • OT 150%/200%/300%"
+                android:text="3 bước đơn giản: Cài lương → Kiểm tra → Chốt sổ"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -60,54 +60,24 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <!-- Month Switcher -->
-            <LinearLayout
+            <!-- Branch Filter Strip -->
+            <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_card_zinc"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="10dp">
+                android:layout_marginBottom="10dp"
+                android:scrollbars="none">
 
-                <TextView
-                    android:id="@+id/btnPrevMonth"
-                    android:layout_width="38dp"
-                    android:layout_height="34dp"
-                    android:background="@drawable/bg_pill_neutral"
-                    android:gravity="center"
-                    android:text="←"
-                    android:textColor="@color/text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvPayrollMonthLabel"
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:id="@+id/payrollBranchStrip"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="Kỳ lương 2026-12"
-                    android:textColor="@color/text_primary"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
 
-                <TextView
-                    android:id="@+id/btnNextMonth"
-                    android:layout_width="38dp"
-                    android:layout_height="34dp"
-                    android:background="@drawable/bg_pill_neutral"
-                    android:gravity="center"
-                    android:text="→"
-                    android:textColor="@color/text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Hero Teal Summary Card -->
+            <!-- Compact Month + Live Progress Hero Card -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
                 app:cardBackgroundColor="@color/primary"
                 app:cardCornerRadius="18dp"
                 app:cardElevation="0dp">
@@ -116,128 +86,252 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="18dp">
+                    android:padding="16dp">
+
+                    <!-- Month Switcher Inside Hero Card -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btnPrevMonth"
+                            android:layout_width="34dp"
+                            android:layout_height="30dp"
+                            android:background="@drawable/bg_pill_teal"
+                            android:gravity="center"
+                            android:text="←"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPayrollMonthLabel"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="Kỳ lương 2026-12"
+                            android:textColor="@color/white"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnNextMonth"
+                            android:layout_width="34dp"
+                            android:layout_height="30dp"
+                            android:background="@drawable/bg_pill_teal"
+                            android:gravity="center"
+                            android:text="→"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="TỔNG THỰC LĨNH ĐÃ KHÓA SỔ"
+                        android:layout_marginTop="12dp"
+                        android:text="TỔNG THỰC LĨNH ĐÃ CHỐT SỔ"
                         android:textColor="@color/primary_border"
-                        android:textSize="11sp"
+                        android:textSize="10.5sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tvPayrollTotalNet"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="2dp"
                         android:text="0 đ"
                         android:textColor="@color/white"
                         android:textSize="26sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/tvPayrollHoursSummary"
+                        android:id="@+id/tvPayrollProgressSummary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="0.0h chuẩn • 0.0h OT • 0 phiếu lương"
+                        android:text="Đã cài lương: 0/0 NV • Đã chốt sổ: 0 phiếu"
                         android:textColor="@color/primary_soft"
-                        android:textSize="12.5sp" />
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Action Strip -->
+            <!-- 3 Clear Numbered Step Tabs -->
             <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnPayrollPolicy"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:text="+ Chính sách"
-                    android:textAllCaps="false"
-                    android:textColor="@color/primary"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    app:cornerRadius="12dp"
-                    app:strokeColor="@color/primary_border" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnPayrollPreview"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:text="Kiểm tra trước"
-                    android:textAllCaps="false"
-                    android:textColor="@color/text_primary"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    app:cornerRadius="12dp"
-                    app:strokeColor="@color/border_gray" />
-            </LinearLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPayrollLockRun"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="8dp"
-                android:backgroundTint="@color/primary"
-                android:text="Chốt &amp; Khóa sổ kỳ lương"
-                android:textAllCaps="false"
-                android:textColor="@color/white"
-                android:textSize="13.5sp"
-                android:textStyle="bold"
-                app:cornerRadius="12dp" />
-
-            <!-- Mode Filter Chips -->
-            <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:scrollbars="none">
+                android:background="@drawable/bg_segmented_container"
+                android:orientation="horizontal"
+                android:padding="4dp">
+
+                <TextView
+                    android:id="@+id/tabStepSetup"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_segmented_active"
+                    android:gravity="center"
+                    android:text="1. Cài lương"
+                    android:textColor="@color/text_primary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tabStepCheck"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="2. Kiểm tra"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tabStepDone"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="3. Đã chốt"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- STEP 1 PANEL: Cài đặt mức lương từng nhân viên -->
+            <LinearLayout
+                android:id="@+id/panelStepSetup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_banner_teal"
+                    android:padding="12dp"
+                    android:text="Bước 1: Chạm 'Cài mức lương' cho từng nhân sự bên dưới (có thể sửa lại bất kỳ lúc nào trước khi chốt sổ)."
+                    android:textColor="@color/primary_dark"
+                    android:textSize="12sp" />
 
                 <LinearLayout
-                    android:id="@+id/payrollModeFilterStrip"
-                    android:layout_width="wrap_content"
+                    android:id="@+id/containerPayrollStaff"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal" />
-            </HorizontalScrollView>
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical" />
 
-            <!-- Preview Results Container -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnGoToStepCheck"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="8dp"
+                    android:backgroundTint="@color/primary"
+                    android:text="Tiếp tục → Bước 2: Kiểm tra &amp; Chốt lương"
+                    android:textAllCaps="false"
+                    android:textColor="@color/white"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="12dp" />
+            </LinearLayout>
+
+            <!-- STEP 2 PANEL: Kiểm tra công & Chốt khóa sổ -->
             <LinearLayout
-                android:id="@+id/containerPayrollPreview"
+                android:id="@+id/panelStepCheck"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:orientation="vertical"
-                android:visibility="gone" />
+                android:visibility="gone">
 
-            <!-- Locked Payslip Reports -->
-            <TextView
-                android:id="@+id/tvPayrollReportsTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:text="Báo cáo phiếu lương trong kỳ"
-                android:textColor="@color/text_primary"
-                android:textSize="14.5sp"
-                android:textStyle="bold" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_banner_teal"
+                    android:padding="12dp"
+                    android:text="Bước 2: Hệ thống tự kiểm tra ca làm, giờ chấm công và chính sách lương. Khi đủ điều kiện, bấm 'Chốt &amp; Khóa sổ'."
+                    android:textColor="@color/primary_dark"
+                    android:textSize="12sp" />
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPayrollPreview"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="10dp"
+                    android:text="Quét kiểm tra công kỳ này"
+                    android:textAllCaps="false"
+                    android:textColor="@color/primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="12dp"
+                    app:strokeColor="@color/primary_border" />
+
+                <LinearLayout
+                    android:id="@+id/containerPayrollPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPayrollLockRun"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="12dp"
+                    android:backgroundTint="@color/primary"
+                    android:text="Chốt &amp; Khóa sổ kỳ lương"
+                    android:textAllCaps="false"
+                    android:textColor="@color/white"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="12dp" />
+            </LinearLayout>
+
+            <!-- STEP 3 PANEL: Phiếu lương đã chốt sổ -->
             <LinearLayout
-                android:id="@+id/containerPayrollReports"
+                android:id="@+id/panelStepDone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="vertical" />
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/payrollModeFilterStrip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView
+                    android:id="@+id/tvPayrollHoursSummary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="0.0h chuẩn • 0.0h OT • 0 phiếu lương"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:id="@+id/containerPayrollReports"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

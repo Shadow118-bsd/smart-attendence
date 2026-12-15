@@ -112,12 +112,25 @@ public class AdminHubActivity extends AppCompatActivity {
             binding.tvCardUsersSub.setText("Tài khoản, Mã mời 1h & Reset máy");
         }
 
-        boolean canRevenue = AdminAccessPolicy.canManageRevenue(role);
-        binding.cardAdminRevenue.setVisibility(canRevenue ? View.VISIBLE : View.GONE);
+        boolean canRevenue = AdminAccessPolicy.canViewRevenue(role);
+        boolean canLabor = AdminAccessPolicy.canViewLaborCost(role);
+        boolean isAccountantOnly = "ACCOUNTANT".equalsIgnoreCase(role);
         binding.sectionCafeFinance.setVisibility(canRevenue ? View.VISIBLE : View.GONE);
+        binding.containerHubLaborMetric.setVisibility(canLabor ? View.VISIBLE : View.GONE);
 
-        binding.cardAdminApprovals.setVisibility(
-                AdminAccessPolicy.canApproveRequests(role) ? View.VISIBLE : View.GONE);
+        // Giao diện Dashboard Kế toán: gọn gàng, đưa thẳng 2 chức năng Doanh thu & Làm lương lên đầu, ẩn phần vận hành ca
+        binding.sectionHubAccountantWorkspace.setVisibility(isAccountantOnly ? View.VISIBLE : View.GONE);
+        binding.sectionHubOpsDashboard.setVisibility(isAccountantOnly ? View.GONE : View.VISIBLE);
+
+        if (!isAccountantOnly) {
+            binding.cardAdminRevenue.setVisibility(canRevenue ? View.VISIBLE : View.GONE);
+            if (canRevenue) {
+                binding.tvCardRevenueTitle.setText("Chi tiết Doanh thu & Labor Cost");
+                binding.tvCardRevenueSub.setText("Biểu đồ ngày/tuần/quý, duyệt sửa & đối soát công");
+            }
+            binding.cardAdminApprovals.setVisibility(
+                    AdminAccessPolicy.canApproveRequests(role) ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void bindActions() {
@@ -141,6 +154,14 @@ public class AdminHubActivity extends AppCompatActivity {
 
         binding.sectionCafeFinance.setOnClickListener(
                 v -> startActivity(new Intent(this, AdminRevenueActivity.class)));
+        binding.cardAccPrimaryRevenue.setOnClickListener(
+                v -> startActivity(new Intent(this, AdminRevenueActivity.class)));
+        binding.cardAccPrimaryPayroll.setOnClickListener(
+                v -> startActivity(new Intent(this, AdminPayrollActivity.class)));
+        binding.cardAccUtilUsers.setOnClickListener(
+                v -> startActivity(new Intent(this, AdminUsersActivity.class)));
+        binding.cardAccUtilAudit.setOnClickListener(
+                v -> startActivity(new Intent(this, AdminAuditLogsActivity.class)));
         binding.cardAdminRevenue.setOnClickListener(
                 v -> startActivity(new Intent(this, AdminRevenueActivity.class)));
 
@@ -273,29 +294,40 @@ public class AdminHubActivity extends AppCompatActivity {
     }
 
     private void bindCafeFinanceSummary(AdminPlatformApi.RevenueSummaryDto s) {
-        if (s == null || !AdminAccessPolicy.canManageRevenue(role)) {
+        if (s == null || !AdminAccessPolicy.canViewRevenue(role)) {
             return;
         }
+        boolean canLabor = AdminAccessPolicy.canViewLaborCost(role);
         binding.sectionCafeFinance.setVisibility(View.VISIBLE);
+        binding.containerHubLaborMetric.setVisibility(canLabor ? View.VISIBLE : View.GONE);
         binding.tvHubRevenueTotal.setText(AdminUxFormatter.formatVnd(s.totalRevenue));
-        binding.tvHubRevenueSub.setText(
-                "Đã khóa: "
-                        + AdminUxFormatter.formatVnd(s.lockedRevenue)
-                        + " • Quỹ lương: "
-                        + AdminUxFormatter.formatVnd(s.totalPayrollCost));
 
-        if (s.laborCostPercent != null) {
-            binding.tvHubLaborPercent.setText(s.laborCostPercent.toPlainString() + "%");
-            int colorRes =
-                    "HIGH".equalsIgnoreCase(s.laborCostStatus)
-                            ? R.color.danger
-                            : ("WARNING".equalsIgnoreCase(s.laborCostStatus)
-                                    ? R.color.warning_dark
-                                    : R.color.success_dark);
-            binding.tvHubLaborPercent.setTextColor(ContextCompat.getColor(this, colorRes));
+        if (canLabor) {
+            binding.tvHubRevenueSub.setText(
+                    "Đã khóa: "
+                            + AdminUxFormatter.formatVnd(s.lockedRevenue)
+                            + " • Quỹ lương: "
+                            + AdminUxFormatter.formatVnd(s.totalPayrollCost));
+
+            if (s.laborCostPercent != null) {
+                binding.tvHubLaborPercent.setText(s.laborCostPercent.toPlainString() + "%");
+                int colorRes =
+                        "HIGH".equalsIgnoreCase(s.laborCostStatus)
+                                ? R.color.danger
+                                : ("WARNING".equalsIgnoreCase(s.laborCostStatus)
+                                        ? R.color.warning_dark
+                                        : R.color.success_dark);
+                binding.tvHubLaborPercent.setTextColor(ContextCompat.getColor(this, colorRes));
+            } else {
+                binding.tvHubLaborPercent.setText("—");
+                binding.tvHubLaborPercent.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            }
         } else {
-            binding.tvHubLaborPercent.setText("—");
-            binding.tvHubLaborPercent.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            binding.tvHubRevenueSub.setText(
+                    "Đã khóa: "
+                            + AdminUxFormatter.formatVnd(s.lockedRevenue)
+                            + " • Đang mở: "
+                            + AdminUxFormatter.formatVnd(s.openRevenue));
         }
 
         if (s.overdueAlerts != null && !s.overdueAlerts.isEmpty()) {
@@ -338,9 +370,14 @@ public class AdminHubActivity extends AppCompatActivity {
             for (AdminPlatformApi.BranchRevenueBreakdownDto br : revenueSummary.branches) {
                 if (activeBranch.id.equals(br.branchId)) {
                     meta.append("\nDoanh thu 30 ngày: ")
-                            .append(AdminUxFormatter.formatVnd(br.totalRevenue))
-                            .append(" • Labor Cost: ")
-                            .append(br.laborCostPercent != null ? br.laborCostPercent.toPlainString() + "%" : "—");
+                            .append(AdminUxFormatter.formatVnd(br.totalRevenue));
+                    if (AdminAccessPolicy.canViewLaborCost(role)) {
+                        meta.append(" • Labor Cost: ")
+                                .append(
+                                        br.laborCostPercent != null
+                                                ? br.laborCostPercent.toPlainString() + "%"
+                                                : "—");
+                    }
                     break;
                 }
             }

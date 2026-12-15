@@ -93,6 +93,15 @@ public final class AdminUxFormatter {
         return "LOCKED".equalsIgnoreCase(status) ? "Đã chốt khóa" : "Đang mở (chưa khóa)";
     }
 
+    public static String formatRevenueEditStatus(String status) {
+        if (status == null) return "Chờ duyệt";
+        return switch (status.trim().toUpperCase(Locale.ROOT)) {
+            case "APPROVED" -> "Đã phê duyệt";
+            case "REJECTED" -> "Đã từ chối";
+            default -> "Chờ Chủ duyệt";
+        };
+    }
+
     public static String formatRevenueAction(String action) {
         if (action == null) return "Cập nhật doanh thu";
         return switch (action.trim().toUpperCase(Locale.ROOT)) {
@@ -154,6 +163,7 @@ public final class AdminUxFormatter {
             case "BRANCH_MEMBER_UNLINKED" -> "Hủy liên kết nhân viên khỏi chi nhánh";
             case "USER_CREATED" -> "Tạo tài khoản nhân sự";
             case "USER_ACCESS_UPDATED" -> "Cập nhật vai trò / chi nhánh nhân sự";
+            case "USER_PAY_RATE_UPDATED" -> "Cập nhật mức lương nhân sự";
             case "USER_ROLE_ESCALATION_DENIED", "USER_CREATE_DENIED" -> "Chặn vượt quyền cấp tài khoản";
             case "DEVICE_RESET_REQUESTED" -> "Gửi yêu cầu đổi thiết bị";
             case "DEVICE_RESET_APPROVED" -> "Duyệt mở khóa & reset thiết bị";

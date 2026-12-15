@@ -209,6 +209,46 @@ public class UserManagementService {
         return toManagedUserDto(updated, updated.defaultBranchId() == null ? Map.of() : Map.of(updated.defaultBranchId(), branchName));
     }
 
+    @Transactional
+    public ManagedUserDto updatePayRate(
+            AuthenticatedPrincipal principal,
+            UUID targetUserId,
+            UpdatePayRateRequest req
+    ) {
+        UserAccount existing = store.findUserById(principal.tenantId(), targetUserId)
+                .orElseThrow(() -> AppException.notFound("USER_NOT_FOUND", "Không tìm thấy nhân sự."));
+
+        String nextEmpType = existing.employmentType();
+        if (req.employmentType() != null && !req.employmentType().isBlank()) {
+            String candidate = req.employmentType().trim().toUpperCase(Locale.ROOT);
+            if (!IdentityAccessPolicy.isValidEmploymentType(candidate)) {
+                throw AppException.badRequest("VALIDATION_ERROR", "Hình thức tính lương phải là MONTHLY_FIXED hoặc HOURLY_SHIFT.");
+            }
+            nextEmpType = candidate;
+        }
+
+        BigDecimal nextHourlyRate = validateHourlyRate(req.hourlyRate());
+        Instant now = Instant.now(clock);
+        UserAccount updated = store.updateUserAccess(
+                principal.tenantId(), targetUserId, existing.role(), nextEmpType, existing.defaultBranchId(),
+                existing.active(), existing.branchLocked(), nextHourlyRate, existing.jobTitle(), now
+        );
+
+        String branchName = updated.defaultBranchId() == null ? "" : store.findBranchById(principal.tenantId(), updated.defaultBranchId())
+                .map(Branch::name).orElse("");
+
+        auditNotification.recordAudit(
+                principal.tenantId(), principal.userId(), "USER_PAY_RATE_UPDATED", "USER",
+                updated.id().toString(), "SUCCESS",
+                Map.of(
+                        "employmentType", updated.employmentType(),
+                        "hourlyRate", updated.hourlyRate() != null ? updated.hourlyRate().toPlainString() : "NONE"
+                )
+        );
+
+        return toManagedUserDto(updated, updated.defaultBranchId() == null ? Map.of() : Map.of(updated.defaultBranchId(), branchName));
+    }
+
     @Transactional(readOnly = true)
     public UserProfileDetailDto getProfile(AuthenticatedPrincipal principal) {
         UserAccount user = store.findUserById(principal.tenantId(), principal.userId())

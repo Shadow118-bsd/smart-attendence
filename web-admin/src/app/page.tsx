@@ -551,9 +551,26 @@ export default function WebAdminPage() {
   const upperRole = user.role.toUpperCase();
   const canViewUsers = ['OWNER', 'ADMIN', 'HR', 'MANAGER', 'ACCOUNTANT'].includes(upperRole);
   const canViewRevenue = ['OWNER', 'ADMIN', 'ACCOUNTANT'].includes(upperRole);
+  const isAccountant = upperRole === 'ACCOUNTANT';
   const visibleNavItems = NAV_ITEMS.filter(
     (item) => (item.key !== 'users' || canViewUsers) && (item.key !== 'revenue' || canViewRevenue)
-  );
+  ).map((item) => {
+    if (item.key === 'revenue' && isAccountant) {
+      return {
+        ...item,
+        label: 'Chi tiết & Sổ doanh thu',
+        description: 'Biểu đồ doanh thu theo ngày/tuần/quý, nhập & chốt khóa doanh thu',
+      };
+    }
+    if (item.key === 'payroll' && isAccountant) {
+      return {
+        ...item,
+        label: 'Làm lương nhân viên',
+        description: 'Thiết lập mức lương, kiểm tra trước và chốt khóa sổ kỳ lương',
+      };
+    }
+    return item;
+  });
   const currentNav = visibleNavItems.find((item) => item.key === activeTab) || visibleNavItems[0];
   const singleBranch = branches.length === 1 ? branches[0] : null;
 

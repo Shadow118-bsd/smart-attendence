@@ -481,6 +481,17 @@ export interface PayPolicyUpdatedDto {
   version: number;
 }
 
+export interface ActivePolicyAssignmentDto {
+  employeeId: string;
+  policyId: string;
+  version: number;
+  employmentType: 'MONTHLY_FIXED' | 'HOURLY_SHIFT' | string;
+  roundingRule: 'ACTUAL_MINUTES' | 'ROUND_15_MIN' | 'PER_SHIFT_FLAT' | string;
+  validFrom: string;
+  validTo: string;
+  assignedCount: number;
+}
+
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080/api/v1';
 
 async function requestJson<T>(
@@ -570,6 +581,17 @@ export const webAdminApi = {
   },
   updateUserAccess(token: string, userId: string, body: UpdateUserAccessPayload) {
     return requestJson<ManagedUserDto>(`/users/${userId}/access`, {
+      method: 'PUT',
+      token,
+      body,
+    });
+  },
+  updateUserPayRate(
+    token: string,
+    userId: string,
+    body: { employmentType?: 'MONTHLY_FIXED' | 'HOURLY_SHIFT'; hourlyRate?: number }
+  ) {
+    return requestJson<ManagedUserDto>(`/users/${userId}/pay-rate`, {
       method: 'PUT',
       token,
       body,
@@ -843,5 +865,12 @@ export const webAdminApi = {
       '/revenues/check-overdue',
       { method: 'POST', token }
     );
+  },
+  getActivePayPolicies(token: string, from: string, to: string, signal?: AbortSignal) {
+    const qs = new URLSearchParams({ from, to });
+    return requestJson<ActivePolicyAssignmentDto[]>(`/payroll/policies?${qs.toString()}`, {
+      token,
+      signal,
+    });
   },
 };

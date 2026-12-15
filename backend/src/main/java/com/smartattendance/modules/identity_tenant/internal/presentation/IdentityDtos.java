@@ -84,6 +84,11 @@ public final class IdentityDtos {
             @Size(max = 100) String jobTitle
     ) {}
 
+    public record UpdatePayRateRequest(
+            String employmentType,
+            @DecimalMin("0") BigDecimal hourlyRate
+    ) {}
+
     public record DeviceResetRequest(String reason) {}
 
     public record CreateBranchInviteRequest(
