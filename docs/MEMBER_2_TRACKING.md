@@ -1,9 +1,9 @@
 # MEMBER 2 — DETAILED CODE, ARCHITECTURE & PROGRESS TRACKING (SmartAttendance v2)
 
-> **Owner:** Member 2 (Thanh Khôi) — Backend Core Platform, Multi-Tenant, Scheduling, Approvals, Audit, Web Admin & Android Admin Hub  
-> **Branch:** `Khoi` (đã đồng bộ với `origin/Develop` @ `1d1f99e`)  
-> **Status:** ✅ Hoàn thiện toàn bộ nền tảng M2 + **Chuỗi Cà Phê (`CAFE` / `V9`)**, Tích hợp đủ M3 (Biometrics, Attendance, Payroll), Web Admin (7 tab) & Android Admin Hub (`mobile/features/admin/`)  
-> **Last Updated:** 2026-12-15
+> **Owner:** Member 2 (Thanh Khôi) — Backend Core Platform, Multi-Tenant, Scheduling, Approvals, Audit & Android Admin Hub  
+> **Branch:** `Khoi` (đã đồng bộ với `origin/Develop` @ `1d1f99e` và merge `origin/Phuc` @ `17c5633`)  
+> **Status:** ✅ Hoàn thiện toàn bộ nền tảng M2 + **Chuỗi Cà Phê (`CAFE` / `V9`)**, 6-Role RBAC + Maker-Checker, Biểu đồ Doanh thu, Làm lương 3 bước, **Xem giờ công nhân sự (Toàn chuỗi / Từng chi nhánh / Từng nhân sự)** trên Android Studio (`mobile/features/admin/`)  
+> **Last Updated:** 2026-12-16
 
 ---
 
@@ -16,9 +16,9 @@ Thành viên 2 chịu trách nhiệm toàn bộ nền tảng lõi Backend, cô l
 | **Backend Core (`shared/`)** | ✅ Done | JWT HS256 (pure Java 17), `SecurityConfig` Deny-by-Default, `RequestIdFilter`, `GlobalExceptionHandler` (scoped M2 + `integration`), `ApiEnvelope`, `ClockConfig` |
 | **5 Domain Modules (`modules/`)** | ✅ Done | `identity_tenant`, `scheduling`, `requests_approvals`, `audit_notifications`, **`cafe_revenue`** (tuân thủ Inward DIP & 9 rule ArchUnit) |
 | **PostgreSQL Schema (`V8` & `V9`)** | ✅ Done | `V8__module2_platform_schema.sql` + **`V9__cafe_chain_operations.sql`** (`branch_invites`, `member_join_logs`, `branch_daily_revenues`, `revenue_change_logs` bất biến bằng DB trigger, `revenue_edit_requests`, `work_shifts.split_group_id`, `users.branch_locked/join_status/hourly_rate/job_title`, `branches.closing_time`) |
-| **Tích hợp M2 ↔ M3 (`integration/`)** | ✅ Done | Nối đủ `BiometricPlatformPort`, `AttendanceContextPort` (+ báo thiếu check-out tăng cấp 1 bậc `NV -> QL -> Chủ`), `AttendanceCorrectionWorkflow`, `PayrollAccess`, `PayrollContextPort`, `PayrollQueryPort.locked`, `ManagerLivePresenceController`, `PayrollReportController` |
-| **Web Admin (`web-admin/`)** | ✅ Done | Đủ **7 màn hình** nối PostgreSQL thật (thêm **`Doanh thu & Labor Cost`**, Mã mời 1h & duyệt gia nhập, Hủy liên kết chi nhánh, Ca gãy 2 khung giờ, Đối soát sửa công thủ công, Onboarding `seedDemoData`) |
-| **Android Admin (`mobile/features/admin/`)** | ✅ Done | Đưa toàn bộ Dashboard CAFE (Doanh thu, Labor Cost %, Chi tiết chi nhánh `Họ tên - Chức danh`, 2 biểu đồ Canvas native) + `AdminRevenueActivity` + `JoinByInviteActivity` + Mã mời 1h + Ca gãy 2 khung giờ + 6 phân hệ quản trị xuống Android (0 thư viện ngoài thêm mới) |
+| **Tích hợp M2 ↔ M3 (`integration/`)** | ✅ Done | Nối đủ `BiometricPlatformPort`, `AttendanceContextPort` (+ báo thiếu check-out tăng cấp 1 bậc `NV -> QL -> Chủ`), `AttendanceCorrectionWorkflow`, `PayrollAccess`, `PayrollContextPort`, `PayrollQueryPort.locked`, `ManagerLivePresenceController`, `PayrollReportController` (+ `GET /api/v1/payroll/policies`), **`WorkHoursAnalyticsController`** (`GET /api/v1/analytics/work-hours/summary` & `/employees/{id}`) |
+| **Web Admin (`web-admin/`)** | 🗑️ Removed | Đã gỡ bỏ đồng bộ theo nhánh `origin/Phuc` (`17c5633`) vì môn học chấm trực tiếp trên **Android Studio**; toàn bộ tính năng quản trị đã có đầy đủ trên Android App |
+| **Android Admin (`mobile/features/admin/`)** | ✅ Done | Đưa toàn bộ Dashboard theo Role (Doanh thu, Labor Cost %, Chi tiết chi nhánh `Họ tên - Chức danh`, biểu đồ Canvas native), `AdminRevenueActivity` (Ngày/Tuần/Quý + lịch), **`AdminWorkHoursActivity`** (Biểu đồ giờ công toàn chuỗi / từng chi nhánh / từng nhân sự theo Ngày & Tuần + lịch), `AdminPayrollActivity` (3 bước + `LOCKED → PAID`), `JoinByInviteActivity`, Mã mời 1h, Ca gãy 2 khung giờ & 6 phân hệ quản trị xuống Android (0 thư viện ngoài thêm mới) |
 
 ---
 
@@ -104,16 +104,31 @@ Mọi truy vấn đều lọc cứng theo `tenant_id` trích từ JWT (cấm tin
   - Báo cáo tổng hợp `GET /revenues/summary`: tổng doanh thu (Khóa / Mở), quỹ lương nối `PayrollQueryPort`, **Labor Cost %**, cảnh báo chậm chốt và chi tiết từng chi nhánh (`Họ tên - Chức danh`).
 - **Tối ưu UX Android:** `OWNER`/`ADMIN` vào thẳng `AdminHubActivity` (không hiển thị ca phân công hay nút check-in/out); ẩn các nút trùng lặp giữa `HomeActivity` và `AdminHubActivity` (gỡ nút `Ghim GPS & Wi-Fi` thừa dưới đáy Dashboard vì đã nằm trong `AdminBranchesActivity`, đổi `Bảng công & Lương` → `Công & Lương của tôi`, đổi ô 4 cho cấp quản lý có Dashboard thành `Giải trình công` cá nhân).
 
+### Nhóm 8: Cập Nhật Mới Nhất (2026-12-16) — Xem Giờ Công Nhân Sự, Làm Lương 3 Bước & Đồng Bộ Nhánh `origin/Phuc`
+- **Chức năng mới — Xem giờ công nhân sự trong Tổng quan Kế toán & Nhân sự:**
+  - **Backend (`integration/WorkHoursAnalyticsController.java`):** dùng 100% qua `contracts/` (`TenantIdentityPort`, `ShiftSchedulePort`, `AttendancePayrollPort`), không đụng M3, không SQL JOIN chéo module:
+    - `GET /api/v1/analytics/work-hours/summary?from=YYYY-MM-DD&to=YYYY-MM-DD&branchId=<tùy chọn>`: tổng hợp giờ thực tế, giờ chuẩn, giờ OT, giờ ca đêm, đi muộn, số ca hoàn tất cho **toàn bộ các chi nhánh** hoặc **lọc 1 chi nhánh riêng lẻ**; trả về `branches` (so sánh chi nhánh), `dailySeries` và danh sách `employees`.
+    - `GET /api/v1/analytics/work-hours/employees/{employeeId}?from=...&to=...`: trả về chuỗi ngày `dailySeries` và chi tiết từng ca làm việc thực tế `sessions` của nhân sự được chọn (hỗ trợ Branch ABAC cho `MANAGER`).
+  - **Android (`AdminWorkHoursActivity`, `WorkHoursBarChartView`, `WorkHoursChartAggregator`, `activity_admin_work_hours.xml`):**
+    - Gắn nút **`Xem giờ công nhân sự`** ngay trong **Tổng quan Kế toán & Nhân sự** (`AdminHubActivity` — `sectionHubAccountantWorkspace`) và Dashboard vận hành (`sectionHubOpsDashboard` cho `OWNER` / `HR` / `MANAGER` / `ADMIN`).
+    - **Tab 1 (`Tổng quan chi nhánh`):** chọn **Toàn bộ chi nhánh** hoặc **từng chi nhánh riêng lẻ**; biểu đồ cột stacked Canvas thuần (`Giờ chuẩn` xanh teal + `Tăng ca OT` cam) với 3 chế độ **Theo chi nhánh** (cột `Tổng chuỗi` + từng chi nhánh riêng lẻ), **Theo ngày**, **Theo tuần**; chọn khoảng **Từ ngày – Đến ngày** kèm **icon lịch (`DatePickerDialog`)**; danh sách từng nhân sự với tổng giờ công thực tế hiển thị ngay bên dưới biểu đồ.
+    - **Tab 2 (`Chi tiết nhân sự`):** bấm vào bất kỳ nhân sự nào ở Tab 1 sẽ tự chuyển sang Tab 2 hiển thị biểu đồ giờ công riêng của nhân sự đó theo **Theo ngày** / **Theo tuần**, chọn khoảng thời gian **Từ ngày – Đến ngày** kèm **icon lịch (`DatePickerDialog`)** kế bên ô ngày (không cần gõ tay), cùng danh sách chi tiết từng ca làm việc bên dưới.
+- **Tối ưu UX Kế toán & Sửa lỗi lưu lại lương `409`:**
+  - Đưa 2 nút thao tác chính **`Nhập & Xem doanh thu`** và **`Làm lương nhân viên`** ra thẳng trang chủ Kế toán (`HomeActivity`); gọn hóa `AdminHubActivity` cho Kế toán (`Nhập & Xem doanh thu`, `Làm lương nhân viên`, `Xem giờ công nhân sự` + 2 mục tra cứu hỗ trợ).
+  - Thiết kế lại `AdminPayrollActivity` theo quy trình 3 bước rõ ràng (**`1. Cài lương`** → **`2. Kiểm tra`** → **`3. Đã chốt`**), bổ sung `GET /api/v1/payroll/policies` tự tái sử dụng `policyId + version` khi cập nhật lại lương (hết lỗi `409 PAYROLL_CONFLICT`), tích hợp thêm **Lịch sử kỳ chốt lương (`LOCKED → PAID`)** vào Bước 3.
+- **Đồng bộ merge từ `origin/Phuc` (`17c5633`) — giữ nguyên toàn bộ tính năng nhánh `Khoi`:**
+  - Phân tách rõ 6 vai trò: `ADMIN` (IT/Ops — không xử lý doanh thu/lương/duyệt đơn), `OWNER` (Chủ hệ thống — chỉ xem biểu đồ doanh thu + `Labor Cost %` + duyệt sửa sau khóa, **KHÔNG nhập/khóa doanh thu**), `ACCOUNTANT` (nhập/khóa/xin sửa doanh thu, chỉ xem doanh thu ẩn `Labor Cost %`, làm lương & xác nhận chi trả `PAID`), `HR` (kiểm tra công `preview`, không tự chốt sổ), `MANAGER` (Branch ABAC, xem/nhập doanh thu `OPEN` của chi nhánh Cafe phụ trách).
+  - Tự ẩn phân hệ doanh thu Cafe khi tổ chức ở chế độ `OFFICE` (`canAccessRevenueForOrg`), gỡ thư mục `web-admin/` theo nhánh Phúc (không ảnh hưởng Backend hay Android App).
+
 ---
 
 ## 4. Kết Quả Kiểm Chứng Đã Chạy Thực Tế
 
 | Hạng mục | Lệnh / Môi trường kiểm chứng | Kết quả |
 |---|---|---|
-| **Backend (M2 + M3 + `cafe_revenue`)** | `mvn clean verify` trên PostgreSQL 16.6 thật (`V1..V9`, `CafeChainOperationsIntegrationTest` xác minh `OWNER` bị chặn `403` khi nhập/khóa/xin sửa doanh thu, `ACCOUNTANT` xem summary chỉ doanh thu + cập nhật `pay-rate` + gán chính sách lương M3 + preview + reports, `Module2AndM3IntegrationTest`, `M3PostgresTest`, toàn bộ M3 Payroll Postgres tests, `BranchInvitePolicyTest`, `RevenuePolicyTest`, 9 `Module2ArchitectureTest`, 6 `ModuleBoundaryArchitectureTest`, unit & `dev-stub`) | **✅ 135 / 135 PASS** (`0` failures, `0` errors, `0` skipped) |
-| **Web Admin** | `npm run typecheck`, `npm run build` + QA trình duyệt trực tiếp trên `http://localhost:3000/` cho cả `OWNER` (`owner@demo.vn`: biểu đồ Ngày/Tuần/Quý + icon lịch, không có form nhập/khóa doanh thu, có `Labor Cost %`) và `ACCOUNTANT` (`demo.1cbd9517.accountant@cafe.vn`: biểu đồ chỉ doanh thu, có nhập doanh thu, vào tab `Làm lương nhân viên` gán chính sách lương + `Kiểm tra trước` trả `200 OK`) | **✅ PASS** (`0` lỗi console, `0` lỗi build/typecheck) |
-| **Android Studio (`mobile/`)** | `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug` (`AdminModule2MobileTest` thêm unit test `RevenueChartAggregator` + ma trận RBAC mới) + QA trực tiếp chụp màn hình trên Emulator `emulator-5554` cho cả `OWNER` (Biểu đồ Ngày/Tuần/Quý + `DatePickerDialog`, sổ ngày chỉ xem) & `ACCOUNTANT` (Biểu đồ chỉ doanh thu + `+ Nhập ngày`, màn `Bảng công & Làm lương` với `+ Chính sách lương` & danh sách nhân sự làm lương) | **✅ 20 / 20 Unit Tests PASS**, `lintDebug` & `assembleDebug` PASS, **0 crash** trên Emulator |
-| **Kiểm soát phạm vi & bảo mật** | `git diff --name-only` — 0 thư viện mới thêm vào (`pom.xml`, `package.json`, `build.gradle` giữ nguyên); 1 dòng duy nhất được người dùng chấp thuận tại `PayrollAccess.java` cho phép `ACCOUNTANT` gán chính sách lương M3 | **✅ Đúng phạm vi đã phê duyệt** |
+| **Backend (M2 + M3 + `cafe_revenue` + `WorkHoursAnalytics`)** | `mvn test` trên PostgreSQL 16.6 thật (`M3_TEST_POSTGRES_URL`, Flyway `V1..V9`, `CafeChainOperationsIntegrationTest` gồm cả step 10 kiểm thử API `work-hours/summary` toàn chuỗi/1 chi nhánh & `work-hours/employees/{id}`, `Module2AndM3IntegrationTest`, `M3PostgresTest`, toàn bộ M3 Payroll Postgres tests, `BranchInvitePolicyTest`, `RevenuePolicyTest`, 9 `Module2ArchitectureTest`, 6 `ModuleBoundaryArchitectureTest`, unit & `dev-stub`) | **✅ 135 / 135 PASS** (`0` failures, `0` errors, `0` skipped) |
+| **Android Studio (`mobile/`)** | `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug --no-daemon` (`AdminModule2MobileTest` gồm unit test `WorkHoursChartAggregator`, `RevenueChartAggregator` & ma trận RBAC 6 vai trò) + QA trực tiếp chụp 7 màn hình trên Emulator `emulator-5554` với 17 ca công thực tế trên 2 chi nhánh (`146.5h` tổng / `104h` Quận 1 / `42.5h` Quận 3): Dashboard Kế toán, Biểu đồ tổng & từng chi nhánh, Danh sách nhân sự, Lọc Chi nhánh Quận 1, Tab 2 chi tiết nhân sự Theo ngày, Theo tuần & popup lịch `DatePickerDialog` | **✅ Unit Tests, `lintDebug` & `assembleDebug` PASS**, **0 crash** trên Emulator |
+| **Kiểm soát phạm vi & bảo mật** | Không thêm thư viện ngoài mới (`pom.xml`, `build.gradle` giữ nguyên); `WorkHoursAnalyticsController` chỉ gọi module `contracts/`; 15/15 rule ArchUnit PASS | **✅ Đúng kiến trúc & phạm vi** |
 
 ---
 
@@ -121,4 +136,4 @@ Mọi truy vấn đều lọc cứng theo `tenant_id` trích từ JWT (cấm tin
 
 1. **Tài liệu kiến trúc:** [ADR-001-module2-auth-jwt-and-integration.md](./04-ARCHITECTURE_DECISION_RECORDS/ADR-001-module2-auth-jwt-and-integration.md)
 2. **Handoff bảo mật từ M3 (`docs/M2_BACKEND_SECURITY_HANDOFF.md`):** Còn 46 CVE (Critical/High) trên phiên bản thư viện hiện tại trong `backend/pom.xml` — chờ nhóm chốt nâng phiên bản Spring Boot trước khi mở PR cuối vào `Develop`.
-3. **Web Admin ESLint (`npm run lint`):** `web-admin/package.json` chưa khai báo `eslint` / `eslint-config-next`; chờ thống nhất thêm devDependencies nếu bật lint trên CI.
+3. **Thư mục `web-admin/`:** Đã được gỡ bỏ đồng bộ theo nhánh `origin/Phuc` (`17c5633`); toàn bộ tính năng quản trị chạy trực tiếp trong ứng dụng Android (`mobile/`) kết nối Backend (`backend/`, cổng `8080`).

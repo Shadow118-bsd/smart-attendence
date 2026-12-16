@@ -60,9 +60,10 @@ public class AdminBranchesActivity extends AppCompatActivity {
 
         binding.btnBackAdminBranches.setOnClickListener(v -> finish());
 
-        boolean canManage = AdminAccessPolicy.canManageOrgAndBranches(role);
-        binding.btnAddBranch.setVisibility(canManage ? View.VISIBLE : View.GONE);
-        binding.sectionOrgModeEdit.setVisibility(canManage ? View.VISIBLE : View.GONE);
+        boolean canCreateBranch = AdminAccessPolicy.canManageOrgAndBranches(role);
+        boolean canChangeOrg = AdminAccessPolicy.canChangeOrgType(role);
+        binding.btnAddBranch.setVisibility(canCreateBranch ? View.VISIBLE : View.GONE);
+        binding.sectionOrgModeEdit.setVisibility(canChangeOrg ? View.VISIBLE : View.GONE);
 
         ArrayAdapter<String> adapter =
                 new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, ORG_LABELS);

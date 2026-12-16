@@ -58,6 +58,7 @@
         <activity android:name=".features.admin.AdminRosterActivity" android:exported="false" />
         <activity android:name=".features.admin.AdminPayrollActivity" android:exported="false" />
         <activity android:name=".features.admin.AdminRevenueActivity" android:exported="false" />
+        <activity android:name=".features.admin.AdminWorkHoursActivity" android:exported="false" />
         <activity android:name=".features.admin.AdminAuditLogsActivity" android:exported="false" />
 
         <service

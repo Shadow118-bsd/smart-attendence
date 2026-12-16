@@ -335,6 +335,48 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- Prominent Work Hours Analytics Card for Accountant -->
+                <LinearLayout
+                    android:id="@+id/cardAccWorkHours"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_banner_teal"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="15dp">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:src="@drawable/ic_lucide_clock"
+                        app:tint="@color/primary_dark" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Xem giờ công nhân sự"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="14.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Biểu đồ giờ công các chi nhánh &amp; chi tiết từng nhân viên →"
+                            android:textColor="@color/text_body"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -445,6 +487,7 @@
                     android:padding="14dp">
 
                     <TextView
+                        android:id="@+id/tvKpiInShiftTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Đang trong ca"
@@ -485,6 +528,7 @@
                     android:padding="14dp">
 
                     <TextView
+                        android:id="@+id/tvKpiEmployeesTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Nhân sự hoạt động"
@@ -530,6 +574,7 @@
                     android:padding="14dp">
 
                     <TextView
+                        android:id="@+id/tvKpiPendingTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Đơn chờ duyệt"
@@ -548,6 +593,7 @@
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvKpiPendingHint"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -567,6 +613,7 @@
                     android:padding="14dp">
 
                     <TextView
+                        android:id="@+id/tvKpiWarningsTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Cảnh báo rời vùng"
@@ -858,6 +905,47 @@
                         android:text="Chính sách, kiểm tra &amp; khóa sổ"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Work Hours Analytics Card (Visible for OWNER / HR / MANAGER / ADMIN) -->
+            <LinearLayout
+                android:id="@+id/cardAdminWorkHours"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_card_zinc"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="14dp">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_lucide_clock"
+                    app:tint="@color/primary" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Xem giờ công nhân sự"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Biểu đồ toàn chi nhánh, từng cơ sở &amp; từng nhân viên theo ngày/tuần →"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11.5sp" />
                 </LinearLayout>
             </LinearLayout>
 

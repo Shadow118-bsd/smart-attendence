@@ -50,21 +50,34 @@ class RevenuePolicyTest {
     void enforcesRoleMatrixForRevenueManagementAndLockedEditApproval() {
         assertThat(RevenuePolicy.canViewRevenue("ACCOUNTANT")).isTrue();
         assertThat(RevenuePolicy.canViewRevenue("OWNER")).isTrue();
-        assertThat(RevenuePolicy.canViewRevenue("ADMIN")).isTrue();
-        assertThat(RevenuePolicy.canViewRevenue("MANAGER")).isFalse();
+        assertThat(RevenuePolicy.canViewRevenue("MANAGER")).isTrue();
+        assertThat(RevenuePolicy.canViewRevenue("ADMIN")).isFalse();
         assertThat(RevenuePolicy.canViewRevenue("EMPLOYEE")).isFalse();
+
+        assertThat(RevenuePolicy.canManageRevenue("ACCOUNTANT")).isTrue();
+        assertThat(RevenuePolicy.canManageRevenue("OWNER")).isTrue();
+        assertThat(RevenuePolicy.canManageRevenue("ADMIN")).isFalse();
+        assertThat(RevenuePolicy.canManageRevenue("MANAGER")).isFalse();
+        assertThat(RevenuePolicy.canManageRevenue("EMPLOYEE")).isFalse();
 
         assertThat(RevenuePolicy.canInputRevenue("ACCOUNTANT")).isTrue();
         assertThat(RevenuePolicy.canInputRevenue("OWNER")).isFalse();
         assertThat(RevenuePolicy.canInputRevenue("ADMIN")).isFalse();
         assertThat(RevenuePolicy.canInputRevenue("MANAGER")).isFalse();
 
+        assertThat(RevenuePolicy.canSubmitOpenRevenue("ACCOUNTANT")).isTrue();
+        assertThat(RevenuePolicy.canSubmitOpenRevenue("MANAGER")).isTrue();
+        assertThat(RevenuePolicy.canSubmitOpenRevenue("OWNER")).isFalse();
+        assertThat(RevenuePolicy.canSubmitOpenRevenue("ADMIN")).isFalse();
+        assertThat(RevenuePolicy.canSubmitOpenRevenue("HR")).isFalse();
+
         assertThat(RevenuePolicy.canViewLaborCost("OWNER")).isTrue();
-        assertThat(RevenuePolicy.canViewLaborCost("ADMIN")).isTrue();
+        assertThat(RevenuePolicy.canViewLaborCost("ADMIN")).isFalse();
         assertThat(RevenuePolicy.canViewLaborCost("ACCOUNTANT")).isFalse();
+        assertThat(RevenuePolicy.canViewLaborCost("MANAGER")).isFalse();
 
         assertThat(RevenuePolicy.canApproveLockedEdit("OWNER")).isTrue();
-        assertThat(RevenuePolicy.canApproveLockedEdit("ADMIN")).isTrue();
+        assertThat(RevenuePolicy.canApproveLockedEdit("ADMIN")).isFalse();
         assertThat(RevenuePolicy.canApproveLockedEdit("ACCOUNTANT")).isFalse();
         assertThat(RevenuePolicy.canApproveLockedEdit("MANAGER")).isFalse();
     }

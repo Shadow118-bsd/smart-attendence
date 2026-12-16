@@ -50,6 +50,11 @@ public final class RequestApprovalDtos {
             String createdAt
     ) {}
 
+    public record ReviewManualAdjustmentRequest(
+            @NotBlank String status,
+            @Size(max = 500) String note
+    ) {}
+
     public record ManualAdjustmentAuditDto(
             String requestId,
             String requestType,
@@ -63,6 +68,10 @@ public final class RequestApprovalDtos {
             String approverName,
             String approverComment,
             String adjustedTimeRange,
-            String decidedAt
+            String decidedAt,
+            String crossCheckStatus,
+            String crossCheckNote,
+            String crossCheckByName,
+            String crossCheckAt
     ) {}
 }

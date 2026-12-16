@@ -542,6 +542,56 @@ class CafeChainOperationsIntegrationTest {
                 "periodEnd", periodEnd.toString()
         ), 200);
         getJson("/api/v1/payroll/reports?from=" + periodStart + "&to=" + periodEnd, accToken, 200);
+
+        // 10. Accountant work hours analytics: all branches, single branch, and individual employee detail
+        ZoneId vn = ZoneId.of("Asia/Ho_Chi_Minh");
+        Instant shiftStart = ZonedDateTime.of(today.minusDays(1), java.time.LocalTime.of(8, 0), vn).toInstant();
+        Instant shiftEnd = ZonedDateTime.of(today.minusDays(1), java.time.LocalTime.of(12, 0), vn).toInstant();
+        JsonNode shiftRes = postJson("/api/v1/shifts/roster/bulk", ownerToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", baristaId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", shiftStart.toString(),
+                        "scheduledEndAt", shiftEnd.toString()
+                ))
+        ), 201);
+        UUID createdShiftId = UUID.fromString(shiftRes.at("/data/0/id").asText());
+        jdbc.update(
+                """
+                INSERT INTO attendance_sessions(
+                    id, tenant_id, client_session_id, work_shift_id, branch_id, user_id,
+                    status, check_in_at, check_out_at, worked_minutes, late_minutes, early_leave_minutes, version
+                ) VALUES (?, ?, ?, ?, ?, ?, 'CHECKED_OUT', ?, ?, 270, 5, 0, 0)
+                """,
+                UUID.randomUUID(), tenantId, UUID.randomUUID(), createdShiftId,
+                UUID.fromString(branch1Id), UUID.fromString(baristaId),
+                Timestamp.from(shiftStart), Timestamp.from(shiftEnd.plus(30, ChronoUnit.MINUTES))
+        );
+
+        JsonNode whAll = getJson(
+                "/api/v1/analytics/work-hours/summary?from=" + today.minusDays(7) + "&to=" + today,
+                accToken, 200
+        );
+        assertThat(whAll.at("/data/totalWorkedMinutes").asInt()).isEqualTo(270);
+        assertThat(whAll.at("/data/totalRegularMinutes").asInt()).isEqualTo(240);
+        assertThat(whAll.at("/data/totalOtMinutes").asInt()).isEqualTo(30);
+        assertThat(whAll.at("/data/branches").size()).isEqualTo(2);
+
+        JsonNode whBranch = getJson(
+                "/api/v1/analytics/work-hours/summary?from=" + today.minusDays(7) + "&to=" + today + "&branchId=" + branch1Id,
+                accToken, 200
+        );
+        assertThat(whBranch.at("/data/branches").size()).isEqualTo(1);
+        assertThat(whBranch.at("/data/totalWorkedMinutes").asInt()).isEqualTo(270);
+
+        JsonNode whEmp = getJson(
+                "/api/v1/analytics/work-hours/employees/" + baristaId + "?from=" + today.minusDays(7) + "&to=" + today,
+                accToken, 200
+        );
+        assertThat(whEmp.at("/data/totalWorkedMinutes").asInt()).isEqualTo(270);
+        assertThat(whEmp.at("/data/totalOtMinutes").asInt()).isEqualTo(30);
+        assertThat(whEmp.at("/data/dailySeries").size()).isEqualTo(1);
+        assertThat(whEmp.at("/data/sessions").size()).isEqualTo(1);
     }
 
     private String loginToken(String email, String password) throws Exception {

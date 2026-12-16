@@ -31,6 +31,10 @@ public final class IdentityAccessPolicy {
         return role != null && WEB_ADMIN_ROLES.contains(role.toUpperCase(Locale.ROOT));
     }
 
+    public static boolean isOwner(String role) {
+        return role != null && "OWNER".equalsIgnoreCase(role.trim());
+    }
+
     public static boolean isOrgAdmin(String role) {
         return role != null && ORG_ADMIN_ROLES.contains(role.toUpperCase(Locale.ROOT));
     }
@@ -45,7 +49,10 @@ public final class IdentityAccessPolicy {
 
     public static boolean canProvisionTargetRole(String callerRole, String targetRole) {
         if (!canProvisionUsers(callerRole) || !isValidRole(targetRole)) return false;
-        return !("HR".equalsIgnoreCase(callerRole) && isOrgAdmin(targetRole));
+        if ("HR".equalsIgnoreCase(callerRole) && isOrgAdmin(targetRole)) return false;
+        // ADMIN (IT/Ops) không được tạo hoặc nâng quyền lên OWNER
+        if ("ADMIN".equalsIgnoreCase(callerRole) && isOwner(targetRole)) return false;
+        return true;
     }
 
     public static boolean canManagerAccessBranch(String role, UUID assignedBranchId, UUID targetBranchId) {

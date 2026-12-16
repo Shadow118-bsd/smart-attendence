@@ -10,6 +10,7 @@ import com.smartattendance.mobile.features.admin.AdminAccessPolicy;
 import com.smartattendance.mobile.features.admin.AdminApiErrorParser;
 import com.smartattendance.mobile.features.admin.AdminUxFormatter;
 import com.smartattendance.mobile.features.admin.RevenueChartAggregator;
+import com.smartattendance.mobile.features.admin.WorkHoursChartAggregator;
 
 import org.junit.Test;
 
@@ -35,7 +36,9 @@ public class AdminModule2MobileTest {
         assertTrue(SecureSessionManager.canAccessAdminHub("HR"));
         assertFalse(SecureSessionManager.canAccessAdminHub("EMPLOYEE"));
 
-        // Org & Branch management: OWNER / ADMIN only (and enter Dashboard directly without shift check-in)
+        // Org mode (OWNER only) & Branch creation (OWNER / ADMIN IT-Ops)
+        assertTrue(AdminAccessPolicy.canChangeOrgType("OWNER"));
+        assertFalse(AdminAccessPolicy.canChangeOrgType("ADMIN"));
         assertTrue(AdminAccessPolicy.canManageOrgAndBranches("OWNER"));
         assertTrue(AdminAccessPolicy.canManageOrgAndBranches("ADMIN"));
         assertTrue(AdminAccessPolicy.isExecutiveDashboardOnly("OWNER"));
@@ -45,40 +48,74 @@ public class AdminModule2MobileTest {
         assertFalse(AdminAccessPolicy.canManageOrgAndBranches("HR"));
         assertFalse(AdminAccessPolicy.canManageOrgAndBranches("MANAGER"));
 
-        // HR cannot escalate to OWNER or ADMIN
+        // HR cannot escalate to OWNER or ADMIN; ADMIN cannot escalate to OWNER
         List<String> hrRoles = AdminAccessPolicy.assignableRolesFor("HR");
         assertTrue(hrRoles.contains("EMPLOYEE"));
         assertTrue(hrRoles.contains("MANAGER"));
         assertFalse(hrRoles.contains("OWNER"));
         assertFalse(hrRoles.contains("ADMIN"));
 
+        List<String> adminRoles = AdminAccessPolicy.assignableRolesFor("ADMIN");
+        assertTrue(adminRoles.contains("ADMIN"));
+        assertFalse(adminRoles.contains("OWNER"));
+
         // OWNER can assign all roles
         List<String> ownerRoles = AdminAccessPolicy.assignableRolesFor("OWNER");
         assertTrue(ownerRoles.contains("OWNER"));
         assertTrue(ownerRoles.contains("ADMIN"));
 
-        // MANAGER can approve device reset, manage branch invites & roster, but not manage revenue
+        // HR can manage branch invites & preview payroll, but cannot close payroll or manage revenue
+        assertTrue(AdminAccessPolicy.canManageBranchInvites("HR"));
+        assertTrue(AdminAccessPolicy.canPreviewPayroll("HR"));
+        assertFalse(AdminAccessPolicy.canRunPayroll("HR"));
+        assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("HR"));
+
+        // MANAGER can approve device reset, manage branch invites, roster, preview payroll & submit OPEN Cafe revenue
         assertTrue(AdminAccessPolicy.canApproveDeviceReset("MANAGER"));
         assertTrue(AdminAccessPolicy.canManageBranchInvites("MANAGER"));
         assertTrue(AdminAccessPolicy.canManageRoster("MANAGER"));
+        assertTrue(AdminAccessPolicy.canPreviewPayroll("MANAGER"));
+        assertFalse(AdminAccessPolicy.canRunPayroll("MANAGER"));
+        assertTrue(AdminAccessPolicy.canSubmitOpenRevenue("MANAGER"));
         assertFalse(AdminAccessPolicy.canManageRevenue("MANAGER"));
         assertFalse(AdminAccessPolicy.canCreateOrEditUsers("MANAGER"));
         assertFalse(AdminAccessPolicy.canManagePayPolicies("MANAGER"));
         assertFalse(AdminAccessPolicy.canSwitchAllBranches("MANAGER"));
 
-        // Revenue & Locked Edit & Accountant Payroll permissions
+        // ADMIN (IT/Ops) does not manage revenue, payroll, or approve HR requests
+        assertFalse(AdminAccessPolicy.canViewRevenue("ADMIN"));
+        assertFalse(AdminAccessPolicy.canManageRevenue("ADMIN"));
+        assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("ADMIN"));
+        assertFalse(AdminAccessPolicy.canApproveLockedRevenueEdit("ADMIN"));
+        assertFalse(AdminAccessPolicy.canPreviewPayroll("ADMIN"));
+        assertFalse(AdminAccessPolicy.canRunPayroll("ADMIN"));
+        assertFalse(AdminAccessPolicy.canApproveRequests("ADMIN"));
+
+        // Revenue & Labor Cost & Input RBAC (OWNER views + Labor Cost % only; ACCOUNTANT inputs + revenue-only)
         assertTrue(AdminAccessPolicy.canViewRevenue("OWNER"));
-        assertTrue(AdminAccessPolicy.canViewRevenue("ADMIN"));
         assertTrue(AdminAccessPolicy.canViewRevenue("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canViewRevenue("MANAGER"));
+        assertTrue(AdminAccessPolicy.canManageRevenue("OWNER"));
+        assertTrue(AdminAccessPolicy.canManageRevenue("ACCOUNTANT"));
         assertFalse(AdminAccessPolicy.canInputRevenue("OWNER"));
-        assertFalse(AdminAccessPolicy.canInputRevenue("ADMIN"));
+        assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("OWNER"));
         assertTrue(AdminAccessPolicy.canInputRevenue("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canSubmitOpenRevenue("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canSubmitOpenRevenue("MANAGER"));
         assertTrue(AdminAccessPolicy.canViewLaborCost("OWNER"));
-        assertTrue(AdminAccessPolicy.canViewLaborCost("ADMIN"));
+        assertFalse(AdminAccessPolicy.canViewLaborCost("ADMIN"));
         assertFalse(AdminAccessPolicy.canViewLaborCost("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canAccessRevenueForOrg("ACCOUNTANT", "CAFE"));
+        assertFalse(AdminAccessPolicy.canAccessRevenueForOrg("ACCOUNTANT", "OFFICE"));
+        assertTrue(AdminAccessPolicy.canViewWorkHours("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canViewWorkHours("OWNER"));
+        assertFalse(AdminAccessPolicy.canViewWorkHours("EMPLOYEE"));
         assertTrue(AdminAccessPolicy.canApproveLockedRevenueEdit("OWNER"));
         assertFalse(AdminAccessPolicy.canApproveLockedRevenueEdit("ACCOUNTANT"));
-        assertTrue(AdminAccessPolicy.canViewManualAdjustments("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canRunPayroll("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canManagePayPolicies("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canReviewManualAdjustments("ACCOUNTANT"));
+        assertFalse(AdminAccessPolicy.canViewLivePresence("ACCOUNTANT"));
         assertFalse(AdminAccessPolicy.canViewManualAdjustments("EMPLOYEE"));
 
         // Accountant full payroll privileges
@@ -181,6 +218,70 @@ public class AdminModule2MobileTest {
         assertEquals("10tr", RevenueChartAggregator.formatCompactVnd(BigDecimal.valueOf(10_000_000)));
         assertEquals("850k", RevenueChartAggregator.formatCompactVnd(BigDecimal.valueOf(850_000)));
         assertEquals("1.2tỷ", RevenueChartAggregator.formatCompactVnd(BigDecimal.valueOf(1_200_000_000)));
+    }
+
+    @Test
+    public void workHoursChartAggregatorComputesBranchesDaysAndWeeks() {
+        AdminPlatformApi.BranchWorkHoursDto b1 = new AdminPlatformApi.BranchWorkHoursDto();
+        b1.branchId = "b-1";
+        b1.branchName = "Chi nhánh Quận 1";
+        b1.workedMinutes = 600;
+        b1.regularMinutes = 540;
+        b1.otMinutes = 60;
+        b1.completedShifts = 2;
+        b1.staffCount = 3;
+
+        AdminPlatformApi.BranchWorkHoursDto b2 = new AdminPlatformApi.BranchWorkHoursDto();
+        b2.branchId = "b-3";
+        b2.branchName = "Chi nhánh Quận 3";
+        b2.workedMinutes = 300;
+        b2.regularMinutes = 300;
+        b2.otMinutes = 0;
+        b2.completedShifts = 1;
+        b2.staffCount = 2;
+
+        List<WorkHoursChartAggregator.Bucket> branchBars =
+                WorkHoursChartAggregator.fromBranches(Arrays.asList(b1, b2));
+        assertEquals(3, branchBars.size());
+        assertEquals("Tổng\nchuỗi", branchBars.get(0).label);
+        assertEquals(900, branchBars.get(0).totalMinutes);
+        assertEquals(840, branchBars.get(0).regularMinutes);
+        assertEquals(60, branchBars.get(0).otMinutes);
+        assertEquals("CN Quận 1", branchBars.get(1).label);
+        assertEquals("CN Quận 3", branchBars.get(2).label);
+
+        AdminPlatformApi.DailyWorkHoursPointDto d1 = new AdminPlatformApi.DailyWorkHoursPointDto();
+        d1.date = "2026-12-14";
+        d1.workedMinutes = 480;
+        d1.regularMinutes = 450;
+        d1.otMinutes = 30;
+        d1.shiftCount = 1;
+
+        AdminPlatformApi.DailyWorkHoursPointDto d2 = new AdminPlatformApi.DailyWorkHoursPointDto();
+        d2.date = "2026-12-15";
+        d2.workedMinutes = 360;
+        d2.regularMinutes = 360;
+        d2.otMinutes = 0;
+        d2.shiftCount = 1;
+
+        List<WorkHoursChartAggregator.Bucket> dayBars =
+                WorkHoursChartAggregator.aggregateByTime(
+                        Arrays.asList(d1, d2), WorkHoursChartAggregator.Granularity.DAY);
+        assertEquals(2, dayBars.size());
+        assertEquals("14/12", dayBars.get(0).label);
+        assertEquals(480, dayBars.get(0).totalMinutes);
+
+        // 2026-12-14 (Mon) and 2026-12-15 (Tue) merge into one ISO week bucket
+        List<WorkHoursChartAggregator.Bucket> weekBars =
+                WorkHoursChartAggregator.aggregateByTime(
+                        Arrays.asList(d1, d2), WorkHoursChartAggregator.Granularity.WEEK);
+        assertEquals(1, weekBars.size());
+        assertEquals(840, weekBars.get(0).totalMinutes);
+        assertEquals(30, weekBars.get(0).otMinutes);
+
+        assertEquals("8h", WorkHoursChartAggregator.formatHoursCompact(480));
+        assertEquals("4.5h", WorkHoursChartAggregator.formatHoursCompact(270));
+        assertEquals("0h", WorkHoursChartAggregator.formatHoursCompact(0));
     }
 
     private static AdminPlatformApi.DailySeriesPointDto point(

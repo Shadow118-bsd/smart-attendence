@@ -197,6 +197,17 @@ public class PayrollRunService implements PayrollQueryPort {
         }
         return new Result(receipt.id(),r.periodStart(),r.periodEnd(),receipt.count(),"LOCKED");
     }
+    public List<Ledger.RunHeader> listRuns() {
+        var actor=web(null,false);
+        return ledger.runs(actor.tenant());
+    }
+    public Result markPaid(UUID runId) {
+        var actor=web(null,true);
+        if (!Set.of("OWNER","ACCOUNTANT").contains(actor.role())) throw new SecurityException();
+        var updated=ledger.markPaid(actor.tenant(),Objects.requireNonNull(runId));
+        context.audit(actor.tenant(),actor.user(),"PAYROLL_PAID",updated.id(),clock.instant(),"SUCCESS","status=PAID");
+        return new Result(updated.id(),updated.periodStart(),updated.periodEnd(),updated.payslipCount(),updated.status());
+    }
     @Transactional(propagation=Propagation.MANDATORY)
     public boolean locked(UUID tenant,UUID user,UUID shift) {
         attendance.lock(tenant,user);

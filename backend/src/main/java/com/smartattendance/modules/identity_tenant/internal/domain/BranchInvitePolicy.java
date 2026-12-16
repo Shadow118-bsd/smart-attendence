@@ -46,7 +46,7 @@ public final class BranchInvitePolicy {
 
     public static boolean canManageBranchInvites(String callerRole, UUID callerBranchId, UUID targetBranchId) {
         if (callerRole == null || targetBranchId == null) return false;
-        if (IdentityAccessPolicy.isOrgAdmin(callerRole)) return true;
+        if (IdentityAccessPolicy.isOrgAdmin(callerRole) || "HR".equalsIgnoreCase(callerRole.trim())) return true;
         return "MANAGER".equalsIgnoreCase(callerRole)
                 && callerBranchId != null
                 && callerBranchId.equals(targetBranchId);
@@ -74,7 +74,7 @@ public final class BranchInvitePolicy {
         if (role == null) return "Nhân viên";
         return switch (role.trim().toUpperCase(Locale.ROOT)) {
             case "OWNER" -> "Chủ hệ thống";
-            case "ADMIN" -> "Quản trị viên";
+            case "ADMIN" -> "Quản trị vận hành / IT";
             case "HR" -> "Nhân sự";
             case "ACCOUNTANT" -> "Kế toán";
             case "MANAGER" -> "Quản lý chi nhánh";

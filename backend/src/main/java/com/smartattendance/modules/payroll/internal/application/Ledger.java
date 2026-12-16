@@ -40,6 +40,9 @@ public interface Ledger {
     Map<UUID,List<Rate>> rates(UUID tenant,Set<UUID> users,LocalDate from,LocalDate to);
     List<History> history(UUID tenant,UUID user,LocalDate from,LocalDate to);
     Set<UUID> reserved(UUID tenant,Set<UUID> users,LocalDate from,LocalDate to);
+    record RunHeader(UUID id,LocalDate periodStart,LocalDate periodEnd,String status,long payslipCount,long version,Instant createdAt) {}
     void save(UUID tenant,UUID run,Run period,List<Saved> slips);
     boolean locked(UUID tenant,UUID user,UUID shift);
+    default List<RunHeader> runs(UUID tenant) { return List.of(); }
+    default RunHeader markPaid(UUID tenant,UUID runId) { throw new Blocked(); }
 }

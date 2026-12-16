@@ -260,6 +260,18 @@
                     android:textColor="@color/primary_dark"
                     android:textSize="12sp" />
 
+                <TextView
+                    android:id="@+id/tvPayrollMakerCheckerNotice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_banner_teal"
+                    android:padding="10dp"
+                    android:text="Chế độ Kiểm tra công (Maker–Checker): Bạn có thể xem trước &amp; rà soát lỗi công; chỉ Chủ hệ thống hoặc Kế toán mới được Chốt khóa sổ và Xác nhận chi trả."
+                    android:textColor="@color/primary_dark"
+                    android:textSize="11.5sp"
+                    android:visibility="gone" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnPayrollPreview"
                     style="@style/Widget.MaterialComponents.Button.OutlinedButton"
@@ -303,6 +315,24 @@
                 android:layout_marginTop="12dp"
                 android:orientation="vertical"
                 android:visibility="gone">
+
+                <!-- Payroll Runs History (LOCKED -> PAID) -->
+                <TextView
+                    android:id="@+id/tvPayrollRunsTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Lịch sử kỳ chốt lương (LOCKED → PAID)"
+                    android:textColor="@color/text_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/containerPayrollRuns"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="12dp"
+                    android:orientation="vertical" />
 
                 <HorizontalScrollView
                     android:layout_width="match_parent"

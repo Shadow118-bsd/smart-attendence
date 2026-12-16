@@ -93,6 +93,14 @@ class RequestApprovalPersistenceAdapter implements RequestApprovalStorePort {
     }
 
     @Override
+    public HrRequest updateRequestPayload(UUID tenantId, UUID requestId, Map<String, Object> nextPayload) {
+        HrRequestJpaEntity entity = requestRepo.findByTenantIdAndId(tenantId, requestId)
+                .orElseThrow(() -> AppException.notFound("REQUEST_NOT_FOUND", "Không tìm thấy đơn từ."));
+        entity.setPayloadJson(nextPayload != null ? nextPayload : Map.of());
+        return toDomain(requestRepo.saveAndFlush(entity));
+    }
+
+    @Override
     public ApprovalLog saveApprovalLog(ApprovalLog log) {
         ApprovalLogJpaEntity saved = approvalLogRepo.save(new ApprovalLogJpaEntity(
                 log.id(), log.tenantId(), log.requestId(), log.approverId(),

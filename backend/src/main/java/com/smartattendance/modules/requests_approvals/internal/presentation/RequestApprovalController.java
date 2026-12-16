@@ -51,7 +51,7 @@ public class RequestApprovalController {
     }
 
     @GetMapping("/approvals/pending")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
+    @PreAuthorize("hasAnyRole('OWNER','HR','ACCOUNTANT','MANAGER')")
     public ResponseEntity<ApiEnvelope<List<HrRequestDto>>> getPendingApprovals(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @RequestParam(required = false) UUID branchId
@@ -62,7 +62,7 @@ public class RequestApprovalController {
     }
 
     @PostMapping("/approvals/{id}/decision")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
+    @PreAuthorize("hasAnyRole('OWNER','HR','ACCOUNTANT','MANAGER')")
     public ResponseEntity<ApiEnvelope<HrRequestDto>> decideApproval(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID id,
@@ -74,13 +74,25 @@ public class RequestApprovalController {
     }
 
     @GetMapping("/approvals/manual-adjustments")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT','MANAGER')")
+    @PreAuthorize("hasAnyRole('OWNER','HR','ACCOUNTANT','MANAGER')")
     public ResponseEntity<ApiEnvelope<List<ManualAdjustmentAuditDto>>> listManualAdjustments(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @RequestParam(required = false) UUID branchId
     ) {
         return ResponseEntity.ok(ApiEnvelope.ok(
                 service.listManualAdjustments(principal, branchId), "live"
+        ));
+    }
+
+    @PostMapping("/approvals/manual-adjustments/{id}/review")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT')")
+    public ResponseEntity<ApiEnvelope<ManualAdjustmentAuditDto>> reviewManualAdjustment(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @PathVariable UUID id,
+            @Valid @RequestBody ReviewManualAdjustmentRequest req
+    ) {
+        return ResponseEntity.ok(ApiEnvelope.ok(
+                service.reviewManualAdjustment(principal, id, req), "live"
         ));
     }
 

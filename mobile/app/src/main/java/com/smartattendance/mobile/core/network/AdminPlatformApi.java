@@ -479,6 +479,30 @@ public interface AdminPlatformApi {
         public String approverComment;
         public String adjustedTimeRange;
         public String decidedAt;
+        public String crossCheckStatus;
+        public String crossCheckNote;
+        public String crossCheckByName;
+        public String crossCheckAt;
+    }
+
+    class ReviewManualAdjustmentRequest {
+        public final String status;
+        public final String note;
+
+        public ReviewManualAdjustmentRequest(String status, String note) {
+            this.status = status;
+            this.note = note;
+        }
+    }
+
+    class PayrollRunHeaderDto {
+        public String id;
+        public String periodStart;
+        public String periodEnd;
+        public String status;
+        public long payslipCount;
+        public long version;
+        public String createdAt;
     }
 
     class UpsertRevenueRequest {
@@ -776,6 +800,100 @@ public interface AdminPlatformApi {
         public int assignedCount;
     }
 
+    class BranchWorkHoursDto {
+        public String branchId;
+        public String branchName;
+        public int staffCount;
+        public int workedMinutes;
+        public int regularMinutes;
+        public int otMinutes;
+        public int nightMinutes;
+        public int scheduledShifts;
+        public int completedShifts;
+    }
+
+    class DailyWorkHoursPointDto {
+        public String date;
+        public int workedMinutes;
+        public int regularMinutes;
+        public int otMinutes;
+        public int nightMinutes;
+        public int shiftCount;
+    }
+
+    class EmployeeWorkHoursRowDto {
+        public String employeeId;
+        public String employeeCode;
+        public String fullName;
+        public String displayNameWithTitle;
+        public String branchId;
+        public String branchName;
+        public String role;
+        public String employmentType;
+        public BigDecimal hourlyRate;
+        public int workedMinutes;
+        public int regularMinutes;
+        public int otMinutes;
+        public int nightMinutes;
+        public int lateMinutes;
+        public int scheduledShifts;
+        public int completedShifts;
+    }
+
+    class WorkHoursSummaryDto {
+        public String fromDate;
+        public String toDate;
+        public String scopeLabel;
+        public int totalWorkedMinutes;
+        public int totalRegularMinutes;
+        public int totalOtMinutes;
+        public int totalNightMinutes;
+        public int totalLateMinutes;
+        public int totalScheduledShifts;
+        public int totalCompletedShifts;
+        public List<BranchWorkHoursDto> branches;
+        public List<DailyWorkHoursPointDto> dailySeries;
+        public List<EmployeeWorkHoursRowDto> employees;
+    }
+
+    class EmployeeWorkSessionDto {
+        public String shiftId;
+        public String workDate;
+        public String branchName;
+        public String scheduledRange;
+        public String actualRange;
+        public int workedMinutes;
+        public int regularMinutes;
+        public int otMinutes;
+        public int nightMinutes;
+        public int lateMinutes;
+        public String status;
+        public String statusLabel;
+    }
+
+    class EmployeeWorkHoursDetailDto {
+        public String employeeId;
+        public String employeeCode;
+        public String fullName;
+        public String displayNameWithTitle;
+        public String branchId;
+        public String branchName;
+        public String role;
+        public String employmentType;
+        public BigDecimal hourlyRate;
+        public String fromDate;
+        public String toDate;
+        public int totalWorkedMinutes;
+        public int totalRegularMinutes;
+        public int totalOtMinutes;
+        public int totalNightMinutes;
+        public int totalLateMinutes;
+        public int scheduledShifts;
+        public int completedShifts;
+        public List<DailyWorkHoursPointDto> dailySeries;
+        public List<EmployeeWorkSessionDto> sessions;
+    }
+
     @POST("organizations/onboarding")
     Call<ApiEnvelope<Slice1Api.LoginData>> onboardOrganization(@Body OnboardingRequest request);
 
@@ -853,6 +971,10 @@ public interface AdminPlatformApi {
     Call<ApiEnvelope<List<ManualAdjustmentAuditDto>>> getManualAdjustments(
             @Query("branchId") String branchId);
 
+    @POST("approvals/manual-adjustments/{id}/review")
+    Call<ApiEnvelope<ManualAdjustmentAuditDto>> reviewManualAdjustment(
+            @Path("id") String requestId, @Body ReviewManualAdjustmentRequest request);
+
     @POST("revenues")
     Call<ApiEnvelope<DailyRevenueDto>> upsertRevenue(@Body UpsertRevenueRequest request);
 
@@ -899,6 +1021,16 @@ public interface AdminPlatformApi {
     Call<ApiEnvelope<List<ActivePolicyAssignmentDto>>> getActivePayPolicies(
             @Query("from") String from, @Query("to") String to);
 
+    @GET("analytics/work-hours/summary")
+    Call<ApiEnvelope<WorkHoursSummaryDto>> getWorkHoursSummary(
+            @Query("from") String from, @Query("to") String to, @Query("branchId") String branchId);
+
+    @GET("analytics/work-hours/employees/{employeeId}")
+    Call<ApiEnvelope<EmployeeWorkHoursDetailDto>> getEmployeeWorkHours(
+            @Path("employeeId") String employeeId,
+            @Query("from") String from,
+            @Query("to") String to);
+
     @PUT("payroll/policies/{policyId}")
     Call<ApiEnvelope<PayPolicyUpdatedDto>> upsertPayPolicy(
             @Path("policyId") String policyId,
@@ -908,8 +1040,14 @@ public interface AdminPlatformApi {
     @POST("payroll/runs/preview")
     Call<ApiEnvelope<PayrollPreviewDto>> previewPayrollRun(@Body PayrollRunRequest request);
 
+    @GET("payroll/runs")
+    Call<ApiEnvelope<List<PayrollRunHeaderDto>>> getPayrollRuns();
+
     @POST("payroll/runs")
     Call<ApiEnvelope<PayrollRunResultDto>> runPayroll(
             @Header("Idempotency-Key") String idempotencyKey,
             @Body PayrollRunRequest request);
+
+    @POST("payroll/runs/{id}/pay")
+    Call<ApiEnvelope<PayrollRunResultDto>> markPayrollRunPaid(@Path("id") String runId);
 }

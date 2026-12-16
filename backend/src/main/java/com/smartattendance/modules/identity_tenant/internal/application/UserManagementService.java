@@ -156,6 +156,9 @@ public class UserManagementService {
         if ("HR".equalsIgnoreCase(principal.role()) && IdentityAccessPolicy.isOrgAdmin(existing.role())) {
             throw AppException.forbidden("FORBIDDEN", "HR không thể chỉnh sửa tài khoản chủ doanh nghiệp hoặc quản trị viên.");
         }
+        if ("ADMIN".equalsIgnoreCase(principal.role()) && IdentityAccessPolicy.isOwner(existing.role())) {
+            throw AppException.forbidden("FORBIDDEN", "Quản trị vận hành/IT (ADMIN) không thể chỉnh sửa tài khoản Chủ doanh nghiệp (OWNER).");
+        }
 
         String nextRole = existing.role();
         if (req.role() != null && !req.role().isBlank()) {
@@ -391,7 +394,7 @@ public class UserManagementService {
     private String roleDisplayLabel(String role) {
         return switch (role.toUpperCase(Locale.ROOT)) {
             case "OWNER" -> "Chủ doanh nghiệp";
-            case "ADMIN" -> "Quản trị hệ thống";
+            case "ADMIN" -> "Quản trị vận hành / IT";
             case "HR" -> "Nhân sự";
             case "ACCOUNTANT" -> "Kế toán";
             case "MANAGER" -> "Quản lý chi nhánh";

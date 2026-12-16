@@ -74,12 +74,13 @@ public class AdminRevenueActivity extends AppCompatActivity {
         sessionManager = new SecureSessionManager(this);
         actorRole = sessionManager.getUserRole();
         if (!AdminAccessPolicy.canViewRevenue(actorRole)) {
-            Toast.makeText(this, "Chỉ Chủ hệ thống hoặc Kế toán có quyền xem doanh thu.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Chỉ Chủ hệ thống, Kế toán hoặc Quản lý chi nhánh Cafe có quyền xem doanh thu.", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
-        canInputRevenue = AdminAccessPolicy.canInputRevenue(actorRole);
+        canInputRevenue = AdminAccessPolicy.canSubmitOpenRevenue(actorRole);
         canViewLaborCost = AdminAccessPolicy.canViewLaborCost(actorRole);
+        boolean canManageRev = AdminAccessPolicy.canManageRevenue(actorRole);
         adminApi = ApiClient.createAdminApi(this, sessionManager, ApiClient.DEFAULT_BASE_URL);
 
         // Configure role-specific UI visibility
@@ -89,10 +90,14 @@ public class AdminRevenueActivity extends AppCompatActivity {
             binding.containerRevLaborCost.setVisibility(View.VISIBLE);
         } else {
             binding.tvRevenueTitle.setText("Chi tiết Doanh thu");
-            binding.tvRevenueSubtitle.setText("Biểu đồ ngày / tuần / quý • Nhập & chốt khóa sổ doanh thu");
+            binding.tvRevenueSubtitle.setText(
+                    AdminAccessPolicy.canInputRevenue(actorRole)
+                            ? "Biểu đồ ngày / tuần / quý • Nhập & chốt khóa sổ doanh thu"
+                            : "Biểu đồ ngày / tuần / quý • Nhập doanh thu chi nhánh Cafe");
             binding.containerRevLaborCost.setVisibility(View.GONE);
         }
         binding.btnAddRevenue.setVisibility(canInputRevenue ? View.VISIBLE : View.GONE);
+        binding.btnCheckOverdueAlerts.setVisibility(canManageRev ? View.VISIBLE : View.GONE);
 
         // Initialize default range (DAY = last 30 days)
         LocalDate[] defaults =
@@ -124,6 +129,7 @@ public class AdminRevenueActivity extends AppCompatActivity {
         binding.chartRevenueBars.setOnBucketSelectedListener(this::renderSelectedBucketHint);
 
         binding.tabRevLedger.setOnClickListener(v -> switchTab(TAB_LEDGER));
+        binding.tabRevEditRequests.setVisibility(canManageRev ? View.VISIBLE : View.GONE);
         binding.tabRevEditRequests.setOnClickListener(v -> switchTab(TAB_EDIT_REQUESTS));
         binding.tabRevManualAdj.setOnClickListener(v -> switchTab(TAB_MANUAL_ADJ));
     }
@@ -356,33 +362,35 @@ public class AdminRevenueActivity extends AppCompatActivity {
                                     @NonNull Throwable t) {}
                         });
 
-        adminApi.getRevenueEditRequests(null)
-                .enqueue(
-                        new Callback<ApiEnvelope<List<AdminPlatformApi.RevenueEditRequestDto>>>() {
-                            @Override
-                            public void onResponse(
-                                    @NonNull Call<ApiEnvelope<List<AdminPlatformApi.RevenueEditRequestDto>>> call,
-                                    @NonNull Response<ApiEnvelope<List<AdminPlatformApi.RevenueEditRequestDto>>> res) {
-                                runOnUiThread(
-                                        () -> {
-                                            if (res.isSuccessful() && res.body() != null && res.body().data != null) {
-                                                editRequests.clear();
-                                                editRequests.addAll(res.body().data);
-                                                long pendingCount =
-                                                        editRequests.stream()
-                                                                .filter(r -> "PENDING".equalsIgnoreCase(r.status))
-                                                                .count();
-                                                binding.tabRevEditRequests.setText("Duyệt sửa (" + pendingCount + ")");
-                                                if (activeTab == TAB_EDIT_REQUESTS) renderActiveTab();
-                                            }
-                                        });
-                            }
+        if (AdminAccessPolicy.canManageRevenue(actorRole)) {
+            adminApi.getRevenueEditRequests(null)
+                    .enqueue(
+                            new Callback<ApiEnvelope<List<AdminPlatformApi.RevenueEditRequestDto>>>() {
+                                @Override
+                                public void onResponse(
+                                        @NonNull Call<ApiEnvelope<List<AdminPlatformApi.RevenueEditRequestDto>>> call,
+                                        @NonNull Response<ApiEnvelope<List<AdminPlatformApi.RevenueEditRequestDto>>> res) {
+                                    runOnUiThread(
+                                            () -> {
+                                                if (res.isSuccessful() && res.body() != null && res.body().data != null) {
+                                                    editRequests.clear();
+                                                    editRequests.addAll(res.body().data);
+                                                    long pendingCount =
+                                                            editRequests.stream()
+                                                                    .filter(r -> "PENDING".equalsIgnoreCase(r.status))
+                                                                    .count();
+                                                    binding.tabRevEditRequests.setText("Duyệt sửa (" + pendingCount + ")");
+                                                    if (activeTab == TAB_EDIT_REQUESTS) renderActiveTab();
+                                                }
+                                            });
+                                }
 
-                            @Override
-                            public void onFailure(
-                                    @NonNull Call<ApiEnvelope<List<AdminPlatformApi.RevenueEditRequestDto>>> call,
-                                    @NonNull Throwable t) {}
-                        });
+                                @Override
+                                public void onFailure(
+                                        @NonNull Call<ApiEnvelope<List<AdminPlatformApi.RevenueEditRequestDto>>> call,
+                                        @NonNull Throwable t) {}
+                            });
+        }
 
         adminApi.getManualAdjustments(selectedBranchId)
                 .enqueue(
@@ -524,6 +532,7 @@ public class AdminRevenueActivity extends AppCompatActivity {
             actions.setOrientation(LinearLayout.HORIZONTAL);
             actions.setPadding(0, 16, 0, 0);
 
+            boolean canLockAndRequestEdit = AdminAccessPolicy.canInputRevenue(actorRole);
             if (canInputRevenue) {
                 if (!locked) {
                     actions.addView(
@@ -533,14 +542,16 @@ public class AdminRevenueActivity extends AppCompatActivity {
                                     R.color.text_body,
                                     v -> showUpsertRevenueDialog(r),
                                     false));
-                    actions.addView(
-                            makeActionPill(
-                                    "Chốt khóa",
-                                    R.drawable.bg_pill_teal_solid,
-                                    R.color.white,
-                                    v -> confirmLockRevenue(r),
-                                    true));
-                } else {
+                    if (canLockAndRequestEdit) {
+                        actions.addView(
+                                makeActionPill(
+                                        "Chốt khóa",
+                                        R.drawable.bg_pill_teal_solid,
+                                        R.color.white,
+                                        v -> confirmLockRevenue(r),
+                                        true));
+                    }
+                } else if (canLockAndRequestEdit) {
                     actions.addView(
                             makeActionPill(
                                     "Xin sửa (kèm lý do)",
@@ -555,9 +566,9 @@ public class AdminRevenueActivity extends AppCompatActivity {
                                 R.drawable.bg_pill_teal,
                                 R.color.primary,
                                 v -> showHistoryDialog(r),
-                                true));
+                                actions.getChildCount() > 0));
             } else {
-                // OWNER / ADMIN: chỉ xem chi tiết & lịch sử thay đổi, không nhập/khóa doanh thu
+                // OWNER: chỉ xem biểu đồ/chi tiết & lịch sử thay đổi, không nhập/khóa doanh thu
                 actions.addView(
                         makeActionPill(
                                 "Lịch sử thay đổi",
@@ -631,9 +642,16 @@ public class AdminRevenueActivity extends AppCompatActivity {
             addEmpty("Chưa có lượt chỉnh sửa giờ chấm công thủ công nào được duyệt.");
             return;
         }
+        boolean canReview = AdminAccessPolicy.canReviewManualAdjustments(actorRole);
         for (AdminPlatformApi.ManualAdjustmentAuditDto m : manualAdjustments) {
             LinearLayout card = makeCard();
-            addTitle(card, m.employeeDisplay + " • " + (m.branchName != null ? m.branchName : ""));
+            String ccStatus = m.crossCheckStatus != null && !m.crossCheckStatus.isEmpty()
+                    ? m.crossCheckStatus
+                    : "UNREVIEWED";
+            String ccBadge = "VERIFIED".equalsIgnoreCase(ccStatus)
+                    ? " [Đã đối soát]"
+                    : ("FLAGGED".equalsIgnoreCase(ccStatus) ? " [Nghi vấn]" : " [Chưa đối soát]");
+            addTitle(card, m.employeeDisplay + " • " + (m.branchName != null ? m.branchName : "") + ccBadge);
             addSub(
                     card,
                     "Mục: "
@@ -644,10 +662,69 @@ public class AdminRevenueActivity extends AppCompatActivity {
                             + m.approverName
                             + " • Lý do duyệt: "
                             + m.approverComment
+                            + (m.crossCheckNote != null && !m.crossCheckNote.isEmpty()
+                                    ? "\nĐối soát: " + m.crossCheckNote
+                                    : "")
                             + "\nThời gian: "
                             + AdminUxFormatter.formatIsoToShortVn(m.decidedAt));
+            if (canReview) {
+                LinearLayout actions = new LinearLayout(this);
+                actions.setOrientation(LinearLayout.HORIZONTAL);
+                actions.setPadding(0, 14, 0, 0);
+                actions.addView(makeActionPill("Xác nhận hợp lệ", R.drawable.bg_pill_teal_solid, R.color.white,
+                        v -> submitManualReview(m, "VERIFIED", "Đã đối soát hợp lệ"), false));
+                actions.addView(makeActionPill("Gắn cờ nghi vấn", R.drawable.bg_pill_warning, R.color.warning_dark,
+                        v -> submitManualReview(m, "FLAGGED", "Cần giải trình lại lý do sửa công"), true));
+                card.addView(actions);
+            }
             binding.containerRevenueContent.addView(card);
         }
+    }
+
+    private void submitManualReview(
+            AdminPlatformApi.ManualAdjustmentAuditDto item, String status, String note) {
+        adminApi.reviewManualAdjustment(
+                        item.requestId, new AdminPlatformApi.ReviewManualAdjustmentRequest(status, note))
+                .enqueue(
+                        new Callback<ApiEnvelope<AdminPlatformApi.ManualAdjustmentAuditDto>>() {
+                            @Override
+                            public void onResponse(
+                                    @NonNull Call<ApiEnvelope<AdminPlatformApi.ManualAdjustmentAuditDto>> call,
+                                    @NonNull Response<ApiEnvelope<AdminPlatformApi.ManualAdjustmentAuditDto>> res) {
+                                runOnUiThread(
+                                        () -> {
+                                            if (res.isSuccessful() && res.body() != null && res.body().success) {
+                                                Toast.makeText(
+                                                                AdminRevenueActivity.this,
+                                                                "VERIFIED".equals(status)
+                                                                        ? "Đã xác nhận hợp lệ bản ghi sửa công."
+                                                                        : "Đã gắn cờ nghi vấn & thông báo Chủ/Quản lý.",
+                                                                Toast.LENGTH_SHORT)
+                                                        .show();
+                                                loadBranchesAndData();
+                                            } else {
+                                                Toast.makeText(
+                                                                AdminRevenueActivity.this,
+                                                                AdminApiErrorParser.extractMessage(res, "Không thể cập nhật đối soát."),
+                                                                Toast.LENGTH_SHORT)
+                                                        .show();
+                                            }
+                                        });
+                            }
+
+                            @Override
+                            public void onFailure(
+                                    @NonNull Call<ApiEnvelope<AdminPlatformApi.ManualAdjustmentAuditDto>> call,
+                                    @NonNull Throwable t) {
+                                runOnUiThread(
+                                        () ->
+                                                Toast.makeText(
+                                                                AdminRevenueActivity.this,
+                                                                "Lỗi kết nối khi cập nhật đối soát.",
+                                                                Toast.LENGTH_SHORT)
+                                                        .show());
+                            }
+                        });
     }
 
     private void showUpsertRevenueDialog(AdminPlatformApi.DailyRevenueDto existing) {

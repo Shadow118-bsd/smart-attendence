@@ -70,11 +70,19 @@ public class CafeRevenueService {
 
     @Transactional(noRollbackFor = AppException.class)
     public DailyRevenueDto upsertDailyRevenue(AuthenticatedPrincipal principal, UpsertRevenueRequest req) {
-        if (!RevenuePolicy.canInputRevenue(principal.role())) {
-            throw AppException.forbidden("FORBIDDEN", "Chỉ Kế toán mới có quyền nhập và cập nhật doanh thu ngày.");
+        if (!RevenuePolicy.canSubmitOpenRevenue(principal.role())) {
+            throw AppException.forbidden("FORBIDDEN", "Chỉ Kế toán hoặc Quản lý chi nhánh Cafe mới có quyền nhập và cập nhật doanh thu ngày.");
         }
         BranchSummaryDto branch = identityPort.findBranchById(principal.tenantId(), req.branchId())
                 .orElseThrow(() -> AppException.notFound("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh."));
+        if ("MANAGER".equalsIgnoreCase(principal.role())) {
+            if (principal.defaultBranchId() == null || !principal.defaultBranchId().equals(req.branchId())) {
+                throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Quản lý chi nhánh chỉ được nhập doanh thu cho chi nhánh phụ trách.");
+            }
+            if (!"CAFE".equalsIgnoreCase(branch.branchType())) {
+                throw AppException.badRequest("BRANCH_NOT_CAFE", "Chỉ chi nhánh mô hình Quán Cafe mới hỗ trợ nhập sổ doanh thu ngày.");
+            }
+        }
 
         Instant now = Instant.now(clock);
         LocalDate today = todayForTenant(principal.tenantId());
@@ -209,7 +217,7 @@ public class CafeRevenueService {
 
         String branchName = identityPort.findBranchById(principal.tenantId(), revenue.branchId())
                 .map(BranchSummaryDto::name).orElse("");
-        for (UserIdentityDto owner : identityPort.findActiveUsersByRoles(principal.tenantId(), List.of("OWNER", "ADMIN"))) {
+        for (UserIdentityDto owner : identityPort.findActiveUsersByRoles(principal.tenantId(), List.of("OWNER"))) {
             if (!owner.id().equals(principal.userId())) {
                 auditNotification.sendNotification(
                         principal.tenantId(), owner.id(), "REVENUE_EDIT_REQUESTED",
@@ -322,11 +330,15 @@ public class CafeRevenueService {
 
     @Transactional(readOnly = true)
     public List<RevenueChangeLogDto> getRevenueHistory(AuthenticatedPrincipal principal, UUID revenueId) {
-        if (!RevenuePolicy.canManageRevenue(principal.role())) {
+        if (!RevenuePolicy.canViewRevenue(principal.role())) {
             throw AppException.forbidden("FORBIDDEN", "Bạn không có quyền xem lịch sử thay đổi doanh thu.");
         }
-        store.findRevenueById(principal.tenantId(), revenueId)
+        BranchDailyRevenue rev = store.findRevenueById(principal.tenantId(), revenueId)
                 .orElseThrow(() -> AppException.notFound("REVENUE_NOT_FOUND", "Không tìm thấy bản ghi doanh thu."));
+        if ("MANAGER".equalsIgnoreCase(principal.role())
+                && (principal.defaultBranchId() == null || !principal.defaultBranchId().equals(rev.branchId()))) {
+            throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Bạn chỉ có thể xem lịch sử doanh thu chi nhánh mình phụ trách.");
+        }
         Map<UUID, String> names = userNames(principal.tenantId());
         return store.findChangeLogsByRevenue(principal.tenantId(), revenueId).stream()
                 .map(l -> new RevenueChangeLogDto(
@@ -355,7 +367,7 @@ public class CafeRevenueService {
         Map<UUID, String> branches = branchNames(tenantId);
 
         List<UserIdentityDto> accountants = identityPort.findActiveUsersByRoles(tenantId, List.of("ACCOUNTANT"));
-        List<UserIdentityDto> owners = identityPort.findActiveUsersByRoles(tenantId, List.of("OWNER", "ADMIN"));
+        List<UserIdentityDto> owners = identityPort.findActiveUsersByRoles(tenantId, List.of("OWNER"));
 
         int triggered = 0;
         List<OverdueRevenueAlertDto> alerts = new ArrayList<>();
@@ -424,7 +436,17 @@ public class CafeRevenueService {
             UUID branchIdFilter
     ) {
         if (!RevenuePolicy.canViewRevenue(principal.role())) {
-            throw AppException.forbidden("FORBIDDEN", "Chỉ Chủ hệ thống hoặc Kế toán mới có quyền xem báo cáo doanh thu.");
+            throw AppException.forbidden("FORBIDDEN", "Chỉ Chủ hệ thống, Kế toán hoặc Quản lý chi nhánh Cafe mới có quyền xem sổ doanh thu.");
+        }
+        UUID effectiveBranchFilter = branchIdFilter;
+        if ("MANAGER".equalsIgnoreCase(principal.role())) {
+            if (principal.defaultBranchId() == null) {
+                throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Tài khoản quản lý chưa được gán chi nhánh.");
+            }
+            if (branchIdFilter != null && !branchIdFilter.equals(principal.defaultBranchId())) {
+                throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Quản lý chỉ được xem doanh thu chi nhánh phụ trách.");
+            }
+            effectiveBranchFilter = principal.defaultBranchId();
         }
         UUID tenantId = principal.tenantId();
         LocalDate today = todayForTenant(tenantId);
@@ -435,14 +457,15 @@ public class CafeRevenueService {
         }
 
         List<BranchSummaryDto> allBranches = identityPort.findBranchesByTenant(tenantId);
-        List<BranchSummaryDto> scopedBranches = branchIdFilter != null
-                ? allBranches.stream().filter(b -> b.id().equals(branchIdFilter)).toList()
+        final UUID branchScope = effectiveBranchFilter;
+        List<BranchSummaryDto> scopedBranches = branchScope != null
+                ? allBranches.stream().filter(b -> b.id().equals(branchScope)).toList()
                 : allBranches;
         Map<UUID, String> branchNameMap = allBranches.stream()
                 .collect(Collectors.toMap(BranchSummaryDto::id, BranchSummaryDto::name, (a, b) -> a));
         Map<UUID, String> userNameMap = userNames(tenantId);
 
-        List<BranchDailyRevenue> revenues = store.findRevenuesInRange(tenantId, branchIdFilter, from, to);
+        List<BranchDailyRevenue> revenues = store.findRevenuesInRange(tenantId, branchScope, from, to);
 
         BigDecimal totalRev = BigDecimal.ZERO;
         BigDecimal lockedRev = BigDecimal.ZERO;
@@ -487,7 +510,7 @@ public class CafeRevenueService {
 
         boolean includeLaborCost = RevenuePolicy.canViewLaborCost(principal.role());
         Map<UUID, BigDecimal> payrollByBranch = includeLaborCost
-                ? computePayrollCostByBranch(from, to, branchIdFilter, userById)
+                ? computePayrollCostByBranch(from, to, branchScope, userById)
                 : Map.of();
         BigDecimal totalPayroll = includeLaborCost
                 ? payrollByBranch.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)
@@ -500,9 +523,9 @@ public class CafeRevenueService {
                 ? RevenuePolicy.classifyLaborCostStatus(laborPercent)
                 : "HIDDEN";
 
-        // Overdue alerts (all OPEN revenues >= 3 days, scoped by branchIdFilter if specified)
+        // Overdue alerts (all OPEN revenues >= 3 days, scoped by branchScope if specified)
         List<OverdueRevenueAlertDto> overdueAlerts = store.findOpenRevenues(tenantId).stream()
-                .filter(r -> branchIdFilter == null || branchIdFilter.equals(r.branchId()))
+                .filter(r -> branchScope == null || branchScope.equals(r.branchId()))
                 .filter(r -> !"NONE".equals(RevenuePolicy.overdueAlertTier(r.status(), r.revenueDate(), today)))
                 .map(r -> {
                     long daysOpen = RevenuePolicy.daysOpenSince(r.revenueDate(), today);

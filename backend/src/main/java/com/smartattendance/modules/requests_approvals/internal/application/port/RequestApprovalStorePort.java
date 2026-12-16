@@ -18,6 +18,7 @@ public interface RequestApprovalStorePort {
     List<HrRequest> findApprovedByUserAndType(UUID tenantId, UUID userId, String requestType);
     List<HrRequest> findApprovedByTypes(UUID tenantId, java.util.Collection<String> requestTypes);
     HrRequest updateRequestStatusWithVersion(UUID tenantId, UUID requestId, String nextStatus, long expectedVersion);
+    HrRequest updateRequestPayload(UUID tenantId, UUID requestId, java.util.Map<String, Object> nextPayload);
 
     ApprovalLog saveApprovalLog(ApprovalLog log);
     List<ApprovalLog> findApprovalLogsByRequestIds(UUID tenantId, java.util.Collection<UUID> requestIds);

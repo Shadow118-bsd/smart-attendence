@@ -70,6 +70,7 @@ public class AdminPayrollActivity extends AppCompatActivity {
 
     private final List<AdminPlatformApi.AdminBranchDto> branches = new ArrayList<>();
     private final List<AdminPlatformApi.PayrollReportRowDto> allReports = new ArrayList<>();
+    private final List<AdminPlatformApi.PayrollRunHeaderDto> payrollRuns = new ArrayList<>();
     private final List<AdminPlatformApi.ManagedUserDto> users = new ArrayList<>();
     private final Map<String, String> userNames = new HashMap<>();
     private final Map<String, AdminPlatformApi.ActivePolicyAssignmentDto> activePolicies = new HashMap<>();
@@ -84,9 +85,16 @@ public class AdminPayrollActivity extends AppCompatActivity {
         actorRole = sessionManager.getUserRole();
         adminApi = ApiClient.createAdminApi(this, sessionManager, ApiClient.DEFAULT_BASE_URL);
 
+        if (!AdminAccessPolicy.canPreviewPayroll(actorRole)) {
+            Toast.makeText(this, "Quản trị vận hành/IT không xử lý bảng lương.", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
         binding.btnBackAdminPayroll.setOnClickListener(v -> finish());
         binding.btnPayrollLockRun.setVisibility(
                 AdminAccessPolicy.canRunPayroll(actorRole) ? View.VISIBLE : View.GONE);
+        binding.tvPayrollMakerCheckerNotice.setVisibility(
+                AdminAccessPolicy.canRunPayroll(actorRole) ? View.GONE : View.VISIBLE);
 
         binding.btnPrevMonth.setOnClickListener(
                 v -> {
@@ -217,10 +225,172 @@ public class AdminPayrollActivity extends AppCompatActivity {
         binding.btnPayrollLockRun.setText("Chốt & Khóa sổ kỳ lương " + currentMonth.toString());
         loadUsers();
         loadActivePolicies();
+        loadPayrollRuns();
         loadReports();
         if (activeStep == STEP_CHECK) {
             runPreview();
         }
+    }
+
+    private void loadPayrollRuns() {
+        adminApi.getPayrollRuns()
+                .enqueue(
+                        new Callback<ApiEnvelope<List<AdminPlatformApi.PayrollRunHeaderDto>>>() {
+                            @Override
+                            public void onResponse(
+                                    @NonNull Call<ApiEnvelope<List<AdminPlatformApi.PayrollRunHeaderDto>>> call,
+                                    @NonNull Response<ApiEnvelope<List<AdminPlatformApi.PayrollRunHeaderDto>>> res) {
+                                runOnUiThread(
+                                        () -> {
+                                            if (res.isSuccessful()
+                                                    && res.body() != null
+                                                    && res.body().data != null) {
+                                                payrollRuns.clear();
+                                                payrollRuns.addAll(res.body().data);
+                                                renderPayrollRuns();
+                                            }
+                                        });
+                            }
+
+                            @Override
+                            public void onFailure(
+                                    @NonNull Call<ApiEnvelope<List<AdminPlatformApi.PayrollRunHeaderDto>>> call,
+                                    @NonNull Throwable t) {}
+                        });
+    }
+
+    private void renderPayrollRuns() {
+        binding.containerPayrollRuns.removeAllViews();
+        binding.tvPayrollRunsTitle.setText(
+                "Lịch sử kỳ chốt lương (" + payrollRuns.size() + ")");
+        if (payrollRuns.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("Chưa có kỳ chốt lương nào được tạo.");
+            empty.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            empty.setTextSize(12.5f);
+            empty.setPadding(8, 8, 8, 8);
+            binding.containerPayrollRuns.addView(empty);
+            return;
+        }
+        boolean canPay = AdminAccessPolicy.canRunPayroll(actorRole);
+        for (AdminPlatformApi.PayrollRunHeaderDto run : payrollRuns) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackgroundResource(R.drawable.bg_card_zinc);
+            card.setPadding(32, 24, 32, 24);
+            LinearLayout.LayoutParams lp =
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = 14;
+            card.setLayoutParams(lp);
+
+            boolean isPaid = "PAID".equalsIgnoreCase(run.status);
+            boolean isLocked = "LOCKED".equalsIgnoreCase(run.status);
+            String statusLabel =
+                    isPaid
+                            ? "Đã chi trả (PAID)"
+                            : (isLocked ? "Đã khóa sổ (LOCKED)" : String.valueOf(run.status));
+
+            TextView title = new TextView(this);
+            title.setText(run.periodStart + " → " + run.periodEnd + "  •  " + statusLabel);
+            title.setTextColor(
+                    ContextCompat.getColor(
+                            this,
+                            isPaid
+                                    ? R.color.success_dark
+                                    : (isLocked ? R.color.primary_dark : R.color.text_primary)));
+            title.setTextSize(13.5f);
+            title.setTypeface(null, android.graphics.Typeface.BOLD);
+            card.addView(title);
+
+            TextView meta = new TextView(this);
+            meta.setText(run.payslipCount + " phiếu lương đã phát hành");
+            meta.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            meta.setTextSize(12f);
+            meta.setPadding(0, 6, 0, 0);
+            card.addView(meta);
+
+            if (isLocked && canPay) {
+                TextView btnPay = new TextView(this);
+                btnPay.setText("Xác nhận đã chi trả (PAID)");
+                btnPay.setTextColor(ContextCompat.getColor(this, R.color.white));
+                btnPay.setBackgroundResource(R.drawable.bg_pill_teal_solid);
+                btnPay.setTextSize(12f);
+                btnPay.setTypeface(null, android.graphics.Typeface.BOLD);
+                btnPay.setPadding(28, 12, 28, 12);
+                LinearLayout.LayoutParams blp =
+                        new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT);
+                blp.topMargin = 12;
+                btnPay.setLayoutParams(blp);
+                btnPay.setOnClickListener(v -> confirmMarkPaid(run));
+                card.addView(btnPay);
+            }
+
+            binding.containerPayrollRuns.addView(card);
+        }
+    }
+
+    private void confirmMarkPaid(AdminPlatformApi.PayrollRunHeaderDto run) {
+        new AlertDialog.Builder(this)
+                .setTitle("Xác nhận chi trả kỳ lương")
+                .setMessage(
+                        "Đánh dấu kỳ lương "
+                                + run.periodStart
+                                + " → "
+                                + run.periodEnd
+                                + " ("
+                                + run.payslipCount
+                                + " phiếu lương) đã hoàn tất chuyển khoản (PAID)?")
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton(
+                        "Xác nhận đã chi trả",
+                        (d, w) ->
+                                adminApi.markPayrollRunPaid(run.id)
+                                        .enqueue(
+                                                new Callback<ApiEnvelope<AdminPlatformApi.PayrollRunResultDto>>() {
+                                                    @Override
+                                                    public void onResponse(
+                                                            @NonNull Call<ApiEnvelope<AdminPlatformApi.PayrollRunResultDto>> call,
+                                                            @NonNull Response<ApiEnvelope<AdminPlatformApi.PayrollRunResultDto>> res) {
+                                                        runOnUiThread(
+                                                                () -> {
+                                                                    if (res.isSuccessful()) {
+                                                                        Toast.makeText(
+                                                                                        AdminPayrollActivity.this,
+                                                                                        "Đã chuyển trạng thái kỳ lương sang Đã chi trả (PAID).",
+                                                                                        Toast.LENGTH_LONG)
+                                                                                .show();
+                                                                        loadPayrollRuns();
+                                                                        loadReports();
+                                                                    } else {
+                                                                        Toast.makeText(
+                                                                                        AdminPayrollActivity.this,
+                                                                                        AdminApiErrorParser.extractMessage(
+                                                                                                res,
+                                                                                                "Không thể cập nhật trạng thái chi trả."),
+                                                                                        Toast.LENGTH_LONG)
+                                                                                .show();
+                                                                    }
+                                                                });
+                                                    }
+
+                                                    @Override
+                                                    public void onFailure(
+                                                            @NonNull Call<ApiEnvelope<AdminPlatformApi.PayrollRunResultDto>> call,
+                                                            @NonNull Throwable t) {
+                                                        runOnUiThread(
+                                                                () ->
+                                                                        Toast.makeText(
+                                                                                        AdminPayrollActivity.this,
+                                                                                        "Lỗi kết nối máy chủ.",
+                                                                                        Toast.LENGTH_SHORT)
+                                                                                .show());
+                                                    }
+                                                }))
+                .show();
     }
 
     private void renderModeFilterChips() {
@@ -710,6 +880,7 @@ public class AdminPayrollActivity extends AppCompatActivity {
                                                                                     Toast.LENGTH_LONG)
                                                                             .show();
                                                                     resetPreviewState();
+                                                                    loadPayrollRuns();
                                                                     loadReports();
                                                                     switchStep(STEP_DONE);
                                                                 } else {
