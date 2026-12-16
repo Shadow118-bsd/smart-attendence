@@ -46,13 +46,22 @@ public final class SchedulingModels {
             String status,
             long version,
             Instant createdAt,
-            UUID splitGroupId
+            UUID splitGroupId,
+            String assignedPosition
     ) {
         public WorkShift(
                 UUID id, UUID tenantId, UUID branchId, UUID userId, UUID shiftTemplateId,
                 Instant scheduledStartAt, Instant scheduledEndAt, String status, long version, Instant createdAt
         ) {
-            this(id, tenantId, branchId, userId, shiftTemplateId, scheduledStartAt, scheduledEndAt, status, version, createdAt, null);
+            this(id, tenantId, branchId, userId, shiftTemplateId, scheduledStartAt, scheduledEndAt, status, version, createdAt, null, null);
+        }
+
+        public WorkShift(
+                UUID id, UUID tenantId, UUID branchId, UUID userId, UUID shiftTemplateId,
+                Instant scheduledStartAt, Instant scheduledEndAt, String status, long version, Instant createdAt,
+                UUID splitGroupId
+        ) {
+            this(id, tenantId, branchId, userId, shiftTemplateId, scheduledStartAt, scheduledEndAt, status, version, createdAt, splitGroupId, null);
         }
     }
 

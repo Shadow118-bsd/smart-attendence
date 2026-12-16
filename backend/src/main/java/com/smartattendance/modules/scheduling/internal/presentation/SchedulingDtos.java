@@ -63,7 +63,11 @@ public final class SchedulingDtos {
             @NotNull UUID branchId,
             UUID shiftTemplateId,
             @NotNull Instant scheduledStartAt,
-            @NotNull Instant scheduledEndAt
+            @NotNull Instant scheduledEndAt,
+            @Size(max = 64) String assignedPosition,
+            Boolean allowMultiPositionSameShift,
+            Integer maxPositionsPerShift,
+            Boolean allowMultiEmployeeSamePosition
     ) {}
 
     public record BulkRosterRequest(
@@ -81,7 +85,8 @@ public final class SchedulingDtos {
             @NotNull Instant segment1StartAt,
             @NotNull Instant segment1EndAt,
             @NotNull Instant segment2StartAt,
-            @NotNull Instant segment2EndAt
+            @NotNull Instant segment2EndAt,
+            @Size(max = 64) String assignedPosition
     ) {}
 
     public record WorkShiftDto(
@@ -89,6 +94,9 @@ public final class SchedulingDtos {
             String branchId,
             String userId,
             String employeeName,
+            String employeeFullName,
+            String assignedPosition,
+            String shiftPattern,
             String title,
             String scheduledStartAt,
             String scheduledEndAt,

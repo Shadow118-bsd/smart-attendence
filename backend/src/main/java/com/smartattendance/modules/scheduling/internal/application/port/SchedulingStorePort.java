@@ -21,6 +21,7 @@ public interface SchedulingStorePort {
     List<WorkShift> findUserShiftsInRange(UUID tenantId, UUID userId, Instant from, Instant to);
     List<WorkShift> findBranchShiftsInRange(UUID tenantId, UUID branchId, Instant from, Instant to);
     WorkShift reassignWorkShift(UUID tenantId, UUID shiftId, UUID newUserId, long expectedVersion);
+    List<WorkShift> cancelWorkShiftOrSplitGroup(UUID tenantId, UUID shiftId);
 
     ShiftSwap saveShiftSwap(ShiftSwap swap);
     Optional<ShiftSwap> findShiftSwapById(UUID tenantId, UUID swapId);

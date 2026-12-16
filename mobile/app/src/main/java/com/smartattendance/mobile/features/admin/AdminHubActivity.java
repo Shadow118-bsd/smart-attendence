@@ -222,6 +222,8 @@ public class AdminHubActivity extends AppCompatActivity {
                 v -> startActivity(new Intent(this, AdminUsersActivity.class)));
         binding.cardAccUtilAudit.setOnClickListener(
                 v -> startActivity(new Intent(this, AdminAuditLogsActivity.class)));
+        binding.cardAccWeeklyRoster.setOnClickListener(
+                v -> startActivity(new Intent(this, BranchWeeklyRosterActivity.class)));
         binding.cardAdminWorkHours.setOnClickListener(
                 v -> startActivity(new Intent(this, AdminWorkHoursActivity.class)));
         binding.cardAdminRevenue.setOnClickListener(
@@ -232,7 +234,13 @@ public class AdminHubActivity extends AppCompatActivity {
         binding.cardAdminUsers.setOnClickListener(
                 v -> startActivity(new Intent(this, AdminUsersActivity.class)));
         binding.cardAdminRoster.setOnClickListener(
-                v -> startActivity(new Intent(this, AdminRosterActivity.class)));
+                v -> {
+                    Intent intent = new Intent(this, BranchWeeklyRosterActivity.class);
+                    if (selectedBranchId != null) {
+                        intent.putExtra(BranchWeeklyRosterActivity.EXTRA_BRANCH_ID, selectedBranchId);
+                    }
+                    startActivity(intent);
+                });
         binding.cardAdminPayroll.setOnClickListener(
                 v -> startActivity(new Intent(this, AdminPayrollActivity.class)));
         binding.cardAdminAudit.setOnClickListener(

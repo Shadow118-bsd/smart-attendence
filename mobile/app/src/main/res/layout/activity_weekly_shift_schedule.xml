@@ -50,6 +50,21 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Open Full Branch Weekly Roster Matrix (Accessible to ALL roles including EMPLOYEE) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnOpenBranchWeeklyRoster"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="10dp"
+            android:text="Xem bảng lịch ca chi nhánh theo tuần (T2 → CN) →"
+            android:textAllCaps="false"
+            android:textColor="@color/primary"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/primary_border" />
+
         <!-- 7-Day Selector Row -->
         <LinearLayout
             android:id="@+id/dayStripContainer"

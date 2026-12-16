@@ -69,7 +69,7 @@ class SchedulingPersistenceAdapter implements SchedulingStorePort {
     public WorkShift saveWorkShift(WorkShift s) {
         WorkShiftJpaEntity saved = workShiftRepo.save(new WorkShiftJpaEntity(
                 s.id(), s.tenantId(), s.branchId(), s.userId(), s.shiftTemplateId(),
-                s.splitGroupId(), s.scheduledStartAt(), s.scheduledEndAt(), s.status(), s.createdAt()
+                s.splitGroupId(), s.assignedPosition(), s.scheduledStartAt(), s.scheduledEndAt(), s.status(), s.createdAt()
         ));
         return toDomain(saved);
     }
@@ -100,6 +100,20 @@ class SchedulingPersistenceAdapter implements SchedulingStorePort {
         }
         entity.setUserId(newUserId);
         return toDomain(workShiftRepo.saveAndFlush(entity));
+    }
+
+    @Override
+    public List<WorkShift> cancelWorkShiftOrSplitGroup(UUID tenantId, UUID shiftId) {
+        WorkShiftJpaEntity target = workShiftRepo.findByTenantIdAndId(tenantId, shiftId)
+                .orElseThrow(() -> AppException.notFound("SHIFT_NOT_FOUND", "Không tìm thấy ca làm việc."));
+        List<WorkShiftJpaEntity> toCancel = target.getSplitGroupId() != null
+                ? workShiftRepo.findByTenantIdAndSplitGroupId(tenantId, target.getSplitGroupId())
+                : List.of(target);
+        for (WorkShiftJpaEntity e : toCancel) {
+            e.setStatus("CANCELLED");
+            workShiftRepo.save(e);
+        }
+        return toCancel.stream().map(this::toDomain).toList();
     }
 
     @Override
@@ -140,7 +154,7 @@ class SchedulingPersistenceAdapter implements SchedulingStorePort {
         return new WorkShift(
                 e.getId(), e.getTenantId(), e.getBranchId(), e.getUserId(), e.getShiftTemplateId(),
                 e.getScheduledStartAt(), e.getScheduledEndAt(), e.getStatus(), e.getVersion(), e.getCreatedAt(),
-                e.getSplitGroupId()
+                e.getSplitGroupId(), e.getAssignedPosition()
         );
     }
 

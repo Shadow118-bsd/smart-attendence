@@ -95,6 +95,34 @@ public final class AdminAccessPolicy {
                 || "MANAGER".equals(r);
     }
 
+    /**
+     * Chính sách chọn người để xếp ca:
+     * - Không ai được xếp ca cho Chủ hệ thống (OWNER).
+     * - Quản lý chi nhánh (MANAGER) chỉ được xếp ca cho nhân viên (EMPLOYEE) thuộc chi nhánh
+     *   hoặc cho chính bản thân mình (làm bù ca khi thiếu người).
+     */
+    public static boolean canAssignShiftTo(
+            String actorRole,
+            String actorEmail,
+            String targetRole,
+            String targetEmail) {
+        String tr = norm(targetRole);
+        if ("OWNER".equals(tr)) {
+            return false;
+        }
+        String ar = norm(actorRole);
+        if ("MANAGER".equals(ar)) {
+            if ("EMPLOYEE".equals(tr)) {
+                return true;
+            }
+            return actorEmail != null
+                    && !actorEmail.trim().isEmpty()
+                    && targetEmail != null
+                    && actorEmail.trim().equalsIgnoreCase(targetEmail.trim());
+        }
+        return canManageRoster(ar);
+    }
+
     public static boolean canApproveRequests(String role) {
         String r = norm(role);
         return "OWNER".equals(r)
