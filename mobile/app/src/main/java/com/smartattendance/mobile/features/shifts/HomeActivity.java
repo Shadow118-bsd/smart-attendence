@@ -17,6 +17,7 @@ import com.smartattendance.mobile.core.network.Slice1Api;
 import com.smartattendance.mobile.core.security.SecureSessionManager;
 import com.smartattendance.mobile.core.ui.BottomNavHelper;
 import com.smartattendance.mobile.databinding.ActivityHomeBinding;
+import com.smartattendance.mobile.features.admin.AdminAccessPolicy;
 import com.smartattendance.mobile.features.attendance.AttendanceCorrectionActivity;
 import com.smartattendance.mobile.features.attendance.AttendanceRepository;
 import com.smartattendance.mobile.features.attendance.BreakTempOutActivity;
@@ -152,8 +153,14 @@ public class HomeActivity extends AppCompatActivity {
             binding.tvPayrollTileSub.setText("Lương tháng cố định (Full-time)");
         }
 
-        // Kế toán thấy ngay 2 chức năng cốt lõi (Nhập doanh thu & Làm lương nhân viên) ở màn Trang chủ
+        // Kế toán thấy ngay chức năng cốt lõi ở màn Trang chủ (ẩn Doanh thu khi tổ chức là OFFICE thuần)
         binding.sectionAccountantQuick.setVisibility(isAccountant ? View.VISIBLE : View.GONE);
+        if (isAccountant) {
+            boolean showRevenueShortcut =
+                    AdminAccessPolicy.canAccessRevenueForOrg(upperRole, sessionManager.getOrgType());
+            binding.cardHomeAccountantRevenue.setVisibility(
+                    showRevenueShortcut ? View.VISIBLE : View.GONE);
+        }
         binding.btnOpenAdminHub.setVisibility(hasAdminHub ? View.VISIBLE : View.GONE);
         if (isAccountant) {
             binding.btnOpenAdminHub.setText("Xem tổng quan Kế toán & Nhân sự →");

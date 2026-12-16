@@ -230,7 +230,7 @@ public class IdentityTenantController {
     }
 
     @PutMapping("/users/{userId}/pay-rate")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','ACCOUNTANT')")
+    @PreAuthorize("hasAnyRole('OWNER','HR','ACCOUNTANT')")
     public ResponseEntity<ApiEnvelope<ManagedUserDto>> updateUserPayRate(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID userId,

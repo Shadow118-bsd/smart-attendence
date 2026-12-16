@@ -45,7 +45,7 @@
 * `[Severity: Critical/High/Medium] | [Rule: REQ-xxx / CWE-xxx] | [Evidence: file:line] → [Concrete Remediation]`
 
 ## 6. UI Surfaces & Styling Baseline
-* **Surface `mobile_android` (`bottom-tab-mobile-offline`):** Login / Org Onboarding / Join By Invite (1h), Check-in 3-Factor (SFace ONNX + EC P-256) & E-Ticket, Weekly Shift & Swap, Requests, Violations & 48h Corrections, Timesheets & Payslips (Dual-Mode), Directory & Profile (Read-Only Hourly Rate), Admin Hub (Role-Based Dashboard, Branches, Users & Invites, Split Roster, Payroll LOCKED->PAID, Revenue 3-Tier & Labor Cost, Audit Logs)
+* **Surface `mobile_android` (`bottom-tab-mobile-offline`):** Login / Org Onboarding / Join By Invite (1h), Check-in 3-Factor (SFace ONNX + EC P-256) & E-Ticket, Weekly Shift & Swap, Requests, Violations & 48h Corrections, Timesheets & Payslips (Dual-Mode), Directory & Profile (Read-Only Hourly Rate), Admin Hub (Role-Based Dashboard, Branches, Users & Invites, Split Roster, Work Hours Analytics, Payroll 3-Step LOCKED->PAID, Revenue Charts 3-Tier & Labor Cost, Audit Logs)
 
 <!-- CUSTOM_PROJECT_NOTES_START -->
 <!-- Ghi chú riêng của dự án đặt giữa 2 thẻ này sẽ được giữ nguyên khi chạy bootstrap.py --sync -->

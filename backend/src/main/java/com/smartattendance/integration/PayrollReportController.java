@@ -123,7 +123,7 @@ public class PayrollReportController {
      * để Android & Web Admin cập nhật lại mức lương bằng đúng policyId + version mà không bị 409 conflict.
      */
     @GetMapping("/policies")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','ACCOUNTANT','MANAGER')")
+    @PreAuthorize("hasAnyRole('OWNER','HR','ACCOUNTANT','MANAGER')")
     public ApiEnvelope<List<ActivePolicyAssignmentDto>> getActivePolicyAssignments(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
