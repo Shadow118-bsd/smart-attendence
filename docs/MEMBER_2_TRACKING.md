@@ -2,7 +2,7 @@
 
 > **Owner:** Member 2 (Thanh Khôi) — Backend Core Platform, Multi-Tenant, Scheduling, Approvals, Audit & Android Admin Hub  
 > **Branch:** `Khoi` (đã đồng bộ với `origin/Develop` @ `1d1f99e` và merge `origin/Phuc` @ `17c5633`)  
-> **Status:** ✅ Hoàn thiện toàn bộ nền tảng M2 + **Chuỗi Cà Phê (`CAFE` / `V9`)**, 6-Role RBAC + Maker-Checker, Biểu đồ Doanh thu, Làm lương 3 bước, **Xem giờ công nhân sự (Toàn chuỗi / Từng chi nhánh / Từng nhân sự)** trên Android Studio (`mobile/features/admin/`)  
+> **Status:** ✅ Hoàn thiện toàn bộ nền tảng M2 + **Chuỗi Cà Phê (`CAFE` / `V9–V10`)**, 6-Role RBAC + Maker-Checker, Biểu đồ Doanh thu, Làm lương 3 bước, **Xem giờ công nhân sự**, **Bảng Lịch Ca Tuần (`BranchWeeklyRosterActivity`) + Tùy chỉnh ca + Kiểm tra xung đột real-time & Xóa ca** trên Android Studio (`mobile/features/admin/`)  
 > **Last Updated:** 2026-12-16
 
 ---
@@ -15,10 +15,10 @@ Thành viên 2 chịu trách nhiệm toàn bộ nền tảng lõi Backend, cô l
 |---|---|---|
 | **Backend Core (`shared/`)** | ✅ Done | JWT HS256 (pure Java 17), `SecurityConfig` Deny-by-Default, `RequestIdFilter`, `GlobalExceptionHandler` (scoped M2 + `integration`), `ApiEnvelope`, `ClockConfig` |
 | **5 Domain Modules (`modules/`)** | ✅ Done | `identity_tenant`, `scheduling`, `requests_approvals`, `audit_notifications`, **`cafe_revenue`** (tuân thủ Inward DIP & 9 rule ArchUnit) |
-| **PostgreSQL Schema (`V8` & `V9`)** | ✅ Done | `V8__module2_platform_schema.sql` + **`V9__cafe_chain_operations.sql`** (`branch_invites`, `member_join_logs`, `branch_daily_revenues`, `revenue_change_logs` bất biến bằng DB trigger, `revenue_edit_requests`, `work_shifts.split_group_id`, `users.branch_locked/join_status/hourly_rate/job_title`, `branches.closing_time`) |
+| **PostgreSQL Schema (`V8`, `V9`, `V10`)** | ✅ Done | `V8__module2_platform_schema.sql` + `V9__cafe_chain_operations.sql` (`branch_invites`, `member_join_logs`, `branch_daily_revenues`, `revenue_change_logs` bất biến bằng DB trigger, `revenue_edit_requests`, `work_shifts.split_group_id`, `users.branch_locked/join_status/hourly_rate/job_title`, `branches.closing_time`) + **`V10__work_shift_assigned_position.sql`** (`work_shifts.assigned_position` gán vị trí trực tiếp theo từng ca) |
 | **Tích hợp M2 ↔ M3 (`integration/`)** | ✅ Done | Nối đủ `BiometricPlatformPort`, `AttendanceContextPort` (+ báo thiếu check-out tăng cấp 1 bậc `NV -> QL -> Chủ`), `AttendanceCorrectionWorkflow`, `PayrollAccess`, `PayrollContextPort`, `PayrollQueryPort.locked`, `ManagerLivePresenceController`, `PayrollReportController` (+ `GET /api/v1/payroll/policies`), **`WorkHoursAnalyticsController`** (`GET /api/v1/analytics/work-hours/summary` & `/employees/{id}`) |
 | **Web Admin (`web-admin/`)** | 🗑️ Removed | Đã gỡ bỏ đồng bộ theo nhánh `origin/Phuc` (`17c5633`) vì môn học chấm trực tiếp trên **Android Studio**; toàn bộ tính năng quản trị đã có đầy đủ trên Android App |
-| **Android Admin (`mobile/features/admin/`)** | ✅ Done | Đưa toàn bộ Dashboard theo Role (Doanh thu, Labor Cost %, Chi tiết chi nhánh `Họ tên - Chức danh`, biểu đồ Canvas native), `AdminRevenueActivity` (Ngày/Tuần/Quý + lịch), **`AdminWorkHoursActivity`** (Biểu đồ giờ công toàn chuỗi / từng chi nhánh / từng nhân sự theo Ngày & Tuần + lịch), `AdminPayrollActivity` (3 bước + `LOCKED → PAID`), `JoinByInviteActivity`, Mã mời 1h, Ca gãy 2 khung giờ & 6 phân hệ quản trị xuống Android (0 thư viện ngoài thêm mới) |
+| **Android Admin (`mobile/features/admin/`)** | ✅ Done | Đưa toàn bộ Dashboard theo Role (Doanh thu, Labor Cost %, Chi tiết chi nhánh `Họ tên - Chức danh`, biểu đồ Canvas native), `AdminRevenueActivity` (Ngày/Tuần/Quý + lịch), `AdminWorkHoursActivity` (Biểu đồ giờ công toàn chuỗi / từng chi nhánh / từng nhân sự theo Ngày & Tuần + lịch), `AdminPayrollActivity` (3 bước + `LOCKED → PAID`), **`BranchWeeklyRosterActivity`** (Bảng lịch ca tuần, `Tùy chỉnh ca`, Ca gãy 1 khung giờ tự chỉnh, kiểm tra trùng giờ & khóa thao tác, xóa NV khỏi ca), `JoinByInviteActivity`, Mã mời 1h & các phân hệ quản trị xuống Android (0 thư viện ngoài thêm mới) |
 
 ---
 
@@ -82,7 +82,7 @@ Mọi truy vấn đều lọc cứng theo `tenant_id` trích từ JWT (cấm tin
   - `AdminRevenueActivity` + `RevenueBarChartView` (Canvas thuần, 0 thư viện ngoài) + `RevenueChartAggregator`: Biểu đồ cột doanh thu chồng (`Đã chốt khóa` / `Đang mở`) hỗ trợ chế độ **Theo ngày / Theo tuần / Theo quý**, chọn khoảng **Từ ngày – Đến ngày** kèm **icon lịch (`DatePickerDialog`)** ngay bên cạnh, chạm cột xem chi tiết; `OWNER`/`ADMIN` chỉ xem biểu đồ + `Labor Cost %` + lịch sử + duyệt sửa (ẩn hoàn toàn nút nhập/khóa doanh thu); `ACCOUNTANT` xem biểu đồ chi tiết chỉ doanh thu (ẩn `Labor Cost %`) kèm nút `+ Nhập ngày`, `Chốt khóa`, `Xin sửa`.
   - `AdminBranchesActivity`: Đổi mô hình tổ chức, tạo chi nhánh mới (`closingTime`), cấu hình GPS/Wi-Fi.
   - `AdminUsersActivity`: Lọc vai trò, tạo mã mời 1 giờ, duyệt/từ chối gia nhập, hủy liên kết chi nhánh có lý do, tạo/sửa phân quyền + lương giờ (`hourlyRate`) + chức danh (`jobTitle`) (chặn HR tạo `OWNER`/`ADMIN`), duyệt Reset thiết bị 1:1.
-  - `AdminRosterActivity`: Tạo mẫu ca 6 loại, xếp ca thường & **xếp Ca Gãy 2 khung giờ tùy chỉnh**, báo lỗi trùng ca `409` tiếng Việt rõ ràng.
+  - **Bảng Lịch Ca Tuần & Tùy chỉnh ca (`BranchWeeklyRosterActivity` + `WeeklyRosterMatrixBuilder` + `RosterConflictValidator`):** Gỡ bỏ hoàn toàn màn hình Mẫu ca cũ (`AdminRosterActivity`, `activity_admin_roster.xml`); từ Admin Hub vào thẳng bảng lịch ca tuần dạng ma trận `Ca × Vị trí (Barista / Phục vụ / Thu ngân) × 7 ngày`, hỗ trợ `Tùy chỉnh ca`, Ca gãy 1 khung giờ tự chỉnh, chọn ngày bắt đầu tuần, kiểm tra xung đột real-time, khóa thao tác trước khi mở khung xếp ca và nút `Xóa` đỏ khi chạm 1 lần vào ô ca làm.
   - `AdminPayrollActivity`: Chọn chi nhánh & kỳ tháng, lọc chế độ lương, danh sách nhân sự làm lương kỳ này (kèm nút **`Thiết lập lương`** & **`Chốt lương NV`**), gán chính sách lương + đồng bộ đơn giá giờ (`OWNER`/`ADMIN`/`ACCOUNTANT`), kiểm tra trước (`preview`), chốt & khóa sổ kỳ lương (`Idempotency-Key`), xem báo cáo thực lĩnh.
   - `AdminAuditLogsActivity`: Xem nhật ký kiểm toán 6 trường đã Việt hóa sạch (`REQ-UX-COPY`).
 
@@ -129,14 +129,38 @@ Mọi truy vấn đều lọc cứng theo `tenant_id` trích từ JWT (cấm tin
 - **Cải thiện thông báo lỗi đăng nhập Android (`AuthRepository.java`):**
   - Sử dụng `AdminApiErrorParser.extractMessage(...)` khi đăng nhập gặp mã lỗi `401`/`403`/`409` để hiển thị chính xác lý do tiếng Việt từ Backend (ví dụ lệch thiết bị `403 DEVICE_MISMATCH`, tài khoản chờ duyệt `403 JOIN_PENDING_APPROVAL`) thay vì báo chung *"Hệ thống đang bận. Vui lòng thử lại sau."*
 
+### Nhóm 9: Cập Nhật Mới Nhất (2026-12-16 — Commit `1f2a4aa`) — Bảng Lịch Ca Tuần, Tùy Chỉnh Ca, Kiểm Tra Xung Đột Real-Time & Xóa Ca
+- **Database Migration mới (`V10__work_shift_assigned_position.sql`):**
+  - Bổ sung cột `work_shifts.assigned_position VARCHAR(64)` để gán vị trí làm việc (`Barista`, `Phục vụ`, `Thu ngân`, ...) trực tiếp cho từng ca thay vì ép cứng theo `users.job_title` (cho phép tạo tài khoản không bắt buộc gán vị trí cố định và xếp linh hoạt nhiều vị trí theo ca).
+- **Backend Scheduling (`modules/scheduling/`):**
+  - **Chuẩn hóa khung giờ 4 ca liên tiếp 24h (`CafeDemoSeedEventListener`):** giờ ra ca trước bằng đúng giờ vào ca sau (`Ca Sáng 06:00–11:30`, `Ca Chiều 11:30–17:00`, `Ca Tối 17:00–22:00`, `Ca Đêm (+30%) 22:00–06:00`, `Ca Gãy (Tùy chọn) 09:00–13:00`), tránh chồng lấn giữa các ca kế tiếp.
+  - **Phân quyền xếp ca (`SchedulingService.enforceShiftAssigneePolicy`):** chặn xếp ca cho `OWNER` (`403`); giới hạn `MANAGER` chỉ được xếp ca cho `EMPLOYEE` thuộc chi nhánh mình hoặc tự xếp bù cho chính mình (`403` nếu chọn `ACCOUNTANT`, `HR`, `ADMIN` hoặc nhân sự chi nhánh khác).
+  - **Mở quyền xem lịch ca tuần cho mọi vai trò (`GET /api/v1/branches/{branchId}/shifts`, `GET /api/v1/shifts/templates`):** đổi sang `isAuthenticated()` kèm Tenant + Branch ABAC, lọc bỏ các ca đã `CANCELLED`.
+  - **Hỗ trợ tùy chỉnh ca trong `POST /api/v1/shifts/roster/bulk`:** bổ sung các cờ `allowMultiPositionSameShift`, `maxPositionsPerShift` (`2..5`), `allowMultiEmployeeSamePosition` (trả `409 POSITION_OCCUPIED` khi tắt và vị trí đã có người); luôn chặn tuyệt đối mọi trường hợp chồng lấn khung giờ một phần hoặc chéo ca (ví dụ `06:30–14:30` vs `09:00–15:00` → `409 SHIFT_OVERLAP`).
+  - **Xóa nhân viên khỏi ca (`DELETE /api/v1/shifts/{shiftId}`):** cho phép `OWNER`/`ADMIN`/`HR`/`MANAGER` (kèm Branch ABAC) hủy ca `SCHEDULED` (từ chối `ACTIVE`/`COMPLETED` với `422`), đánh dấu `CANCELLED` (kể cả toàn bộ `split_group_id` nếu là ca gãy) và ghi Audit Log `WORK_SHIFT_CANCELLED`.
+- **Android Studio (`BranchWeeklyRosterActivity`, `WeeklyRosterMatrixBuilder`, `RosterConflictValidator`, `activity_branch_weekly_roster.xml`):**
+  - **Gỡ bỏ tab & màn hình Mẫu ca cũ:** xóa `AdminRosterActivity.java`, `activity_admin_roster.xml` và khai báo trong `AndroidManifest.xml`; từ thẻ **`Xếp ca & Lịch tuần`** ở `AdminHubActivity` đi thẳng vào bảng lịch ca tuần (`BranchWeeklyRosterActivity`).
+  - **Ma trận Lịch Ca Tuần (`WeeklyRosterMatrixBuilder`):**
+    - Hiển thị 4 ca chuẩn 24h liên tiếp (`CA SÁNG`, `CA CHIỀU`, `CA TỐI`, `CA ĐÊM`) + **`CA GÃY (Tùy chọn)`** (1 khung giờ duy nhất `4.0h | 09:00-13:00 ✎` cho mỗi vị trí, chạm vào ô thời gian để tự chỉnh giờ vào/ra).
+    - Chỉ giữ 3 vị trí vận hành (`Barista`, `Phục vụ`, `Thu ngân` — loại bỏ `Quản lý cửa hàng`); các ô cố định (tên ca, ngày/thứ, tổng ca/giờ) không tương tác; cộng dồn tổng giờ thông minh không tính đúp khi 1 nhân viên đảm nhận nhiều vị trí cùng khung giờ.
+    - Chạm vào khoảng ngày giữa 2 nút mũi tên (ví dụ `14/12/2026 – 20/12/2026 ▾`) mở danh sách chọn nhanh các ngày Thứ 2 bắt đầu tuần (39 tuần) + `DatePickerDialog`.
+  - **Nút `Tùy chỉnh ca` (lưu riêng theo từng chi nhánh):**
+    - Checkbox 1: **`1 nhân viên làm nhiều vị trí 1 ca`** (khi bật mới hiện ô chọn **`Cho phép làm tối đa bao nhiêu vị trí:`** `2 vị trí` / `3 vị trí`).
+    - Checkbox 2: **`1 nhân viên làm nhiều ca 1 ngày`**.
+    - Checkbox 3: **`Nhiều nhân viên 1 vị trí`**.
+  - **Khóa thao tác theo cài đặt & Kiểm tra xung đột real-time (`RosterConflictValidator`):**
+    - **Kiểm tra trước khi mở khung xếp ca (`checkCellCanAcceptNewAssignment`):** khi tắt `Nhiều nhân viên 1 vị trí` mà nhấn đúp vào ô đã có nhân viên sẽ lập tức khóa thao tác và hiện thông báo đã có nhân viên trong ca (hướng dẫn chạm 1 lần → bấm **`Xóa`** trước khi thêm người mới, hoặc bật tùy chỉnh).
+    - **Kiểm tra real-time & focus đúng ô điền sau:** dù điền tên nhân viên trước rồi sửa khung giờ, hay sửa khung giờ trước rồi chọn nhân viên, khi phát hiện trùng giờ/vi phạm cài đặt sẽ tô viền đỏ (`bg_banner_danger`), hiển thị lỗi ngay dưới ô điền sau, tự động focus vào ô đó và khóa nút **`Xếp vào ca`**.
+  - **Xóa nhân viên khỏi ca:** chạm **1 lần** vào ô đã có nhân viên sẽ hiện hộp thoại chi tiết ca kèm nút **`Xóa`** màu đỏ ở bên phải (nếu ô có nhiều nhân viên thì mỗi dòng có nút **`Xóa`** đỏ riêng), gọi `DELETE /api/v1/shifts/{shiftId}` và cập nhật bảng lịch ngay lập tức.
+
 ---
 
 ## 4. Kết Quả Kiểm Chứng Đã Chạy Thực Tế
 
 | Hạng mục | Lệnh / Môi trường kiểm chứng | Kết quả |
 |---|---|---|
-| **Backend (M2 + M3 + `cafe_revenue` + `WorkHoursAnalytics` + RBAC Manager)** | `mvn clean verify` trên PostgreSQL 16.6 thật (`M3_TEST_POSTGRES_URL`, Flyway `V1..V9`, `CafeChainOperationsIntegrationTest` gồm cả step 10 kiểm thử API giờ công & step 11 kiểm thử tiêu cực `MANAGER` bị `403` khi nhập doanh thu / xem doanh thu chi nhánh khác / xem giờ công Kế toán, `Module2AndM3IntegrationTest`, `M3PostgresTest`, toàn bộ M3 Payroll Postgres tests, `BranchInvitePolicyTest`, `RevenuePolicyTest`, 9 `Module2ArchitectureTest`, 6 `ModuleBoundaryArchitectureTest`, unit & `dev-stub`) | **✅ 135 / 135 PASS** (`0` failures, `0` errors, `0` skipped) |
-| **Android Studio (`mobile/`)** | `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug --no-daemon` (`AdminModule2MobileTest` gồm unit test `WorkHoursChartAggregator`, `RevenueChartAggregator` & ma trận RBAC 6 vai trò mới) + QA trực tiếp trên Emulator `emulator-5554` cho cả **`ACCOUNTANT`** (7 màn hình giờ công & biểu đồ Ngày/Tuần + `DatePickerDialog`) và **`MANAGER`** (4 màn hình: Dashboard Manager, `Giờ công & Hệ số lương NV` chỉ hiện 2 NV Quận 1 không có Kế toán, `Xem giờ công nhân sự` chỉ hiện CN Quận 1 & 2 NV, `Doanh thu chi nhánh (Chỉ xem)` không có nút nhập & chỉ có chip CN Quận 1) | **✅ Unit Tests, `lintDebug` & `assembleDebug` PASS**, **0 crash** trên Emulator |
+| **Backend (M2 + M3 + `cafe_revenue` + `WorkHoursAnalytics` + Scheduling `V10` & RBAC)** | `mvn test` trên PostgreSQL 16.6 thật (`M3_TEST_POSTGRES_URL`, Flyway `V1..V10`, `CafeChainOperationsIntegrationTest` steps 1–15 gồm cả phân quyền xếp ca Manager, vị trí theo ca `assignedPosition`, ca 24h liên tiếp, tùy chỉnh nhiều vị trí/nhiều NV, chặn chồng lấn `409 SHIFT_OVERLAP`, xóa ca `DELETE /shifts/{id}`, `Module2AndM3IntegrationTest`, `M3PostgresTest`, toàn bộ M3 Payroll Postgres tests, `BranchInvitePolicyTest`, `RevenuePolicyTest`, 9 `Module2ArchitectureTest`, 6 `ModuleBoundaryArchitectureTest`, unit & `dev-stub`) | **✅ 135 / 135 PASS** (`0` failures, `0` errors, `0` skipped) |
+| **Android Studio (`mobile/`)** | `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug --no-daemon` (`AdminModule2MobileTest` gồm unit test `WeeklyRosterMatrixBuilder`, `RosterConflictValidator` đủ kịch bản pre-check lock / overlap / 3 checkbox tùy chỉnh, `WorkHoursChartAggregator`, `RevenueChartAggregator` & ma trận RBAC 6 vai trò) + QA trực tiếp trên Emulator `emulator-5554` cho `ACCOUNTANT` và `MANAGER` (bảng lịch ca tuần 24h, `Tùy chỉnh ca`, khóa thao tác ô đã có NV, chạm 1 lần → `Xóa` → mở khóa xếp ca mới, focus lỗi điền sau cho cả 2 thứ tự) | **✅ Unit Tests, `lintDebug` & `assembleDebug` PASS**, **0 crash** trên Emulator |
 | **Kiểm soát phạm vi & bảo mật** | Không thêm thư viện ngoài mới (`pom.xml`, `build.gradle` giữ nguyên); `WorkHoursAnalyticsController` chỉ gọi module `contracts/`; 15/15 rule ArchUnit PASS | **✅ Đúng kiến trúc & phạm vi** |
 
 ---
