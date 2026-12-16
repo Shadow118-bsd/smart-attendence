@@ -186,11 +186,14 @@ public class WorkHoursAnalyticsController {
         Map<UUID, String> branchNames = visibleBranches.stream()
                 .collect(Collectors.toMap(BranchSummaryDto::id, BranchSummaryDto::name, (a, b) -> a));
 
+        boolean isManager = "MANAGER".equalsIgnoreCase(principal.role());
         List<UserIdentityDto> activeUsers = identityPort.findActiveUsersByTenant(tenantId).stream()
                 .filter(u -> !"OWNER".equalsIgnoreCase(u.role()))
+                .filter(u -> !isManager || "EMPLOYEE".equalsIgnoreCase(u.role()))
                 .filter(u -> u.defaultBranchId() != null && visibleBranchIds.contains(u.defaultBranchId()))
                 .sorted(Comparator.comparing(UserIdentityDto::fullName))
                 .toList();
+        Set<UUID> visibleUserIds = activeUsers.stream().map(UserIdentityDto::id).collect(Collectors.toSet());
 
         Map<UUID, Long> staffCountByBranch = activeUsers.stream()
                 .collect(Collectors.groupingBy(UserIdentityDto::defaultBranchId, Collectors.counting()));
@@ -228,6 +231,7 @@ public class WorkHoursAnalyticsController {
         for (BranchSummaryDto b : visibleBranches) {
             HoursAcc bAcc = branchAccMap.get(b.id());
             for (RosterPairDto shift : shiftsByBranch.getOrDefault(b.id(), List.of())) {
+                if (isManager && !visibleUserIds.contains(shift.userId())) continue;
                 LocalDate workDate = shift.startsAt().atZone(zone).toLocalDate();
                 if (workDate.isBefore(start) || workDate.isAfter(end)) continue;
 
@@ -330,6 +334,12 @@ public class WorkHoursAnalyticsController {
                 .orElseThrow(() -> AppException.notFound("USER_NOT_FOUND", "Không tìm thấy nhân sự."));
 
         if (!principal.isTenantWide()) {
+            if (!"EMPLOYEE".equalsIgnoreCase(employee.role())) {
+                throw AppException.forbidden(
+                        "FORBIDDEN",
+                        "Quản lý chi nhánh chỉ được xem giờ công của nhân viên thuộc chi nhánh phụ trách."
+                );
+            }
             if (employee.defaultBranchId() == null
                     || !identityPort.canAccessBranch(tenantId, principal.role(), principal.defaultBranchId(), employee.defaultBranchId())) {
                 throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Bạn không có quyền xem giờ công của nhân sự ngoài chi nhánh phụ trách.");

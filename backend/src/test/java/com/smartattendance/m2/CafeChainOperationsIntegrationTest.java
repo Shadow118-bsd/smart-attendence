@@ -322,26 +322,46 @@ class CafeChainOperationsIntegrationTest {
         JsonNode users = getJson("/api/v1/users", ownerToken, 200);
         String accEmail = null;
         String accId = null;
+        String mgrEmail = null;
         String baristaId = null;
         for (JsonNode u : users.at("/data")) {
             if ("ACCOUNTANT".equals(u.path("role").asText())) {
                 accEmail = u.path("email").asText();
                 accId = u.path("id").asText();
+            } else if ("MANAGER".equals(u.path("role").asText()) && mgrEmail == null) {
+                mgrEmail = u.path("email").asText();
             } else if ("EMPLOYEE".equals(u.path("role").asText()) && baristaId == null) {
                 baristaId = u.path("id").asText();
             }
         }
         String accToken = loginToken(accEmail, "123456");
+        String mgrToken = loginToken(mgrEmail, "123456");
+
+        JsonNode allBranches = getJson("/api/v1/branches", ownerToken, 200);
+        String branch2Id = null;
+        for (JsonNode b : allBranches.at("/data")) {
+            if (!branch1Id.equals(b.path("id").asText())) {
+                branch2Id = b.path("id").asText();
+                break;
+            }
+        }
 
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
 
-        // 0. Owner MUST NOT be allowed to input revenue (403 FORBIDDEN)
+        // 0. Owner & Manager MUST NOT be allowed to input revenue (403 FORBIDDEN)
         postJson("/api/v1/revenues", ownerToken, Map.of(
                 "branchId", branch1Id,
                 "revenueDate", today.toString(),
                 "totalRevenue", 12500000,
                 "orderCount", 210,
                 "note", "Owner không được phép nhập doanh thu"
+        ), 403);
+        postJson("/api/v1/revenues", mgrToken, Map.of(
+                "branchId", branch1Id,
+                "revenueDate", today.toString(),
+                "totalRevenue", 12500000,
+                "orderCount", 210,
+                "note", "Manager không được phép nhập doanh thu"
         ), 403);
 
         // 1. Accountant enters OPEN daily revenue & updates it freely
@@ -592,6 +612,30 @@ class CafeChainOperationsIntegrationTest {
         assertThat(whEmp.at("/data/totalOtMinutes").asInt()).isEqualTo(30);
         assertThat(whEmp.at("/data/dailySeries").size()).isEqualTo(1);
         assertThat(whEmp.at("/data/sessions").size()).isEqualTo(1);
+
+        // 11. Manager RBAC & Branch ABAC isolation:
+        //     - Manager CANNOT view another branch's revenue (403)
+        //     - Manager CAN view read-only revenue of own branch ONLY (laborCost HIDDEN)
+        //     - Manager CANNOT view Accountant's work hours (403) or see Accountant in branch work-hours/policies
+        if (branch2Id != null) {
+            getJson("/api/v1/revenues/summary?from=" + today.minusDays(7) + "&to=" + today + "&branchId=" + branch2Id, mgrToken, 403);
+        }
+        JsonNode mgrRevOwn = getJson("/api/v1/revenues/summary?from=" + today.minusDays(7) + "&to=" + today, mgrToken, 200);
+        assertThat(mgrRevOwn.at("/data/branches").size()).isEqualTo(1);
+        assertThat(mgrRevOwn.at("/data/branches/0/branchId").asText()).isEqualTo(branch1Id);
+        assertThat(mgrRevOwn.at("/data/laborCostStatus").asText()).isEqualTo("HIDDEN");
+
+        getJson("/api/v1/analytics/work-hours/employees/" + accId + "?from=" + today.minusDays(7) + "&to=" + today, mgrToken, 403);
+        JsonNode mgrWh = getJson("/api/v1/analytics/work-hours/summary?from=" + today.minusDays(7) + "&to=" + today, mgrToken, 200);
+        assertThat(mgrWh.at("/data/branches").size()).isEqualTo(1);
+        for (JsonNode empRow : mgrWh.at("/data/employees")) {
+            assertThat(empRow.path("role").asText()).isEqualTo("EMPLOYEE");
+            assertThat(empRow.path("employeeId").asText()).isNotEqualTo(accId);
+        }
+        JsonNode mgrPolicies = getJson("/api/v1/payroll/policies?from=" + periodStart + "&to=" + periodEnd, mgrToken, 200);
+        for (JsonNode pol : mgrPolicies.at("/data")) {
+            assertThat(pol.path("employeeId").asText()).isNotEqualTo(accId);
+        }
     }
 
     private String loginToken(String email, String password) throws Exception {

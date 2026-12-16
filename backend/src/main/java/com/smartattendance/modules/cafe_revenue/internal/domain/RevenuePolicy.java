@@ -20,7 +20,7 @@ public final class RevenuePolicy {
     private static final Set<String> REVENUE_VIEWERS = Set.of("ACCOUNTANT", "OWNER", "MANAGER");
     private static final Set<String> REVENUE_MANAGERS = Set.of("ACCOUNTANT", "OWNER");
     private static final Set<String> REVENUE_INPUTTERS = Set.of("ACCOUNTANT");
-    private static final Set<String> OPEN_REVENUE_SUBMITTERS = Set.of("ACCOUNTANT", "MANAGER");
+    private static final Set<String> OPEN_REVENUE_SUBMITTERS = Set.of("ACCOUNTANT");
     private static final Set<String> OWNER_APPROVERS = Set.of("OWNER");
 
     private RevenuePolicy() {}

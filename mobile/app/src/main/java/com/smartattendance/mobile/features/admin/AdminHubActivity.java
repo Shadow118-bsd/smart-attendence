@@ -126,11 +126,15 @@ public class AdminHubActivity extends AppCompatActivity {
             binding.cardAdminRevenue.setVisibility(canRevenue ? View.VISIBLE : View.GONE);
             if (canRevenue) {
                 binding.tvCardRevenueTitle.setText(
-                        canLabor ? "Chi tiết Doanh thu & Labor Cost" : "Sổ Doanh thu chi nhánh Cafe");
+                        canLabor ? "Chi tiết Doanh thu & Labor Cost" : "Doanh thu chi nhánh (Chỉ xem)");
                 binding.tvCardRevenueSub.setText(
                         canLabor
                                 ? "Biểu đồ ngày/tuần/quý, duyệt sửa & đối soát công"
-                                : "Biểu đồ & ghi nhận doanh thu chi nhánh phụ trách");
+                                : "Xem biểu đồ doanh thu chi nhánh phụ trách (không nhập)");
+            }
+            if ("MANAGER".equalsIgnoreCase(role)) {
+                binding.tvCardPayrollTitle.setText("Giờ công & Hệ số lương NV");
+                binding.tvCardPayrollSub.setText("Xem đơn giá, hệ số lương & kiểm tra công chi nhánh");
             }
             binding.cardAdminApprovals.setVisibility(
                     AdminAccessPolicy.canApproveRequests(role) ? View.VISIBLE : View.GONE);

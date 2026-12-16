@@ -29,7 +29,7 @@ public class CafeRevenueController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','MANAGER')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<ApiEnvelope<DailyRevenueDto>> upsertDailyRevenue(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @Valid @RequestBody UpsertRevenueRequest req

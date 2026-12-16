@@ -70,13 +70,16 @@ public class AdminModule2MobileTest {
         assertFalse(AdminAccessPolicy.canRunPayroll("HR"));
         assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("HR"));
 
-        // MANAGER can approve device reset, manage branch invites, roster, preview payroll & submit OPEN Cafe revenue
+        // MANAGER can approve device reset, manage branch invites, roster, preview branch EMPLOYEE payroll & view own branch revenue read-only (NO revenue input!)
         assertTrue(AdminAccessPolicy.canApproveDeviceReset("MANAGER"));
         assertTrue(AdminAccessPolicy.canManageBranchInvites("MANAGER"));
         assertTrue(AdminAccessPolicy.canManageRoster("MANAGER"));
         assertTrue(AdminAccessPolicy.canPreviewPayroll("MANAGER"));
         assertFalse(AdminAccessPolicy.canRunPayroll("MANAGER"));
-        assertTrue(AdminAccessPolicy.canSubmitOpenRevenue("MANAGER"));
+        assertTrue(AdminAccessPolicy.canViewRevenue("MANAGER"));
+        assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("MANAGER"));
+        assertFalse(AdminAccessPolicy.canInputRevenue("MANAGER"));
+        assertFalse(AdminAccessPolicy.canViewLaborCost("MANAGER"));
         assertFalse(AdminAccessPolicy.canManageRevenue("MANAGER"));
         assertFalse(AdminAccessPolicy.canCreateOrEditUsers("MANAGER"));
         assertFalse(AdminAccessPolicy.canManagePayPolicies("MANAGER"));
@@ -101,7 +104,7 @@ public class AdminModule2MobileTest {
         assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("OWNER"));
         assertTrue(AdminAccessPolicy.canInputRevenue("ACCOUNTANT"));
         assertTrue(AdminAccessPolicy.canSubmitOpenRevenue("ACCOUNTANT"));
-        assertTrue(AdminAccessPolicy.canSubmitOpenRevenue("MANAGER"));
+        assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("MANAGER"));
         assertTrue(AdminAccessPolicy.canViewLaborCost("OWNER"));
         assertFalse(AdminAccessPolicy.canViewLaborCost("ADMIN"));
         assertFalse(AdminAccessPolicy.canViewLaborCost("ACCOUNTANT"));

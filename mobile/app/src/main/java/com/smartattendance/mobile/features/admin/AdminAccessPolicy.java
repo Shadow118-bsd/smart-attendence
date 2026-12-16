@@ -123,10 +123,9 @@ public final class AdminAccessPolicy {
         return "ACCOUNTANT".equals(norm(role));
     }
 
-    /** Kế toán & Quản lý chi nhánh Cafe: nhập / cập nhật sổ doanh thu OPEN (OWNER KHÔNG được nhập). */
+    /** Chỉ Kế toán được phép nhập / cập nhật sổ doanh thu OPEN (OWNER và MANAGER KHÔNG được nhập). */
     public static boolean canSubmitOpenRevenue(String role) {
-        String r = norm(role);
-        return "ACCOUNTANT".equals(r) || "MANAGER".equals(r);
+        return "ACCOUNTANT".equals(norm(role));
     }
 
     /** Chỉ Chủ hệ thống (OWNER) xem chỉ số Labor Cost %. Kế toán chỉ xem chi tiết doanh thu. */

@@ -90,11 +90,26 @@ public class AdminPayrollActivity extends AppCompatActivity {
             finish();
             return;
         }
+        boolean canRun = AdminAccessPolicy.canRunPayroll(actorRole);
+        boolean isManager = "MANAGER".equalsIgnoreCase(actorRole);
         binding.btnBackAdminPayroll.setOnClickListener(v -> finish());
-        binding.btnPayrollLockRun.setVisibility(
-                AdminAccessPolicy.canRunPayroll(actorRole) ? View.VISIBLE : View.GONE);
-        binding.tvPayrollMakerCheckerNotice.setVisibility(
-                AdminAccessPolicy.canRunPayroll(actorRole) ? View.GONE : View.VISIBLE);
+        binding.btnPayrollLockRun.setVisibility(canRun ? View.VISIBLE : View.GONE);
+        binding.tvPayrollMakerCheckerNotice.setVisibility(canRun ? View.GONE : View.VISIBLE);
+        if (isManager) {
+            binding.tvPayrollHeaderTitle.setText("Giờ công & Hệ số lương NV");
+            binding.tvPayrollHeaderSubtitle.setText("Chỉ xem đơn giá, hệ số lương & kiểm tra công nhân viên chi nhánh");
+            binding.tvPayrollStep1Banner.setText(
+                    "Chế độ chỉ xem (Quản lý chi nhánh): Bạn chỉ xem được đơn giá giờ, hệ số lương và kiểm tra công của nhân viên thuộc chi nhánh mình phụ trách. Kế toán phụ trách cài lương và chốt sổ.");
+            binding.btnGoToStepCheck.setText("Sang Bước 2: Kiểm tra giờ công chi nhánh →");
+            binding.tvPayrollRunsTitle.setVisibility(View.GONE);
+            binding.containerPayrollRuns.setVisibility(View.GONE);
+        } else if (!canRun) {
+            binding.tvPayrollHeaderTitle.setText("Kiểm tra công & Hệ số lương");
+            binding.tvPayrollHeaderSubtitle.setText("Xem chính sách lương & kiểm tra công trước khi Kế toán chốt sổ");
+            binding.tvPayrollStep1Banner.setText(
+                    "Chế độ xem & rà soát (Maker–Checker): Bạn có thể xem mức lương đang áp dụng và quét kiểm tra công; Kế toán hoặc Chủ hệ thống thực hiện cài lương & chốt sổ.");
+            binding.btnGoToStepCheck.setText("Sang Bước 2: Kiểm tra giờ công →");
+        }
 
         binding.btnPrevMonth.setOnClickListener(
                 v -> {
@@ -225,7 +240,9 @@ public class AdminPayrollActivity extends AppCompatActivity {
         binding.btnPayrollLockRun.setText("Chốt & Khóa sổ kỳ lương " + currentMonth.toString());
         loadUsers();
         loadActivePolicies();
-        loadPayrollRuns();
+        if (AdminAccessPolicy.canSwitchAllBranches(actorRole)) {
+            loadPayrollRuns();
+        }
         loadReports();
         if (activeStep == STEP_CHECK) {
             runPreview();
@@ -520,11 +537,14 @@ public class AdminPayrollActivity extends AppCompatActivity {
     }
 
     private List<AdminPlatformApi.ManagedUserDto> eligibleStaff() {
+        boolean isManager = "MANAGER".equalsIgnoreCase(actorRole);
         List<AdminPlatformApi.ManagedUserDto> list = new ArrayList<>();
         for (AdminPlatformApi.ManagedUserDto u : users) {
-            if (u.active && !"OWNER".equalsIgnoreCase(u.role)) {
-                list.add(u);
-            }
+            if (!u.active) continue;
+            if ("OWNER".equalsIgnoreCase(u.role)) continue;
+            // Quản lý chi nhánh CHỈ xem được nhân viên (EMPLOYEE) thuộc chi nhánh mình, KHÔNG thấy Kế toán / HR / Admin / Quản lý khác
+            if (isManager && !"EMPLOYEE".equalsIgnoreCase(u.role)) continue;
+            list.add(u);
         }
         return list;
     }
@@ -535,15 +555,17 @@ public class AdminPayrollActivity extends AppCompatActivity {
         for (AdminPlatformApi.ManagedUserDto u : staff) {
             if (activePolicies.containsKey(u.id)) configured++;
         }
+        boolean canPolicy = AdminAccessPolicy.canManagePayPolicies(actorRole);
         binding.tvPayrollProgressSummary.setText(
-                "Đã cài lương: "
+                (canPolicy ? "Đã cài lương: " : "Nhân viên chi nhánh có mức lương: ")
                         + configured
                         + "/"
                         + staff.size()
                         + " NV  •  Đã chốt sổ: "
                         + allReports.size()
                         + " phiếu");
-        binding.tabStepSetup.setText("1. Cài lương (" + configured + "/" + staff.size() + ")");
+        binding.tabStepSetup.setText(
+                (canPolicy ? "1. Cài lương (" : "1. Hệ số lương (") + configured + "/" + staff.size() + ")");
         binding.tabStepDone.setText("3. Đã chốt (" + allReports.size() + ")");
     }
 

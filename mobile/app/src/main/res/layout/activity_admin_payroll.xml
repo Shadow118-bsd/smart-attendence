@@ -33,6 +33,7 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/tvPayrollHeaderTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Làm lương nhân viên"
@@ -41,6 +42,7 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvPayrollHeaderSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="3 bước đơn giản: Cài lương → Kiểm tra → Chốt sổ"
@@ -213,6 +215,7 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvPayrollStep1Banner"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_banner_teal"

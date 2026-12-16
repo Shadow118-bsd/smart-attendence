@@ -70,19 +70,11 @@ public class CafeRevenueService {
 
     @Transactional(noRollbackFor = AppException.class)
     public DailyRevenueDto upsertDailyRevenue(AuthenticatedPrincipal principal, UpsertRevenueRequest req) {
-        if (!RevenuePolicy.canSubmitOpenRevenue(principal.role())) {
-            throw AppException.forbidden("FORBIDDEN", "Chỉ Kế toán hoặc Quản lý chi nhánh Cafe mới có quyền nhập và cập nhật doanh thu ngày.");
+        if (!RevenuePolicy.canInputRevenue(principal.role())) {
+            throw AppException.forbidden("FORBIDDEN", "Chỉ Kế toán mới có quyền nhập và cập nhật doanh thu ngày.");
         }
         BranchSummaryDto branch = identityPort.findBranchById(principal.tenantId(), req.branchId())
                 .orElseThrow(() -> AppException.notFound("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh."));
-        if ("MANAGER".equalsIgnoreCase(principal.role())) {
-            if (principal.defaultBranchId() == null || !principal.defaultBranchId().equals(req.branchId())) {
-                throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Quản lý chi nhánh chỉ được nhập doanh thu cho chi nhánh phụ trách.");
-            }
-            if (!"CAFE".equalsIgnoreCase(branch.branchType())) {
-                throw AppException.badRequest("BRANCH_NOT_CAFE", "Chỉ chi nhánh mô hình Quán Cafe mới hỗ trợ nhập sổ doanh thu ngày.");
-            }
-        }
 
         Instant now = Instant.now(clock);
         LocalDate today = todayForTenant(principal.tenantId());
