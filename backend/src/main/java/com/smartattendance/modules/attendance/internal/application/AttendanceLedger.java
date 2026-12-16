@@ -26,7 +26,7 @@ public interface AttendanceLedger {
 
     /** Time already recorded as breaks or authorized temp-out, plus any interval still open. */
     default int nonWorkMinutes(UUID tenant, AttendanceSession session, Instant checkOut) {
-        return nonWorkMinutes(tenant, session, checkOut, session.checkIn());
+        return nonWorkMinutes(tenant, session, checkOut, session.regularStart(session.checkIn()));
     }
     int nonWorkMinutes(UUID tenant, AttendanceSession session, Instant checkOut, Instant checkIn);
     Optional<GeofenceNotice> updateGeofenceAlert(UUID tenant, UUID session, UUID eventId, Instant capturedAt);

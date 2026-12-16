@@ -14,7 +14,9 @@ android {
         buildConfigField 'String', 'API_BASE_URL', groovy.json.JsonOutput.toJson(apiUrl)
         versionCode 1
         versionName "2.0.0"
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner(providers.gradleProperty("checkInUiTest").isPresent()
+                ? "com.smartattendance.mobile.features.attendance.CheckInUiTest"
+                : "androidx.test.runner.AndroidJUnitRunner")
     }
 
     buildTypes {

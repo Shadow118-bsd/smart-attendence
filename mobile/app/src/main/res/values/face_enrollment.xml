@@ -1,0 +1,28 @@
+<resources>
+    <string name="face_enroll_eye_progress">Tiến độ xác nhận mở mắt</string>
+    <string name="face_enroll_slow_camera">Giữ máy ổn định và nhìn thẳng. Camera đang thu thêm hình ảnh.</string>
+    <string name="face_enroll_hold_eyes">Đang xác nhận khuôn mặt. Giữ mắt mở thêm một chút.</string>
+    <string name="face_enroll_open_eyes">Nhìn thẳng vào camera và giữ cả hai mắt mở trong giây lát.</string>
+    <string name="face_enroll_unclear_eyes">Đừng che mắt. Nếu đeo kính, hãy tránh ánh sáng phản chiếu trên kính.</string>
+    <string name="face_enroll_restart">Lượt quét bị gián đoạn. Nhìn thẳng để tự động bắt đầu lại từ bước 1.</string>
+    <string name="face_enroll_first_prepare">Chọn nền trống, đủ sáng. Tránh ảnh chân dung, màn hình và người phía sau.</string>
+    <string name="face_enroll_background">Có thêm khuôn mặt trong khung. Tránh ảnh chân dung, màn hình hoặc người phía sau. Camera vẫn đang quét.</string>
+    <string name="face_enroll_multiple">Chỉ để mặt bạn trong khung. Kiểm tra cả ảnh chân dung phía sau. Camera vẫn đang quét.</string>
+    <string name="face_enroll_registered">Đã đăng ký</string>
+    <string name="face_enroll_back">Quay lại</string>
+    <string name="face_enroll_title">Đăng ký khuôn mặt mẫu</string>
+    <string name="face_enroll_ready">Chuẩn bị</string>
+    <string name="face_enroll_position">Giữ điện thoại ngang tầm mắt</string>
+    <string name="face_enroll_prepare">Chọn nơi đủ sáng, không che mặt và chỉ để một người trong khung.</string>
+    <string name="face_enroll_privacy">Dữ liệu khuôn mặt được mã hóa an toàn và chỉ dùng để xác thực khi bạn chấm công.</string>
+    <string name="face_enroll_checking">Đang kiểm tra hồ sơ…</string>
+    <string name="face_enroll_step">Bước %1$d/4</string>
+    <string name="face_enroll_saving">Đang lưu…</string>
+    <string name="face_enroll_complete">Hoàn tất</string>
+    <string name="face_enroll_saved">Bạn có thể dùng khuôn mặt để chấm công.</string>
+    <string name="face_enroll_saving_title">Đang lưu</string>
+    <string name="face_enroll_done">Đã quét đủ bốn bước.</string>
+    <string name="face_enroll_align">Đặt mặt giữa khung và nhìn thẳng. Khi bạn giữ yên, ứng dụng sẽ tự bắt đầu từ bước 1.</string>
+    <string name="face_enroll_help">Chọn nền trống, đủ sáng. Giữ máy ngang mắt và chỉ quay đầu nhẹ theo mũi tên.</string>
+    <string name="face_enroll_steady">Giữ điện thoại cố định. Làm theo hướng dẫn phía trên.</string>
+</resources>

@@ -81,6 +81,28 @@ class AttendancePolicyTest {
         assertThat(disabled.transition(Event.HEARTBEAT, breakStart, false, 0).status()).isEqualTo(Status.PRESENT);
     }
 
+    @Test
+    void earliestCaptureIsInclusiveEvenWhenSyncedLater() {
+        Instant earliest = start.minusSeconds(900);
+        AttendanceChecks.timely(start.plusSeconds(3600), earliest.minusMillis(1), end);
+        assertThatThrownBy(() -> openAt(earliest.minusSeconds(1))).hasMessage("CHECK_IN_TOO_EARLY");
+        assertThatThrownBy(() -> openAt(earliest.minusMillis(1))).hasMessage("CHECK_IN_TOO_EARLY");
+        for (Instant capture : java.util.List.of(earliest, earliest.plusMillis(1), start.minusSeconds(600), start)) {
+            var session = openAt(capture);
+            assertThat(session.checkIn()).isEqualTo(capture);
+            assertThat(session.transition(Event.CHECK_OUT, end, true, 0).workedMinutes()).isEqualTo(480);
+        }
+        assertThat(openAt(start.plusSeconds(600)).transition(Event.CHECK_OUT, end, true, 0).workedMinutes())
+                .isEqualTo(470);
+        assertThat(openAt(earliest).transition(Event.CHECK_OUT, start.minusSeconds(60), true, 0).workedMinutes())
+                .isZero();
+    }
+
+    private AttendanceSession openAt(Instant capture) {
+        return AttendanceSession.open(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                start, end, "NONE", null, true, capture);
+    }
+
     private AttendanceSession session() {
         return AttendanceSession.open(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 start, end, "FLEXIBLE_DURATION", null, true, start);

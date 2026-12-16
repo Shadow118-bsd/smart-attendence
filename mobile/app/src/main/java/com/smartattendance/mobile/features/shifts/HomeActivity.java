@@ -196,6 +196,18 @@ public class HomeActivity extends AppCompatActivity {
                     if (isCurrentlyCheckedIn()) {
                         performCheckOut();
                     } else {
+                        if (selectedShift != null) {
+                            var opensAt = com.smartattendance.mobile.features.attendance.CheckInWindow
+                                    .opensAt(selectedShift.scheduledStartAt);
+                            if (opensAt != null && java.time.Instant.now().isBefore(opensAt)) {
+                                String time = java.time.format.DateTimeFormatter.ofPattern("HH:mm, dd/MM")
+                                        .withZone(java.time.ZoneId.systemDefault()).format(opensAt);
+                                new androidx.appcompat.app.AlertDialog.Builder(this)
+                                        .setMessage(getString(R.string.ci_opens_at, time))
+                                        .setPositiveButton(android.R.string.ok, null).show();
+                                return;
+                            }
+                        }
                         Intent i = new Intent(this, FaceVerificationActivity.class);
                         i.putExtra(
                                 FaceVerificationActivity.EXTRA_MODE,

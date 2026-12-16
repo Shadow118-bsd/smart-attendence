@@ -33,6 +33,7 @@ class AttendanceErrors {
             case SESSION_ALREADY_OPEN -> "Bạn đã có phiên chấm công.";
             case OFFLINE_SYNC_EXPIRED -> "Đã quá hạn đồng bộ chấm công. Vui lòng gửi giải trình cho ca.";
             case CLOCK_SKEW_EXCEEDED -> "Vui lòng bật ngày giờ tự động trên điện thoại.";
+            case CHECK_IN_TOO_EARLY -> "Bạn chỉ có thể vào ca sớm tối đa 15 phút.";
             case EVENT_OUT_OF_ORDER -> "Thời gian chấm công không đúng thứ tự.";
             case INVALID_SESSION_TRANSITION -> "Trạng thái ca hiện tại chưa cho phép thao tác này.";
             case INVALID_REQUEST -> "Yêu cầu chấm công chưa đầy đủ hoặc sai định dạng.";

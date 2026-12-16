@@ -163,8 +163,9 @@ public class AttendanceCorrections implements AttendanceCorrectionPort {
                     AttendanceSession.Status.CHECKED_OUT,start,end,end,null,null,0,0,0,0);
             sessions.create(entry.tenant(),entry.user(),session,shift.policy());
         }
-        int worked = Math.toIntExact(Duration.between(start,end).toMinutes())
-                - sessions.nonWorkMinutes(entry.tenant(),session,end,start);
+        Instant regularStart = session.regularStart(start);
+        int worked = Math.toIntExact(Duration.between(regularStart,end).toMinutes())
+                - sessions.nonWorkMinutes(entry.tenant(),session,end,regularStart);
         sessions.applyCorrection(entry.tenant(),entry.user(),session,start,end,Math.max(0,worked));
     }
 
@@ -290,7 +291,7 @@ public class AttendanceCorrections implements AttendanceCorrectionPort {
             return;
         }
         int nonWork = sessions.nonWorkMinutes(tenant, session, session.checkOut());
-        int total = Math.toIntExact(Duration.between(session.checkIn(), session.checkOut()).toMinutes());
+        int total = Math.toIntExact(Duration.between(session.regularStart(session.checkIn()), session.checkOut()).toMinutes());
         sessions.updateWorkedMinutes(tenant, session.id(), Math.max(0, total - nonWork));
         platform.orElseThrow(AttendanceCorrections::unavailable).appendAudit(tenant, new AuditEntry(approver,
                 "ATTENDANCE_INTERVAL_APPROVED", session.id(), clock.instant(), "SUCCESS",

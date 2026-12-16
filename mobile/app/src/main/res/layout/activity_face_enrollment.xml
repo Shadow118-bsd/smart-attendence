@@ -20,7 +20,7 @@
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:background="@android:color/transparent"
-            android:contentDescription="Quay lại"
+            android:contentDescription="@string/face_enroll_back"
             android:src="@drawable/ic_lucide_arrow_left"
             app:tint="@color/white" />
 
@@ -29,7 +29,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:text="Đăng ký khuôn mặt mẫu"
+            android:text="@string/face_enroll_title"
             android:textColor="@color/white"
             android:textSize="17sp"
             android:textStyle="bold" />
@@ -42,7 +42,7 @@
             android:backgroundTint="@color/teal_dark_pill"
             android:paddingHorizontal="12dp"
             android:paddingVertical="5dp"
-            android:text="• Bước 1 / 3"
+            android:text="@string/face_enroll_ready"
             android:textColor="@color/teal_bright"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -61,23 +61,24 @@
             android:layout_height="match_parent" />
 
         <View
+            android:id="@+id/faceOval"
             android:layout_width="210dp"
             android:layout_height="265dp"
             android:layout_gravity="center"
-            android:layout_marginBottom="16dp"
             android:background="@drawable/bg_face_oval_dashed" />
-
-        <TextView
-            android:id="@+id/tvEnrollInstruction"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|center_horizontal"
-            android:layout_margin="18dp"
-            android:gravity="center"
-            android:text="Nhìn thẳng vào camera trong ánh sáng rõ"
-            android:textColor="@color/white"
-            android:textSize="13sp" />
     </FrameLayout>
+
+    <TextView
+        android:id="@+id/tvEnrollInstruction"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="14dp"
+        android:gravity="center"
+        android:accessibilityLiveRegion="polite"
+        android:text="@string/face_enroll_position"
+        android:textColor="@color/white"
+        android:textStyle="bold"
+        android:textSize="18sp" />
 
     <!-- Bottom White Card -->
     <com.google.android.material.card.MaterialCardView
@@ -95,54 +96,65 @@
             android:padding="16dp">
 
             <LinearLayout
+                android:id="@+id/scanSteps"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <TextView
+                android:layout_height="6dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
+                <View
                     android:id="@+id/chipStep1"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginHorizontal="2dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_pill_teal_solid"
-                    android:gravity="center"
-                    android:paddingVertical="7dp"
-                    android:text="1. Nhìn thẳng"
-                    android:textColor="@color/white"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
+                    android:background="@drawable/bg_pill_neutral" />
+                <View
                     android:id="@+id/chipStep2"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="3dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginHorizontal="2dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_pill_neutral"
-                    android:gravity="center"
-                    android:paddingVertical="7dp"
-                    android:text="2. Nghiêng trái"
-                    android:textColor="@color/text_body"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
+                    android:background="@drawable/bg_pill_neutral" />
+                <View
                     android:id="@+id/chipStep3"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginHorizontal="2dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_pill_neutral"
-                    android:gravity="center"
-                    android:paddingVertical="7dp"
-                    android:text="3. Nghiêng phải"
-                    android:textColor="@color/text_body"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:background="@drawable/bg_pill_neutral" />
+                <View
+                    android:id="@+id/chipStep4"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginHorizontal="2dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_pill_neutral" />
             </LinearLayout>
 
+            <ProgressBar
+                android:id="@+id/eyeProgress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="10dp"
+                android:layout_marginTop="8dp"
+                android:contentDescription="@string/face_enroll_eye_progress"
+                android:indeterminate="false"
+                android:max="100"
+                android:progressTint="#0F766E"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/scanHelp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text="@string/face_enroll_prepare"
+                android:textColor="@color/text_body"
+                android:textSize="14sp" />
+
             <LinearLayout
+                android:id="@+id/privacyBanner"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -152,6 +164,7 @@
                 android:padding="12dp">
 
                 <ImageView
+                    android:importantForAccessibility="no"
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:src="@drawable/ic_lucide_shield_check"
@@ -162,7 +175,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
-                    android:text="Dữ liệu khuôn mặt được mã hóa an toàn và chỉ dùng để xác thực khi bạn chấm công."
+                    android:text="@string/face_enroll_privacy"
                     android:textColor="@color/primary_dark"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -172,7 +185,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:layout_marginTop="14dp"
-                android:text="Chụp góc mặt tiếp theo"
+                android:enabled="false"
+                android:text="@string/face_enroll_checking"
                 android:textAllCaps="false"
                 android:textColor="@color/white"
                 android:textStyle="bold"

@@ -45,6 +45,10 @@ public record AttendanceSession(UUID id, UUID clientSession, UUID shift, UUID br
 
     public static AttendanceSession open(UUID id, UUID clientSession, UUID shift, UUID branch, Instant start, Instant end,
                                          String breakPolicy, FixedBreak fixedBreak, boolean heartbeatEnabled, Instant capturedAt) {
+        // FR-004: compare the recorded capture, including when an offline event arrives later.
+        if (capturedAt.isBefore(start.minus(Duration.ofMinutes(15)))) {
+            throw new AttendanceFailure(CHECK_IN_TOO_EARLY);
+        }
         if (capturedAt.isAfter(end)) {
             throw new AttendanceFailure(EVENT_OUT_OF_ORDER);
         }
@@ -74,7 +78,7 @@ public record AttendanceSession(UUID id, UUID clientSession, UUID shift, UUID br
             throw new AttendanceFailure(EVENT_OUT_OF_ORDER);
         }
         if (event == Event.CHECK_OUT && (status.isOpen() || status == Status.PENDING_CORRECTION && autoClosedAt != null)) {
-            int worked = Math.max(0, minutesBetween(checkIn, captured) - nonWorkMinutes);
+            int worked = Math.max(0, minutesBetween(regularStart(checkIn), captured) - nonWorkMinutes);
             return new AttendanceSession(id, clientSession, shift, branch, plannedStart, plannedEnd, breakPolicy, fixedBreak,
                     heartbeatEnabled, Status.CHECKED_OUT, checkIn, captured, captured, autoClosedAt, statusBeforeAutoClose,
                     worked, minutesBetween(captured, plannedEnd), lateMinutes, version + 1);
@@ -139,6 +143,10 @@ public record AttendanceSession(UUID id, UUID clientSession, UUID shift, UUID br
             return current;
         }
         return inside ? Status.PRESENT : Status.OUT_OF_BOUNDS;
+    }
+
+    public Instant regularStart(Instant actualStart) {
+        return actualStart.isBefore(plannedStart) ? plannedStart : actualStart;
     }
 
     static int minutesBetween(Instant from, Instant to) {

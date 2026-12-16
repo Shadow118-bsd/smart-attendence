@@ -125,6 +125,9 @@ final class Calculation {
         for (var ot:overtime) if (!subtract(ot,actual).isEmpty()) block(s.id(),"UNVERIFIED_OT");
         var regular=new ArrayList<Span>();
         for (var a:actual) for (var r:subtract(a,overtime)) {
+            // FR-004: pre-shift presence only earns pay through a verified OT window.
+            if (!r.end().isAfter(planned.start())) continue;
+            if (r.start().isBefore(planned.start())) r = new Span(planned.start(), r.end());
             if (!s.flexible() && !r.equals(r.intersect(planned)))
                 block(s.id(),"VERIFY_EXTRA_TIME");
             regular.add(r);

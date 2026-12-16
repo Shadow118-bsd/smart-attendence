@@ -61,6 +61,16 @@ public class FaceVerificationActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Implements: FR-004. Only an explicit check-in intent may auto-start a scan.
+        if (MODE_CHECK_IN.equals(getIntent().getStringExtra(EXTRA_MODE))) {
+            if (savedInstanceState != null) {
+                // Never replay a one-touch request after activity recreation.
+                finish();
+                return;
+            }
+            new CheckInScreen(this);
+            return;
+        }
         binding = ActivityFaceVerificationBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 

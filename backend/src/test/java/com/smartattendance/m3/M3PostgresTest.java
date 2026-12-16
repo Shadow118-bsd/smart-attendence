@@ -2,12 +2,14 @@ package com.smartattendance.m3;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.smartattendance.modules.attendance.contracts.AttendanceContextPort;
 import com.smartattendance.modules.attendance.contracts.AttendanceCorrectionPort;
 import com.smartattendance.modules.attendance.contracts.AttendanceCorrectionWorkflow;
 import com.smartattendance.modules.attendance.internal.application.AttendanceService;
 import com.smartattendance.modules.biometrics.contracts.BiometricPlatformPort;
 import com.smartattendance.modules.biometrics.contracts.BiometricReenrollmentPort;
+import com.smartattendance.modules.biometrics.contracts.BiometricVerificationPort;
 import com.smartattendance.modules.biometrics.contracts.FaceEvidence;
 import com.smartattendance.modules.payroll.contracts.PayrollAccess;
 import com.smartattendance.modules.payroll.contracts.PayrollContextPort;
@@ -20,6 +22,9 @@ import com.smartattendance.modules.attendance.contracts.AttendancePayrollPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,21 +36,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.MessageDigest;
 import java.security.Principal;
-import java.security.Signature;
 import java.security.interfaces.ECPublicKey;
-import java.security.spec.ECGenParameterSpec;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,18 +51,22 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 
+import static com.smartattendance.m3.SignedFaceFixture.signingKey;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
-        "app.biometrics.enabled=true", "app.biometrics.model=fixture", "app.biometrics.dimensions=2",
+        "app.biometrics.enabled=true",
         "app.biometrics.key-id=test-fixture", "app.biometrics.keys=test-fixture:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration"
 })
 @AutoConfigureMockMvc(addFilters = false)
 @EnabledIf("com.smartattendance.m3.M3TestDatabase#enabled")
 class M3PostgresTest {
+    private static final String MODEL = "sface-2021dec-mlkit5-v1";
+    private static final int DIMENSIONS = 128;
+
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) {
         properties.add("spring.datasource.url", M3TestDatabase::url);
@@ -77,6 +79,7 @@ class M3PostgresTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
     @Autowired BiometricReenrollmentPort reenrollment;
+    @Autowired BiometricVerificationPort verification;
     @Autowired AttendanceCorrectionPort corrections;
     @Autowired AttendanceService attendance;
     @Autowired AttendancePayrollPort payrollAttendance;
@@ -113,11 +116,236 @@ class M3PostgresTest {
         platform.forwarded = 0;
         platform.replaced = false;
         platform.failAudit = false;
+        platform.storageUnavailable = false;
+        platform.employees.clear();
         platform.queuedReviews = 0;
         platform.appliedCorrections = 0;
         platform.visibleAt = null;
         platform.photo = UUID.randomUUID();
         platform.document = UUID.randomUUID();
+    }
+
+    // BR-001: Jackson must reject malformed JSON before checking a signature over coerced values.
+    @ParameterizedTest
+    @CsvSource({
+            "maxAbsPoseDegrees, 30.5", "maxAbsPoseDegrees, 0.0", "maxAbsPoseDegrees, '\"0\"'",
+            "livenessPassed, '\"true\"'", "livenessPassed, 1"
+    })
+    void rejectCoercedFaceFields(String field, String literal) throws Exception {
+        UUID key = UUID.randomUUID();
+        int pose = literal.equals("30.5") ? 30 : 0;
+        var proof = signedFace("ENROLL", key, now, UUID.randomUUID(), MODEL, vector(1, 0), pose);
+        ObjectNode faceJson = json.valueToTree(proof);
+        faceJson.set(field, json.readTree(literal));
+        assertCode(send("/biometrics/enroll", key, Map.of("face", faceJson), 400), "INVALID_REQUEST");
+        assertThat(count("face_profiles")).isZero();
+        assertThat(count("biometric_captures")).isZero();
+        assertThat(count("audit_logs")).isZero();
+
+        enroll(1, 0, 200);
+        var checkIn = action("CHECK_IN", UUID.randomUUID(), branch, now, 1, 0);
+        faceJson = json.valueToTree(signedFace("CHECK_IN", (UUID) checkIn.get("eventId"), now,
+                UUID.randomUUID(), MODEL, vector(1, 0), pose));
+        faceJson.set(field, json.readTree(literal));
+        checkIn.put("face", faceJson);
+        assertCode(send("/attendance/check-in", null, checkIn, 400), "INVALID_REQUEST");
+        assertThat(count("attendance_sessions")).isZero();
+        assertThat(count("biometric_captures")).isOne();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 30, 31})
+    void integerPoseStillUsesDomainLimits(int pose) throws Exception {
+        UUID key = UUID.randomUUID();
+        var proof = signedFace("ENROLL", key, now, UUID.randomUUID(), MODEL, vector(1, 0), pose);
+        boolean valid = pose >= 0 && pose <= 30;
+        String response = send("/biometrics/enroll", key, Map.of("face", proof), valid ? 200 : 422);
+        if (!valid) assertCode(response, "INVALID_FACE_EVIDENCE");
+        assertThat(count("face_profiles")).isEqualTo(valid ? 1 : 0);
+    }
+
+    @Test
+    void offlineEarlyCheckInUsesCaptureTimeAndKeepsTheOriginalReceipt() throws Exception {
+        // Enroll before capture. Submit both events later, after the shift has started.
+        now = now.minusSeconds(2400);
+        enroll(1, 0, 200);
+        Instant start = now.plusSeconds(1800);
+        setShift(start, start.plusSeconds(3600));
+        UUID client = UUID.randomUUID();
+        var tooEarly = action("CHECK_IN", client, branch, start.minusSeconds(901), 1, 0);
+        assertCode(send("/attendance/check-in", null, tooEarly, 422), "CHECK_IN_TOO_EARLY");
+        assertThat(count("attendance_sessions")).isZero();
+        var earliest = start.minusSeconds(900);
+        var allowed = action("CHECK_IN", client, branch, earliest, 1, 0);
+        send("/attendance/check-in", null, allowed, 200);
+        send("/attendance/check-in", null, allowed, 200);
+        var checkout = action("CHECK_OUT", client, branch, start.plusSeconds(300), 1, 0);
+        send("/attendance/check-out", null, checkout, 200);
+        var row = jdbc.queryForMap("SELECT check_in_at,worked_minutes FROM attendance_sessions WHERE tenant_id=?", tenant);
+        assertThat(((Timestamp) row.get("check_in_at")).toInstant()).isEqualTo(earliest);
+        assertThat(row.get("worked_minutes")).isEqualTo(5);
+        assertThat(count("attendance_events")).isEqualTo(2);
+    }
+
+    @Test
+    void signed128DimensionalCheckInUsesCosineThresholdAndLastCoordinate() throws Exception {
+        enroll(1, 0, 200);
+        UUID client = UUID.randomUUID();
+        var below = action("CHECK_IN", client, branch, now, 0.849f, 0.528392f);
+        assertCode(send("/attendance/check-in", null, below, 422), "FACE_NOT_MATCHED");
+        assertThat(count("attendance_sessions")).isZero();
+        var accepted = action("CHECK_IN", client, branch, now, 0.85f, 0.5267827f);
+        send("/attendance/check-in", null, accepted, 200);
+        Instant captured = now;
+        for (String op : List.of("TEMP_OUT", "TEMP_IN", "CHECK_OUT")) {
+            captured = captured.plusSeconds(1);
+            var event = action(op, client, branch, captured, 1, 0);
+            if (op.equals("TEMP_OUT")) event.put("reason", "fixture");
+            send("/attendance/" + op.toLowerCase(java.util.Locale.ROOT).replace('_', '-'), null, event, 200);
+        }
+        assertThat(count("biometric_captures")).isEqualTo(5);
+    }
+
+    @Test
+    void replacementDeviceKeepsProfileAndOldDeviceLosesAccess() throws Exception {
+        UUID key = UUID.randomUUID();
+        var body = Map.of("face", face("ENROLL", key, now, 1, 0, UUID.randomUUID()));
+        var profileId = data(send("/biometrics/enroll", key, body, 200)).get("faceProfileId").asText();
+        var oldAction = action("CHECK_IN", UUID.randomUUID(), branch, now, 1, 0);
+        platform.device = UUID.randomUUID();
+        signingKey = signingKey();
+        platform.key = (ECPublicKey) signingKey.getPublic();
+        api.perform(get("/api/v1/biometrics/status").principal(() -> "employee").header("X-Device-Id", device))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("DEVICE_MISMATCH"));
+        assertCode(send("/biometrics/enroll", key, body, 403), "DEVICE_MISMATCH");
+        assertCode(send("/attendance/check-in", null, oldAction, 403), "DEVICE_MISMATCH");
+        device = platform.device;
+        api.perform(get("/api/v1/biometrics/status").principal(() -> "employee").header("X-Device-Id", device))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.faceProfileId").value(profileId))
+                .andExpect(jsonPath("$.data.status").value("ENROLLED"));
+        assertCode(send("/attendance/check-in", null, oldAction, 422), "INVALID_FACE_EVIDENCE");
+        send("/attendance/check-in", null, action("CHECK_IN", UUID.randomUUID(), branch, now, 1, 0), 200);
+        assertThat(count("face_profiles")).isOne();
+        assertThat(count("biometric_captures")).isEqualTo(2);
+    }
+
+    @Test
+    void sameUserAndDeviceInAnotherTenantCannotSeeOrReplayProfile() throws Exception {
+        UUID key = UUID.randomUUID();
+        var body = Map.of("face", face("ENROLL", key, now, 1, 0, UUID.randomUUID()));
+        send("/biometrics/enroll", key, body, 200);
+        // Change just the authenticated tenant to exercise the tenant predicate independently.
+        platform.tenant = UUID.randomUUID();
+        api.perform(get("/api/v1/biometrics/status").principal(() -> "employee").header("X-Device-Id", device))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("NOT_ENROLLED"))
+                .andExpect(jsonPath("$.data.faceProfileId").doesNotExist());
+        assertCode(send("/biometrics/enroll", key, body, 422), "INVALID_FACE_EVIDENCE");
+        assertThat(count("biometric_captures")).isOne();
+    }
+
+    @Test
+    void delayedCaptureRequiresCurrentModelAndCurrentProfile() throws Exception {
+        enroll(1, 0, 200);
+        var delayed = action("CHECK_IN", UUID.randomUUID(), branch, now, 1, 0);
+        jdbc.update("UPDATE face_profiles SET model_version='retired' WHERE tenant_id=?", tenant);
+        assertCode(send("/attendance/check-in", null, delayed, 422), "FACE_MODEL_MISMATCH");
+        tx.executeWithoutResult(s -> reenrollment.approve(tenant, user, manager, UUID.randomUUID()));
+        enroll(0, 1, 200);
+        assertCode(send("/attendance/check-in", null, delayed, 422), "FACE_NOT_MATCHED");
+        assertThat(count("attendance_sessions")).isZero();
+        assertThat(count("biometric_captures")).isEqualTo(2);
+    }
+
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void unavailableKeyFailsClosedWithoutLeakingEvidence(org.springframework.boot.test.system.CapturedOutput logs)
+            throws Exception {
+        enroll(1, 0, 200);
+        var checkIn = action("CHECK_IN", UUID.randomUUID(), branch, now, 0.9876543f, 0.1234567f);
+        var face = (FaceEvidence) checkIn.get("face");
+        jdbc.update("UPDATE face_profiles SET encryption_key_id='unavailable' WHERE tenant_id=?", tenant);
+        String response = send("/attendance/check-in", null, checkIn, 503);
+        assertThat(count("attendance_sessions")).isZero();
+        assertThat(count("biometric_captures")).isOne();
+        assertThat(logs.getAll()).contains("M3 operation failed");
+        assertThat(logs.getAll() + response).doesNotContain(face.signature(), "0.9876543", "0.1234567",
+                "encrypted_embedding", "Face profile encryption unavailable");
+        jdbc.update("UPDATE face_profiles SET encryption_key_id='test-fixture' WHERE tenant_id=?", tenant);
+        send("/attendance/check-in", null, checkIn, 200);
+    }
+
+    @Test
+    void storageFailureDuringEnrollmentRollsBackAndAllowsIdenticalRetry() throws Exception {
+        UUID key = UUID.randomUUID();
+        var body = Map.of("face", face("ENROLL", key, now, 1, 0, UUID.randomUUID()));
+        platform.storageUnavailable = true;
+        send("/biometrics/enroll", key, body, 503);
+        assertThat(count("face_profiles")).isZero();
+        assertThat(count("biometric_captures")).isZero();
+        assertThat(count("audit_logs")).isZero();
+        platform.storageUnavailable = false;
+        send("/biometrics/enroll", key, body, 200);
+        assertThat(count("face_profiles")).isOne();
+        assertThat(count("biometric_captures")).isOne();
+    }
+
+    @Test
+    void simultaneousEmployeesVerifyAgainstTheirOwnProfiles() throws Exception {
+        int workers = 8;
+        var attempts = new java.util.ArrayList<BiometricVerificationPort.Attempt>();
+        for (int i = 0; i < workers; i++) {
+            user = platform.user = UUID.randomUUID();
+            device = platform.device = UUID.randomUUID();
+            signingKey = signingKey();
+            platform.key = (ECPublicKey) signingKey.getPublic();
+            platform.employees.put(user, new Platform.Binding(device, platform.key));
+            insertUser(user, "EMPLOYEE");
+            var sample = vector(0, 0);
+            sample.set(i, 1f);
+            UUID key = UUID.randomUUID();
+            send("/biometrics/enroll", key, Map.of("face",
+                    signedFace("ENROLL", key, now, UUID.randomUUID(), MODEL, sample)), 200);
+            UUID event = UUID.randomUUID();
+            attempts.add(new BiometricVerificationPort.Attempt(tenant, user, device,
+                    BiometricVerificationPort.Operation.CHECK_IN, event, now,
+                    signedFace("CHECK_IN", event, now, UUID.randomUUID(), MODEL, sample)));
+        }
+        var pool = Executors.newFixedThreadPool(workers);
+        var gate = new java.util.concurrent.CyclicBarrier(workers);
+        var threads = java.lang.management.ManagementFactory.getThreadMXBean();
+        // Optional diagnostics only. Never gate correctness on machine-specific timing.
+        var metrics = threads instanceof com.sun.management.ThreadMXBean bean
+                && bean.isThreadAllocatedMemorySupported() && bean.isThreadAllocatedMemoryEnabled()
+                && bean.isCurrentThreadCpuTimeSupported() && bean.isThreadCpuTimeEnabled() ? bean : null;
+        record Measurement(long elapsedMs, long cpuNanos, long allocatedBytes) {}
+        try {
+            var results = attempts.stream().map(attempt -> pool.submit(() -> {
+                gate.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                long bytes = metrics == null ? 0 : metrics.getCurrentThreadAllocatedBytes();
+                long cpu = metrics == null ? 0 : metrics.getCurrentThreadCpuTime();
+                long start = System.nanoTime();
+                tx.executeWithoutResult(s -> verification.verify(attempt));
+                return new Measurement((System.nanoTime() - start) / 1_000_000,
+                        metrics == null ? 0 : metrics.getCurrentThreadCpuTime() - cpu,
+                        metrics == null ? 0 : metrics.getCurrentThreadAllocatedBytes() - bytes);
+            })).toList();
+            long longest = 0, totalCpu = 0, totalBytes = 0;
+            for (var result : results) {
+                var measure = result.get(20, java.util.concurrent.TimeUnit.SECONDS);
+                longest = Math.max(longest, measure.elapsedMs());
+                totalCpu += measure.cpuNanos();
+                totalBytes += measure.allocatedBytes();
+            }
+            System.out.printf("Biometrics: %d concurrent 128-d verifications, max %d ms%n", workers, longest);
+            if (metrics != null) {
+                System.out.printf("Biometrics: aggregate worker CPU %d ns, allocated %d bytes%n", totalCpu, totalBytes);
+            }
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(DISTINCT user_id) FROM biometric_captures WHERE tenant_id=? AND operation='CHECK_IN'
+                    """, Integer.class, tenant)).isEqualTo(workers);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test
@@ -129,7 +357,7 @@ class M3PostgresTest {
         assertThat(json.readTree(first).path("data")).isEqualTo(json.readTree(retry).path("data"));
         assertThat(count("face_profiles")).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT encrypted_embedding FROM face_profiles WHERE tenant_id=?", byte[].class, tenant))
-                .hasSize(36);
+                .hasSize(12 + DIMENSIONS * Float.BYTES + 16); // nonce, float32 vector, authentication tag
         enroll(0f, 1f, 409);
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> reenrollment.approve(tenant, user, UUID.randomUUID(), UUID.randomUUID())))
                 .hasMessage("FORBIDDEN");
@@ -213,7 +441,7 @@ class M3PostgresTest {
         var checkIn = action("CHECK_IN", UUID.randomUUID(), branch, now, 1f, 0f);
         FaceEvidence proof = (FaceEvidence) checkIn.get("face");
         checkIn.put("face", new FaceEvidence(proof.captureId(), proof.capturedAt(), proof.modelVersion(),
-                List.of(0f, 1f), proof.livenessPassed(), proof.maxAbsPoseDegrees(), proof.signature()));
+                vector(0, 1), proof.livenessPassed(), proof.maxAbsPoseDegrees(), proof.signature()));
         assertCode(send("/attendance/check-in", null, checkIn, 422), "INVALID_FACE_EVIDENCE");
         assertThat(count("attendance_events")).isZero();
     }
@@ -650,10 +878,10 @@ class M3PostgresTest {
                 face("ENROLL",next,now.minusSeconds(1),0,1,UUID.randomUUID())),422),"INVALID_FACE_EVIDENCE");
         assertCode(send("/biometrics/enroll",next,Map.of("face",
                 signedFace("ENROLL",next,Instant.now().truncatedTo(ChronoUnit.MILLIS),UUID.randomUUID(),
-                        "different-model",List.of(0f,1f))),422),"FACE_MODEL_MISMATCH");
+                        "different-model",vector(0, 1))),422),"FACE_MODEL_MISMATCH");
         assertCode(send("/biometrics/enroll",next,Map.of("face",
                 signedFace("ENROLL",next,Instant.now().truncatedTo(ChronoUnit.MILLIS),UUID.randomUUID(),
-                        "fixture",List.of(0f,1f,0f))),422),"FACE_MODEL_MISMATCH");
+                        MODEL,vector(1, 0).subList(0, DIMENSIONS - 1))),422),"FACE_MODEL_MISMATCH");
         enroll(0,1,200);
         assertThat(count("audit_logs")).isEqualTo(3);
     }
@@ -815,29 +1043,26 @@ class M3PostgresTest {
                 "wifi", Map.of("bssid", "aa:11:22:33:44:55")));
     }
 
+    private static List<Float> vector(float x, float y) {
+        var values = new java.util.ArrayList<>(java.util.Collections.nCopies(DIMENSIONS, 0f));
+        values.set(0, x);
+        values.set(DIMENSIONS - 1, y);
+        return values;
+    }
+
     private FaceEvidence face(String operation, UUID request, Instant captured, float x, float y, UUID capture) throws Exception {
-        return signedFace(operation,request,captured,capture,"fixture",List.of(x,y));
+        return signedFace(operation, request, captured, capture, MODEL, vector(x, y));
     }
 
     private FaceEvidence signedFace(String operation, UUID request, Instant captured, UUID capture,
                                     String model,List<Float> values) throws Exception {
-        var buffer=ByteBuffer.allocate(values.size()*Float.BYTES);
-        values.forEach(buffer::putFloat);
-        byte[] vector=buffer.array();
-        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(vector));
-        String body = String.join("\n", "smartattendance-face-v1", tenant.toString(), user.toString(), device.toString(),
-                operation, request.toString(), capture.toString(), Long.toString(captured.toEpochMilli()), model, "true", "0", hash);
-        Signature signature = Signature.getInstance("SHA256withECDSA");
-        signature.initSign(signingKey.getPrivate());
-        signature.update(body.getBytes(StandardCharsets.UTF_8));
-        return new FaceEvidence(capture, captured, model, values, true, 0,
-                Base64.getUrlEncoder().withoutPadding().encodeToString(signature.sign()));
+        return signedFace(operation, request, captured, capture, model, values, 0);
     }
 
-    private static KeyPair signingKey() throws Exception {
-        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
-        generator.initialize(new ECGenParameterSpec("secp256r1"));
-        return generator.generateKeyPair();
+    private FaceEvidence signedFace(String operation, UUID request, Instant captured, UUID capture,
+                                    String model, List<Float> values, int pose) throws Exception {
+        return new SignedFaceFixture(tenant, user, device, signingKey)
+                .sign(operation, request, captured, capture, model, values, pose);
     }
 
     private void insertUser(UUID id, String role) {
@@ -893,7 +1118,9 @@ class M3PostgresTest {
         UUID tenant, user, manager, branch, device;
         Shift shift;
         ECPublicKey key;
-        boolean review, replaced, failAudit;
+        record Binding(UUID device, ECPublicKey key) {}
+        final Map<UUID, Binding> employees = new HashMap<>();
+        boolean review, replaced, failAudit, storageUnavailable;
         int queuedReviews, appliedCorrections;
         private final JdbcTemplate jdbc;
         private final ObjectMapper json;
@@ -909,6 +1136,10 @@ class M3PostgresTest {
         }
 
         @Override public Optional<ECPublicKey> activeDeviceKey(UUID tenantId, UUID userId, UUID deviceId) {
+            Binding binding = employees.get(userId);
+            if (binding != null && tenant.equals(tenantId) && binding.device().equals(deviceId)) {
+                return Optional.of(binding.key());
+            }
             return tenant.equals(tenantId) && user.equals(userId) && device.equals(deviceId)
                     ? Optional.of(key) : Optional.empty();
         }
@@ -918,6 +1149,13 @@ class M3PostgresTest {
         }
 
         @Override public void appendAudit(UUID tenantId, AuditEntry entry) {
+            // Drop only this transaction's connection after the profile and receipt writes.
+            if (storageUnavailable) {
+                jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) connection -> {
+                    connection.abort(Runnable::run);
+                    return null;
+                });
+            }
             if (failAudit) throw new IllegalStateException("fixture audit failure");
             jdbc.update("""
                     INSERT INTO audit_logs(id,tenant_id,actor_id,action,resource_type,resource_id,created_at,result,context_json)

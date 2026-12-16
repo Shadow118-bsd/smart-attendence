@@ -63,6 +63,18 @@ class PayrollCycleTest {
         var slip=c.calculate(Map.of(id,s),"v").payslip();
         assertEquals(160000+36000+312000-10000,slip.net().intValueExact());
     }
+    @Test void earlyScanEarnsSameRegularPayAsScheduledStart() {
+        var end = start.plusSeconds(14400);
+        var onTime = new Session(user,branch,id,start,end,"CHECKED_OUT",1,0,false,List.of());
+        var early = new Session(user,branch,id,start.minusSeconds(900),end,"CHECKED_OUT",1,0,false,List.of());
+        var expected = calc(List.of(),false,false,List.of()).calculate(Map.of(id,onTime),"v");
+        var actual = calc(List.of(),false,false,List.of()).calculate(Map.of(id,early),"v");
+        assertEquals(expected.payslip().net(), actual.payslip().net());
+        var approved = new Window(start.minusSeconds(900), start, Kind.OT);
+        var withOt = calc(List.of(approved),false,false,List.of()).calculate(Map.of(id,early),"v");
+        assertTrue(withOt.payslip().net().compareTo(actual.payslip().net()) > 0);
+    }
+
     @Test void confirmedLeaveAndMissingData() {
         var leave=new Window(start,start.plusSeconds(14400),Kind.PAID_LEAVE);
         var c=calc(List.of(leave,leave),true,false,List.of());

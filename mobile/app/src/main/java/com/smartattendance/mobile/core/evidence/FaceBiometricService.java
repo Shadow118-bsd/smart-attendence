@@ -45,8 +45,14 @@ public final class FaceBiometricService implements AutoCloseable {
         }
     }
 
+    public enum Guidance { STANDARD, BACKGROUND, MULTIPLE, RESTART, HOLD_EYES, OPEN_EYES, UNCLEAR_EYES, SLOW_CAMERA }
+
     public interface Listener {
         void hint(String text);
+
+        default void progress(int step, String message, boolean warning, boolean help, Guidance guidance, int eyeProgress) {
+            hint(message);
+        }
 
         void complete(FaceAnalysisResult result);
     }
@@ -54,10 +60,64 @@ public final class FaceBiometricService implements AutoCloseable {
     private final FaceDetector detector;
     private final SFaceEncoder encoder;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private volatile Listener listener;
-    private int step, direction, peakPose;
-    private Integer track;
-    private long start;
+    private final SecureRandom random = new SecureRandom();
+    private volatile Session session;
+
+    // Implements: BR-001. The front preview mirrors the analysis image exactly once.
+    enum ScanMode {
+        SESSION_ACTION(false, false), REPLACE(false, true),
+        ENROLL(true, true), CHECK_IN(true, true);
+
+        final boolean continuous;
+        private final boolean mirrored;
+
+        ScanMode(boolean continuous, boolean mirrored) {
+            this.continuous = continuous;
+            this.mirrored = mirrored;
+        }
+
+        float yaw(float raw) {
+            return mirrored ? FaceScanStateMachine.previewYaw(raw) : raw;
+        }
+    }
+
+    private final class Session {
+        final Listener callback;
+        final boolean continuous;
+        final ScanMode mode;
+        final FaceScanStateMachine scan;
+        String lastMessage;
+        int lastStep;
+        Guidance lastGuidance;
+        int lastProgress;
+
+        Session(Listener callback, ScanMode mode) {
+            this.callback = callback;
+            this.mode = mode;
+            this.continuous = mode.continuous;
+            scan = new FaceScanStateMachine(continuous, SystemClock.elapsedRealtime(), random::nextBoolean);
+        }
+
+        void publish() {
+            if (session != this) return;
+            Guidance guidance = scan.restarting() ? Guidance.RESTART : switch (scan.hint()) {
+                case FaceScanStateMachine.BACKGROUND -> Guidance.BACKGROUND;
+                case FaceScanStateMachine.MULTIPLE -> Guidance.MULTIPLE;
+                case FaceScanStateMachine.HOLD_EYES -> Guidance.HOLD_EYES;
+                case FaceScanStateMachine.OPEN_EYES -> Guidance.OPEN_EYES;
+                case FaceScanStateMachine.UNCLEAR_EYES -> Guidance.UNCLEAR_EYES;
+                case FaceScanStateMachine.SLOW_CAMERA -> Guidance.SLOW_CAMERA;
+                default -> Guidance.STANDARD;
+            };
+            if (scan.displayStep() == lastStep && scan.hint().equals(lastMessage)
+                    && guidance == lastGuidance && lastProgress == scan.eyeProgress()) return;
+            lastProgress = scan.eyeProgress();
+            lastStep = scan.displayStep();
+            lastMessage = scan.hint();
+            lastGuidance = guidance;
+            callback.progress(lastStep, lastMessage, scan.warning(), scan.needsHelp(), guidance, lastProgress);
+        }
+    }
 
     public FaceBiometricService(Context context) {
         encoder = new SFaceEncoder(context);
@@ -80,18 +140,48 @@ public final class FaceBiometricService implements AutoCloseable {
         return analysis;
     }
 
-    public void start(Listener callback) {
-        step = 0;
-        track = null;
-        peakPose = 0;
-        start = SystemClock.elapsedRealtime();
-        direction = new SecureRandom().nextBoolean() ? 1 : -1;
-        callback.hint("Nhìn thẳng, giữ một khuôn mặt trong khung hình.");
-        listener = callback;
+    public synchronized void start(Listener callback) {
+        session = new Session(callback, ScanMode.SESSION_ACTION);
+        session.publish();
     }
 
+    public synchronized void startCheckIn(Listener callback) {
+        session = new Session(callback, ScanMode.CHECK_IN);
+        session.publish();
+    }
+
+    public synchronized void startEnrollment(Listener callback, boolean replacement) {
+        session = new Session(callback, replacement ? ScanMode.REPLACE : ScanMode.ENROLL);
+        session.publish();
+    }
+
+    public synchronized void cancel() {
+        session = null;
+    }
+
+    private synchronized void finish(Session active, FaceAnalysisResult result) {
+        if (session != active) return;
+        session = null;
+        active.callback.complete(result);
+    }
+
+    // CameraX owns the image. Keep its proxy open until ML Kit and encoding finish.
+    @androidx.camera.core.ExperimentalGetImage
+    private InputImage cameraInput(ImageProxy proxy, int rotation) {
+        android.media.Image image = proxy.getImage();
+        return image == null ? null : InputImage.fromMediaImage(image, rotation);
+    }
+
+    private static Bitmap upright(Bitmap raw, int degrees) {
+        if (degrees == 0) return raw;
+        Matrix rotation = new Matrix();
+        rotation.postRotate(degrees);
+        return Bitmap.createBitmap(raw, 0, 0, raw.getWidth(), raw.getHeight(), rotation, true);
+    }
+
+    @androidx.annotation.OptIn(markerClass = androidx.camera.core.ExperimentalGetImage.class)
     private void frame(ImageProxy proxy) {
-        Listener active = listener;
+        Session active = session;
         if (active == null) {
             proxy.close();
             return;
@@ -99,70 +189,81 @@ public final class FaceBiometricService implements AutoCloseable {
         Instant captured = Instant.ofEpochMilli(System.currentTimeMillis());
         Bitmap raw = null, frame = null;
         try {
-            if (SystemClock.elapsedRealtime() - start > 20000) throw new IllegalStateException();
-            raw = proxy.toBitmap();
-            Matrix rotation = new Matrix();
-            rotation.postRotate(proxy.getImageInfo().getRotationDegrees());
-            frame = Bitmap.createBitmap(raw, 0, 0, raw.getWidth(), raw.getHeight(), rotation, true);
-            List<Face> faces =
-                    com.google.android.gms.tasks.Tasks.await(
-                            detector.process(InputImage.fromBitmap(frame, 0)));
-            if (faces.size() != 1) {
-                if (step != 0 || faces.size() > 1) throw new IllegalStateException();
-                return;
+            FaceScanStateMachine scan = active.scan;
+            int rotation = proxy.getImageInfo().getRotationDegrees();
+            // FR-002 / FR-004: continuous scans only need a bitmap for SFace.
+            InputImage input = active.continuous ? cameraInput(proxy, rotation) : null;
+            if (input == null) {
+                raw = proxy.toBitmap();
+                frame = upright(raw, rotation);
+                input = InputImage.fromBitmap(frame, 0);
             }
-            Face f = faces.get(0);
-            if (f.getBoundingBox().width() < frame.getWidth() * 0.2 || f.getTrackingId() == null)
-                return;
-            if (track != null && !track.equals(f.getTrackingId()))
-                throw new IllegalStateException();
-            float yaw = f.getHeadEulerAngleY();
-            int pose =
-                    (int)
-                            Math.ceil(
-                                    Math.max(
-                                            Math.abs(yaw),
-                                            Math.max(
-                                                    Math.abs(f.getHeadEulerAngleX()),
-                                                    Math.abs(f.getHeadEulerAngleZ()))));
-            if (pose > 30) throw new IllegalStateException();
-            peakPose = Math.max(peakPose, pose);
-            if (step == 0 && Math.abs(yaw) < 9) {
-                track = f.getTrackingId();
-                step++;
-                active.hint(direction > 0 ? "Quay nhẹ mặt sang phải" : "Quay nhẹ mặt sang trái");
-            } else if (step == 1 && direction * yaw > 12) {
-                step++;
-                active.hint("Quay nhẹ sang phía đối diện");
-            } else if (step == 2 && direction * yaw < -12) {
-                step++;
-                active.hint("Nhìn thẳng và mở mắt để hoàn tất");
-            } else if (step == 3
-                    && Math.abs(yaw) < 9
-                    && f.getLeftEyeOpenProbability() != null
-                    && f.getRightEyeOpenProbability() != null
-                    && f.getLeftEyeOpenProbability() > 0.6
-                    && f.getRightEyeOpenProbability() > 0.6) {
-                List<Float> vector = encoder.encode(frame, f);
-                if (listener == active) {
-                    listener = null;
-                    active.complete(
-                            new FaceAnalysisResult(
-                                    Status.FACE_VERIFIED, "Đã quét", vector, captured, peakPose));
+            boolean swap = rotation == 90 || rotation == 270;
+            int frameWidth = swap ? proxy.getHeight() : proxy.getWidth();
+            int frameHeight = swap ? proxy.getWidth() : proxy.getHeight();
+            List<Face> faces = com.google.android.gms.tasks.Tasks.await(detector.process(input));
+            long now = SystemClock.elapsedRealtime();
+            // FR-002: every multi-face frame remains blocked, including a tiny background face.
+            if (active.continuous && faces.size() > 1) {
+                FaceScene scene = new FaceScene(frameWidth, frameHeight);
+                for (Face face : faces) {
+                    var bounds = face.getBoundingBox();
+                    scene.add(bounds.width(), bounds.exactCenterX(), bounds.exactCenterY());
+                }
+                scan.multiple(now, scene.possibleBackground());
+            } else if (faces.size() != 1) {
+                scan.missing(now, faces.size() > 1);
+            } else {
+                Face f = faces.get(0);
+                var box = f.getBoundingBox();
+                float width = (float) box.width() / frameWidth;
+                String adjustment = null;
+                if (width < 0.2f) adjustment = "Đưa điện thoại lại gần hơn";
+                else if (active.continuous) {
+                    if (width > 0.85f || box.height() > frameHeight * 0.9f)
+                        adjustment = "Đưa điện thoại ra xa một chút";
+                    else if (!FaceScene.centered(box.exactCenterX() / frameWidth,
+                            box.exactCenterY() / frameHeight))
+                        adjustment = "Đưa khuôn mặt vào giữa khung";
+                }
+                float yaw = active.mode.yaw(f.getHeadEulerAngleY());
+                int pose = (int) Math.ceil(Math.max(Math.abs(yaw),
+                        Math.max(Math.abs(f.getHeadEulerAngleX()), Math.abs(f.getHeadEulerAngleZ()))));
+                Float left = f.getLeftEyeOpenProbability();
+                Float right = f.getRightEyeOpenProbability();
+                EyeHold.State eyes;
+                if (active.continuous) {
+                    eyes = EyeHold.classify(left, right);
+                } else {
+                    // Preserve single-frame checks for other session actions and replacements.
+                    eyes = left != null && right != null && left > 0.6 && right > 0.6
+                            ? EyeHold.State.OPEN : EyeHold.State.CLOSED;
+                }
+                // Camera timestamps measure capture intervals independently of ML Kit latency.
+                if (scan.face(now, f.getTrackingId(), yaw, pose, eyes, adjustment,
+                        proxy.getImageInfo().getTimestamp())) {
+                    try {
+                        if (frame == null) {
+                            raw = proxy.toBitmap();
+                            frame = upright(raw, rotation);
+                        }
+                        List<Float> vector = encoder.encode(frame, f);
+                        finish(active, new FaceAnalysisResult(Status.FACE_VERIFIED, "Đã quét",
+                                vector, captured, scan.peakPose()));
+                        return;
+                    } catch (SFaceEncoder.PoorFrame poor) {
+                        if (!active.continuous) throw poor;
+                        scan.poorFrame(poor.getMessage());
+                    }
                 }
             }
+            if (scan.failed()) throw new IllegalStateException();
+            active.publish();
         } catch (Exception e) {
-            if (listener == active) {
-                listener = null;
-                active.complete(
-                        new FaceAnalysisResult(
-                                Status.LIVENESS_FAILED,
-                                "Lượt quét gián đoạn hoặc chưa đạt chất lượng. Hãy quét lại trong"
-                                        + " ánh sáng rõ.",
-                                null,
-                                captured,
-                                0));
-            }
+            finish(active, new FaceAnalysisResult(Status.LIVENESS_FAILED,
+                    active.continuous ? "Không thể xử lý hình ảnh. Vui lòng thử lại."
+                            : "Lượt quét gián đoạn hoặc chưa đạt chất lượng. Hãy quét lại trong ánh sáng rõ.",
+                    null, captured, 0));
         } finally {
             if (frame != null && frame != raw) frame.recycle();
             if (raw != null) raw.recycle();
@@ -171,7 +272,7 @@ public final class FaceBiometricService implements AutoCloseable {
     }
 
     public void close() {
-        listener = null;
+        cancel();
         worker.execute(
                 () -> {
                     detector.close();

@@ -22,6 +22,10 @@ final class SFaceEncoder implements AutoCloseable {
         this.context = context.getApplicationContext();
     }
 
+    static final class PoorFrame extends IOException {
+        PoorFrame(String hint) { super(hint); }
+    }
+
     synchronized List<Float> encode(Bitmap frame, Face face) throws IOException, OrtException {
         int[] ids = {
             FaceLandmark.RIGHT_EYE,
@@ -33,7 +37,7 @@ final class SFaceEncoder implements AutoCloseable {
         PointF[] points = new PointF[5];
         for (int i = 0; i < points.length; i++) {
             FaceLandmark landmark = face.getLandmark(ids[i]);
-            if (landmark == null) throw new IOException("Thiếu điểm mốc khuôn mặt");
+            if (landmark == null) throw new PoorFrame("Giữ khuôn mặt trọn trong khung");
             points[i] = landmark.getPosition();
         }
         if (points[0].x > points[1].x) Collections.swap(Arrays.asList(points), 0, 1);
@@ -54,7 +58,7 @@ final class SFaceEncoder implements AutoCloseable {
             b += u * (y[i] - ty) - v * (x[i] - tx);
             norm += u * u + v * v;
         }
-        if (norm < 1) throw new IOException("Không thể căn chỉnh khuôn mặt");
+        if (norm < 1) throw new PoorFrame("Nhìn thẳng vào camera");
         a /= norm;
         b /= norm;
         Matrix align = new Matrix();
@@ -83,8 +87,9 @@ final class SFaceEncoder implements AutoCloseable {
                                         - (rgb[i - 1] + rgb[size + i - 1] + rgb[2 * size + i - 1])
                                                 / 3);
         }
-        if (sum / size < 30 || sum / size > 235 || edges / size < 1.5)
-            throw new IOException("Ảnh thiếu sáng hoặc mờ");
+        if (sum / size < 30) throw new PoorFrame("Di chuyển đến nơi sáng hơn");
+        if (sum / size > 235) throw new PoorFrame("Tránh ánh sáng chiếu trực tiếp");
+        if (edges / size < 1.5) throw new PoorFrame("Giữ điện thoại ổn định để ảnh rõ hơn");
         if (session == null) {
             File model = new File(context.getCodeCacheDir(), VERSION + ".onnx");
             if (!model.isFile()) {

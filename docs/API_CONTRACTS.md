@@ -34,6 +34,7 @@
 | `409` | `SESSION_ALREADY_CLOSED` | `false` | Xóa `sessionId` cục bộ, dừng `AttendanceMonitoringService` |
 | `422` | `OUTSIDE_GEOFENCE` / `UNAPPROVED_WIFI_BSSID` / `MOCK_LOCATION_REJECTED` / `FACE_NOT_MATCHED` | `false` | Thực thi Zero-Trash, hiện `dialog_attendance_error`, **không** đẩy vào Offline Queue |
 | `422` | `CLOCK_SKEW_EXCEEDED` | `false` | Nhắc bật "Ngày & giờ tự động" trên Android |
+| `422` | `CHECK_IN_TOO_EARLY` | `false` | Chặn vào ca trước `scheduledStartAt - 15 phút`, hiển thị thông báo giờ mở check-in, **không** retry |
 | `408`/`429`/`5xx` | `TRANSIENT_ERROR` | `true` | Lưu vào Room DB `pending_events` và để `SyncWorker` retry backoff (tối đa 5 lần) |
 
 ---
@@ -85,7 +86,7 @@ M2 triển khai `BiometricPlatformPort` cho JWT, thiết bị, quyền duyệt v
 * `POST /api/v1/attendance/temp-out` & `POST /api/v1/attendance/temp-in` — Ra ngoài việc gấp & quay lại (siết 3 yếu tố).
 * `POST /api/v1/attendance/corrections` — Gửi `Idempotency-Key` UUID và `{ workShiftId, sessionId?, requestedCheckIn?, requestedCheckOut?, reason, kind, evidenceId? }`. Tối thiểu một giờ đề nghị. Thiếu ảnh được chấp nhận với `EXPIRED_OFFLINE_SYNC` khi đã quá hạn hoặc `LOST_PREVIOUS_DEVICE` khi thiết bị hiện tại đã thay thiết bị cũ. `OTHER` cần `evidenceId` thuộc tài khoản hiện tại. Thành công trả `correctionId` và trạng thái `PENDING` của lúc nộp. M2 gọi `AttendanceCorrectionPort` khi duyệt hoặc từ chối, kèm `expectedVersion`.
 
-`wifi` gồm `bssid`. `location` gồm `latitude`, `longitude`, `isMock`. Yêu cầu dùng `X-Device-Id` UUID. Check-in hoặc check-out chưa được máy chủ ghi nhận sau `scheduledEndAt + 24h` bị trả `422 OFFLINE_SYNC_EXPIRED`. Truy vấn phát lại kết quả đã ghi nhận trước khi kiểm tra hạn. Check-out tới sau tự đóng ca trả kết quả `CHECKED_OUT` khi có thể cập nhật, hoặc `PENDING_REVIEW` khi bảng công đã duyệt điều chỉnh hoặc chốt. Trường `status` mô tả trạng thái phiên và trường `outcome` mô tả kết quả xử lý. Đồng bộ gửi check-in trước, dùng `clientSessionId` để tìm đúng phiên. Thời điểm nhận dựa trên đồng hồ máy chủ.
+`wifi` gồm `bssid`. `location` gồm `latitude`, `longitude`, `isMock`. Yêu cầu dùng `X-Device-Id` UUID. Check-in trước `scheduledStartAt - 15 phút` bị trả `422 CHECK_IN_TOO_EARLY`; lượt vào sớm hợp lệ trong khung 15 phút lưu giờ quét thực tế nhưng giờ công thường và tính lương bắt đầu từ `scheduledStartAt` (phần làm thêm trước ca nếu có xử lý qua đơn OT được duyệt). Check-in hoặc check-out chưa được máy chủ ghi nhận sau `scheduledEndAt + 24h` bị trả `422 OFFLINE_SYNC_EXPIRED`. Truy vấn phát lại kết quả đã ghi nhận trước khi kiểm tra hạn. Check-out tới sau tự đóng ca trả kết quả `CHECKED_OUT` khi có thể cập nhật, hoặc `PENDING_REVIEW` khi bảng công đã duyệt điều chỉnh hoặc chốt. Trường `status` mô tả trạng thái phiên và trường `outcome` mô tả kết quả xử lý. Đồng bộ gửi check-in trước, dùng `clientSessionId` để tìm đúng phiên. Thời điểm nhận dựa trên đồng hồ máy chủ.
 
 Các endpoint thực của M3 giới hạn JSON gửi lên ở 64 KiB và trả `413 PAYLOAD_TOO_LARGE` khi vượt giới hạn. `break/start`, `break/end` và `heartbeat` xác thực thiết bị và phiên. Heartbeat nhận `insideBranchGeofence` và giữ trạng thái khi đang nghỉ hoặc ra ngoài có phép. Điểm tích hợp xác nhận quyền thiết bị, dữ liệu lịch ca và xử lý duyệt qua các hợp đồng liệt kê trong [nhật ký M3](./MEMBER_3_TRACKING.md).
 
