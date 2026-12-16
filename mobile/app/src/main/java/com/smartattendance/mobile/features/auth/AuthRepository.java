@@ -67,12 +67,17 @@ public class AuthRepository {
                                 } else if (response.code() == 401) {
                                     callback.onError(
                                             "AUTH_FAILED",
-                                            "Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra"
-                                                    + " lại.");
+                                            com.smartattendance.mobile.features.admin.AdminApiErrorParser
+                                                    .extractMessage(
+                                                            response,
+                                                            "Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại."));
                                 } else {
                                     callback.onError(
                                             "SERVER_ERROR",
-                                            "Hệ thống đang bận. Vui lòng thử lại sau.");
+                                            com.smartattendance.mobile.features.admin.AdminApiErrorParser
+                                                    .extractMessage(
+                                                            response,
+                                                            "Hệ thống đang bận. Vui lòng thử lại sau."));
                                 }
                             }
 

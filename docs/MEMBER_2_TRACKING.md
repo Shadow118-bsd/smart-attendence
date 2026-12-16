@@ -126,6 +126,8 @@ Mọi truy vấn đều lọc cứng theo `tenant_id` trích từ JWT (cấm tin
   - **Không làm lương cho Kế toán — chỉ xem giờ công & hệ số lương của `EMPLOYEE` thuộc chi nhánh mình:**
     - Backend (`PayrollReportController`, `WorkHoursAnalyticsController`): khi `MANAGER` gọi `GET /payroll/reports`, `GET /payroll/policies`, `GET /analytics/work-hours/summary` chỉ trả về nhân sự có vai trò **`EMPLOYEE` thuộc chi nhánh phụ trách**; gọi `GET /analytics/work-hours/employees/{accountantId}` trả **`403 FORBIDDEN`**.
     - Android (`AdminPayrollActivity`, `activity_admin_payroll.xml`): chuyển giao diện sang chế độ chỉ xem **"Giờ công & Hệ số lương NV"** (`1. Hệ số lương`), lọc cứng chỉ hiển thị `EMPLOYEE` thuộc chi nhánh mình (ẩn hoàn toàn Kế toán, nút cài lương, nút chốt sổ và lịch sử kỳ chốt toàn công ty).
+- **Cải thiện thông báo lỗi đăng nhập Android (`AuthRepository.java`):**
+  - Sử dụng `AdminApiErrorParser.extractMessage(...)` khi đăng nhập gặp mã lỗi `401`/`403`/`409` để hiển thị chính xác lý do tiếng Việt từ Backend (ví dụ lệch thiết bị `403 DEVICE_MISMATCH`, tài khoản chờ duyệt `403 JOIN_PENDING_APPROVAL`) thay vì báo chung *"Hệ thống đang bận. Vui lòng thử lại sau."*
 
 ---
 
