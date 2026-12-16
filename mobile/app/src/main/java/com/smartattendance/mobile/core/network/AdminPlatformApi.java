@@ -469,6 +469,30 @@ public interface AdminPlatformApi {
         public String approverComment;
         public String adjustedTimeRange;
         public String decidedAt;
+        public String crossCheckStatus;
+        public String crossCheckNote;
+        public String crossCheckByName;
+        public String crossCheckAt;
+    }
+
+    class ReviewManualAdjustmentRequest {
+        public final String status;
+        public final String note;
+
+        public ReviewManualAdjustmentRequest(String status, String note) {
+            this.status = status;
+            this.note = note;
+        }
+    }
+
+    class PayrollRunHeaderDto {
+        public String id;
+        public String periodStart;
+        public String periodEnd;
+        public String status;
+        public long payslipCount;
+        public long version;
+        public String createdAt;
     }
 
     class UpsertRevenueRequest {
@@ -828,6 +852,10 @@ public interface AdminPlatformApi {
     Call<ApiEnvelope<List<ManualAdjustmentAuditDto>>> getManualAdjustments(
             @Query("branchId") String branchId);
 
+    @POST("approvals/manual-adjustments/{id}/review")
+    Call<ApiEnvelope<ManualAdjustmentAuditDto>> reviewManualAdjustment(
+            @Path("id") String requestId, @Body ReviewManualAdjustmentRequest request);
+
     @POST("revenues")
     Call<ApiEnvelope<DailyRevenueDto>> upsertRevenue(@Body UpsertRevenueRequest request);
 
@@ -879,8 +907,14 @@ public interface AdminPlatformApi {
     @POST("payroll/runs/preview")
     Call<ApiEnvelope<PayrollPreviewDto>> previewPayrollRun(@Body PayrollRunRequest request);
 
+    @GET("payroll/runs")
+    Call<ApiEnvelope<List<PayrollRunHeaderDto>>> getPayrollRuns();
+
     @POST("payroll/runs")
     Call<ApiEnvelope<PayrollRunResultDto>> runPayroll(
             @Header("Idempotency-Key") String idempotencyKey,
             @Body PayrollRunRequest request);
+
+    @POST("payroll/runs/{id}/pay")
+    Call<ApiEnvelope<PayrollRunResultDto>> markPayrollRunPaid(@Path("id") String runId);
 }

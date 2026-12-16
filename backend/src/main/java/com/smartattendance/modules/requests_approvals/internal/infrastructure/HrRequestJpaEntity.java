@@ -79,4 +79,5 @@ class HrRequestJpaEntity {
     Instant getCreatedAt() { return createdAt; }
 
     void setStatus(String status) { this.status = status; }
+    void setPayloadJson(Map<String, Object> payloadJson) { this.payloadJson = payloadJson; }
 }

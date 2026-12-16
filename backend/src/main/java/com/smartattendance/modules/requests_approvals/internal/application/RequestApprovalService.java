@@ -163,8 +163,12 @@ public class RequestApprovalService {
         Set<UUID> requesterIds = pending.stream().map(HrRequest::userId).collect(Collectors.toSet());
         Map<UUID, UserIdentityDto> usersById = identityPort.findUsersByIds(principal.tenantId(), requesterIds);
 
+        boolean isAccountant = "ACCOUNTANT".equalsIgnoreCase(principal.role());
         return pending.stream()
                 .filter(r -> {
+                    if (isAccountant && !"LOCKED_PERIOD_ADJUSTMENT".equalsIgnoreCase(r.requestType())) {
+                        return false;
+                    }
                     UserIdentityDto requester = usersById.get(r.userId());
                     UUID reqBranch = requester != null ? requester.defaultBranchId() : null;
                     if (branchIdFilter != null && !branchIdFilter.equals(reqBranch)) {
@@ -196,6 +200,10 @@ public class RequestApprovalService {
 
         if (HrRequestDecisionPolicy.isSelfApproval(existing.userId(), principal.userId())) {
             throw AppException.forbidden("FORBIDDEN", "Không thể tự phê duyệt đơn từ của chính mình.");
+        }
+        if ("ACCOUNTANT".equalsIgnoreCase(principal.role())
+                && !"LOCKED_PERIOD_ADJUSTMENT".equalsIgnoreCase(existing.requestType())) {
+            throw AppException.forbidden("FORBIDDEN", "Kế toán chỉ có quyền thẩm định đơn Điều chỉnh công kỳ đã khóa (LOCKED_PERIOD_ADJUSTMENT).");
         }
 
         UserIdentityDto requester = identityPort.findUserById(principal.tenantId(), existing.userId()).orElse(null);
@@ -296,6 +304,10 @@ public class RequestApprovalService {
                     String endAt = r.payload() != null && r.payload().get("endAt") != null
                             ? String.valueOf(r.payload().get("endAt")) : "";
                     String range = (!startAt.isBlank() || !endAt.isBlank()) ? (startAt + " -> " + endAt) : extractSummary(r);
+                    String ccStatus = extractPayloadString(r, "crossCheckStatus", "UNREVIEWED");
+                    String ccNote = extractPayloadString(r, "crossCheckNote", "");
+                    String ccByName = extractPayloadString(r, "crossCheckByName", "");
+                    String ccAt = extractPayloadString(r, "crossCheckAt", "");
                     return new ManualAdjustmentAuditDto(
                             r.id().toString(),
                             r.requestType(),
@@ -309,10 +321,119 @@ public class RequestApprovalService {
                             approver != null ? approver.displayNameWithTitle() : "Quản lý",
                             log != null && log.comment() != null ? log.comment() : "",
                             range,
-                            log != null && log.decidedAt() != null ? log.decidedAt().toString() : r.createdAt().toString()
+                            log != null && log.decidedAt() != null ? log.decidedAt().toString() : r.createdAt().toString(),
+                            ccStatus,
+                            ccNote,
+                            ccByName,
+                            ccAt
                     );
                 })
                 .toList();
+    }
+
+    @Transactional
+    public ManualAdjustmentAuditDto reviewManualAdjustment(
+            AuthenticatedPrincipal principal,
+            UUID requestId,
+            ReviewManualAdjustmentRequest req
+    ) {
+        if (!principal.hasAnyRole("OWNER", "ACCOUNTANT")) {
+            throw AppException.forbidden("FORBIDDEN", "Chỉ Kế toán hoặc Chủ hệ thống mới có quyền đối soát sửa công thủ công.");
+        }
+        String normalized = req.status() == null ? "" : req.status().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"VERIFIED".equals(normalized) && !"FLAGGED".equals(normalized)) {
+            throw AppException.badRequest("VALIDATION_ERROR", "Trạng thái đối soát phải là VERIFIED hoặc FLAGGED.");
+        }
+        String note = req.note() == null ? "" : req.note().trim();
+        if ("FLAGGED".equals(normalized) && note.isBlank()) {
+            throw AppException.badRequest("REASON_REQUIRED", "Bắt buộc nhập lý do khi gắn cờ nghi vấn sửa công thủ công.");
+        }
+
+        HrRequest existing = store.findRequestById(principal.tenantId(), requestId)
+                .orElseThrow(() -> AppException.notFound("REQUEST_NOT_FOUND", "Không tìm thấy bản ghi điều chỉnh công."));
+        if (!"APPROVED".equalsIgnoreCase(existing.status()) || !isManualTimeAdjustmentType(existing.requestType())) {
+            throw AppException.badRequest("VALIDATION_ERROR", "Chỉ có thể đối soát các đơn điều chỉnh công đã được phê duyệt.");
+        }
+
+        UserIdentityDto reviewer = identityPort.findUserById(principal.tenantId(), principal.userId()).orElse(null);
+        String reviewerName = reviewer != null ? reviewer.displayNameWithTitle() : principal.email();
+        Instant now = Instant.now(clock);
+
+        Map<String, Object> nextPayload = new LinkedHashMap<>();
+        if (existing.payload() != null) {
+            nextPayload.putAll(existing.payload());
+        }
+        nextPayload.put("crossCheckStatus", normalized);
+        nextPayload.put("crossCheckNote", note);
+        nextPayload.put("crossCheckById", principal.userId().toString());
+        nextPayload.put("crossCheckByName", reviewerName);
+        nextPayload.put("crossCheckAt", now.toString());
+
+        HrRequest saved = store.updateRequestPayload(principal.tenantId(), requestId, nextPayload);
+
+        auditNotification.recordAudit(
+                principal.tenantId(), principal.userId(),
+                "FLAGGED".equals(normalized) ? "MANUAL_ADJUSTMENT_FLAGGED" : "MANUAL_ADJUSTMENT_VERIFIED",
+                "HR_REQUEST", saved.id().toString(), "SUCCESS",
+                Map.of("crossCheckStatus", normalized, "note", note, "requestType", saved.requestType())
+        );
+
+        List<ApprovalLog> logs = store.findApprovalLogsByRequestIds(principal.tenantId(), List.of(saved.id()));
+        ApprovalLog latestLog = logs.isEmpty() ? null : logs.get(0);
+        if ("FLAGGED".equals(normalized)) {
+            for (UserIdentityDto owner : identityPort.findActiveUsersByRoles(principal.tenantId(), List.of("OWNER"))) {
+                if (!owner.id().equals(principal.userId())) {
+                    auditNotification.sendNotification(
+                            principal.tenantId(), owner.id(), "MANUAL_ADJUSTMENT_FLAGGED",
+                            "Kế toán gắn cờ nghi vấn sửa công",
+                            reviewerName + " gắn cờ nghi vấn điều chỉnh công (" + extractSummary(saved) + "). Ghi chú: " + note
+                    );
+                }
+            }
+            if (latestLog != null && !latestLog.approverId().equals(principal.userId())) {
+                auditNotification.sendNotification(
+                        principal.tenantId(), latestLog.approverId(), "MANUAL_ADJUSTMENT_FLAGGED",
+                        "Yêu cầu giải trình lại việc sửa công thủ công",
+                        reviewerName + " yêu cầu làm rõ lý do duyệt sửa công (" + extractSummary(saved) + "). Ghi chú: " + note
+                );
+            }
+        }
+
+        UserIdentityDto emp = identityPort.findUserById(principal.tenantId(), saved.userId()).orElse(null);
+        UserIdentityDto approver = latestLog != null
+                ? identityPort.findUserById(principal.tenantId(), latestLog.approverId()).orElse(null)
+                : null;
+        UUID empBranchId = emp != null ? emp.defaultBranchId() : null;
+        String branchName = empBranchId == null ? ""
+                : identityPort.findBranchById(principal.tenantId(), empBranchId).map(BranchSummaryDto::name).orElse("");
+        String startAt = extractPayloadString(saved, "startAt", "");
+        String endAt = extractPayloadString(saved, "endAt", "");
+        String range = (!startAt.isBlank() || !endAt.isBlank()) ? (startAt + " -> " + endAt) : extractSummary(saved);
+        return new ManualAdjustmentAuditDto(
+                saved.id().toString(),
+                saved.requestType(),
+                saved.userId().toString(),
+                emp != null ? emp.displayNameWithTitle() : "Nhân sự",
+                empBranchId != null ? empBranchId.toString() : null,
+                branchName,
+                extractSummary(saved),
+                extractReason(saved),
+                latestLog != null ? latestLog.approverId().toString() : null,
+                approver != null ? approver.displayNameWithTitle() : "Quản lý",
+                latestLog != null && latestLog.comment() != null ? latestLog.comment() : "",
+                range,
+                latestLog != null && latestLog.decidedAt() != null ? latestLog.decidedAt().toString() : saved.createdAt().toString(),
+                normalized,
+                note,
+                reviewerName,
+                now.toString()
+        );
+    }
+
+    private String extractPayloadString(HrRequest r, String key, String fallback) {
+        if (r.payload() == null || r.payload().get(key) == null) return fallback;
+        String s = String.valueOf(r.payload().get(key)).trim();
+        return s.isEmpty() ? fallback : s;
     }
 
     private boolean isManualTimeAdjustmentType(String requestType) {
@@ -338,7 +459,7 @@ public class RequestApprovalService {
         );
 
         List<UserIdentityDto> reviewers = identityPort.findActiveUsersByRoles(
-                approverPrincipal.tenantId(), List.of("ACCOUNTANT", "OWNER", "ADMIN")
+                approverPrincipal.tenantId(), List.of("ACCOUNTANT", "OWNER")
         );
         for (UserIdentityDto reviewer : reviewers) {
             if (!reviewer.id().equals(approverPrincipal.userId())) {

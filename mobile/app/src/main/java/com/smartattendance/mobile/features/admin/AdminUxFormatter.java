@@ -26,7 +26,7 @@ public final class AdminUxFormatter {
         if (role == null) return "Nhân viên";
         return switch (role.trim().toUpperCase(Locale.ROOT)) {
             case "OWNER" -> "Chủ hệ thống";
-            case "ADMIN" -> "Quản trị viên";
+            case "ADMIN" -> "Quản trị vận hành / IT";
             case "HR" -> "Nhân sự (HR)";
             case "ACCOUNTANT" -> "Kế toán";
             case "MANAGER" -> "Quản lý chi nhánh";

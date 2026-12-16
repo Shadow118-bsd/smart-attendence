@@ -31,7 +31,9 @@ public class AdminModule2MobileTest {
         assertTrue(SecureSessionManager.canAccessAdminHub("HR"));
         assertFalse(SecureSessionManager.canAccessAdminHub("EMPLOYEE"));
 
-        // Org & Branch management: OWNER / ADMIN only (and enter Dashboard directly without shift check-in)
+        // Org mode (OWNER only) & Branch creation (OWNER / ADMIN IT-Ops)
+        assertTrue(AdminAccessPolicy.canChangeOrgType("OWNER"));
+        assertFalse(AdminAccessPolicy.canChangeOrgType("ADMIN"));
         assertTrue(AdminAccessPolicy.canManageOrgAndBranches("OWNER"));
         assertTrue(AdminAccessPolicy.canManageOrgAndBranches("ADMIN"));
         assertTrue(AdminAccessPolicy.isExecutiveDashboardOnly("OWNER"));
@@ -41,33 +43,59 @@ public class AdminModule2MobileTest {
         assertFalse(AdminAccessPolicy.canManageOrgAndBranches("HR"));
         assertFalse(AdminAccessPolicy.canManageOrgAndBranches("MANAGER"));
 
-        // HR cannot escalate to OWNER or ADMIN
+        // HR cannot escalate to OWNER or ADMIN; ADMIN cannot escalate to OWNER
         List<String> hrRoles = AdminAccessPolicy.assignableRolesFor("HR");
         assertTrue(hrRoles.contains("EMPLOYEE"));
         assertTrue(hrRoles.contains("MANAGER"));
         assertFalse(hrRoles.contains("OWNER"));
         assertFalse(hrRoles.contains("ADMIN"));
 
+        List<String> adminRoles = AdminAccessPolicy.assignableRolesFor("ADMIN");
+        assertTrue(adminRoles.contains("ADMIN"));
+        assertFalse(adminRoles.contains("OWNER"));
+
         // OWNER can assign all roles
         List<String> ownerRoles = AdminAccessPolicy.assignableRolesFor("OWNER");
         assertTrue(ownerRoles.contains("OWNER"));
         assertTrue(ownerRoles.contains("ADMIN"));
 
-        // MANAGER can approve device reset, manage branch invites & roster, but not manage revenue
+        // HR can manage branch invites & preview payroll, but cannot close payroll or manage revenue
+        assertTrue(AdminAccessPolicy.canManageBranchInvites("HR"));
+        assertTrue(AdminAccessPolicy.canPreviewPayroll("HR"));
+        assertFalse(AdminAccessPolicy.canRunPayroll("HR"));
+        assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("HR"));
+
+        // MANAGER can approve device reset, manage branch invites, roster, preview payroll & submit OPEN Cafe revenue
         assertTrue(AdminAccessPolicy.canApproveDeviceReset("MANAGER"));
         assertTrue(AdminAccessPolicy.canManageBranchInvites("MANAGER"));
         assertTrue(AdminAccessPolicy.canManageRoster("MANAGER"));
+        assertTrue(AdminAccessPolicy.canPreviewPayroll("MANAGER"));
+        assertFalse(AdminAccessPolicy.canRunPayroll("MANAGER"));
+        assertTrue(AdminAccessPolicy.canSubmitOpenRevenue("MANAGER"));
         assertFalse(AdminAccessPolicy.canManageRevenue("MANAGER"));
         assertFalse(AdminAccessPolicy.canCreateOrEditUsers("MANAGER"));
         assertFalse(AdminAccessPolicy.canManagePayPolicies("MANAGER"));
         assertFalse(AdminAccessPolicy.canSwitchAllBranches("MANAGER"));
 
-        // Revenue & Locked Edit approval permissions
+        // ADMIN (IT/Ops) does not manage revenue, payroll, or approve HR requests
+        assertFalse(AdminAccessPolicy.canManageRevenue("ADMIN"));
+        assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("ADMIN"));
+        assertFalse(AdminAccessPolicy.canApproveLockedRevenueEdit("ADMIN"));
+        assertFalse(AdminAccessPolicy.canPreviewPayroll("ADMIN"));
+        assertFalse(AdminAccessPolicy.canRunPayroll("ADMIN"));
+        assertFalse(AdminAccessPolicy.canApproveRequests("ADMIN"));
+
+        // ACCOUNTANT owns Maker-Checker payroll closing, policy, revenue lock, locked-period review & manual cross-check
         assertTrue(AdminAccessPolicy.canManageRevenue("OWNER"));
         assertTrue(AdminAccessPolicy.canManageRevenue("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canAccessRevenueForOrg("ACCOUNTANT", "CAFE"));
+        assertFalse(AdminAccessPolicy.canAccessRevenueForOrg("ACCOUNTANT", "OFFICE"));
         assertTrue(AdminAccessPolicy.canApproveLockedRevenueEdit("OWNER"));
         assertFalse(AdminAccessPolicy.canApproveLockedRevenueEdit("ACCOUNTANT"));
-        assertTrue(AdminAccessPolicy.canViewManualAdjustments("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canRunPayroll("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canManagePayPolicies("ACCOUNTANT"));
+        assertTrue(AdminAccessPolicy.canReviewManualAdjustments("ACCOUNTANT"));
+        assertFalse(AdminAccessPolicy.canViewLivePresence("ACCOUNTANT"));
         assertFalse(AdminAccessPolicy.canViewManualAdjustments("EMPLOYEE"));
     }
 

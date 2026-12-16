@@ -26,7 +26,6 @@ import com.smartattendance.mobile.features.notifications.NotificationsActivity;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -112,12 +111,49 @@ public class AdminHubActivity extends AppCompatActivity {
             binding.tvCardUsersSub.setText("Tài khoản, Mã mời 1h & Reset máy");
         }
 
-        boolean canRevenue = AdminAccessPolicy.canManageRevenue(role);
+        boolean canRevenue = AdminAccessPolicy.canAccessRevenueForOrg(role, orgType);
         binding.cardAdminRevenue.setVisibility(canRevenue ? View.VISIBLE : View.GONE);
         binding.sectionCafeFinance.setVisibility(canRevenue ? View.VISIBLE : View.GONE);
 
         binding.cardAdminApprovals.setVisibility(
                 AdminAccessPolicy.canApproveRequests(role) ? View.VISIBLE : View.GONE);
+        binding.cardAdminBranches.setVisibility(
+                AdminAccessPolicy.canViewBranches(role) ? View.VISIBLE : View.GONE);
+        binding.cardAdminRoster.setVisibility(
+                AdminAccessPolicy.canManageRoster(role) ? View.VISIBLE : View.GONE);
+        binding.cardAdminPayroll.setVisibility(
+                AdminAccessPolicy.canPreviewPayroll(role) ? View.VISIBLE : View.GONE);
+
+        boolean canLive = AdminAccessPolicy.canViewLivePresence(role);
+        boolean isAccountant = "ACCOUNTANT".equalsIgnoreCase(role);
+        boolean isAdminIt = "ADMIN".equalsIgnoreCase(role);
+        binding.btnHubLivePresence.setVisibility(canLive ? View.VISIBLE : View.GONE);
+
+        // Giữ đủ 4 thẻ KPI cân đối 2x2 và cá nhân hóa tiêu đề theo từng Role
+        binding.cardKpiInShift.setVisibility(View.VISIBLE);
+        binding.cardKpiEmployees.setVisibility(View.VISIBLE);
+        binding.cardKpiPending.setVisibility(View.VISIBLE);
+        binding.cardKpiWarnings.setVisibility(View.VISIBLE);
+
+        if (isAccountant) {
+            binding.tvKpiInShiftTitle.setText("Kỳ chốt lương");
+            binding.tvKpiEmployeesTitle.setText("Nhân sự tính lương");
+            binding.tvKpiPendingTitle.setText("Điều chỉnh kỳ khóa");
+            binding.tvKpiPendingHint.setText("Chờ kế toán duyệt");
+            binding.tvKpiWarningsTitle.setText("Sửa công chưa đối soát");
+        } else if (isAdminIt) {
+            binding.tvKpiInShiftTitle.setText("Đang trong ca");
+            binding.tvKpiEmployeesTitle.setText("Tài khoản hệ thống");
+            binding.tvKpiPendingTitle.setText("Chi nhánh GPS / Wi-Fi");
+            binding.tvKpiPendingHint.setText("Chạm cấu hình hạ tầng");
+            binding.tvKpiWarningsTitle.setText("Cảnh báo rời vùng");
+        } else {
+            binding.tvKpiInShiftTitle.setText("Đang trong ca");
+            binding.tvKpiEmployeesTitle.setText("Nhân sự hoạt động");
+            binding.tvKpiPendingTitle.setText("Đơn chờ duyệt");
+            binding.tvKpiPendingHint.setText("Nghỉ • OT • Đổi ca");
+            binding.tvKpiWarningsTitle.setText("Cảnh báo rời vùng");
+        }
     }
 
     private void bindActions() {
@@ -126,15 +162,36 @@ public class AdminHubActivity extends AppCompatActivity {
                 v -> startActivity(new Intent(this, NotificationsActivity.class)));
         binding.btnRefreshAdminHub.setOnClickListener(v -> loadDashboardParallel());
 
+        boolean isAccountant = "ACCOUNTANT".equalsIgnoreCase(role);
+        boolean isAdminIt = "ADMIN".equalsIgnoreCase(role);
+
         binding.cardKpiInShift.setOnClickListener(
-                v -> startActivity(new Intent(this, ManagerLivePresenceActivity.class)));
+                v ->
+                        startActivity(
+                                new Intent(
+                                        this,
+                                        isAccountant
+                                                ? AdminPayrollActivity.class
+                                                : ManagerLivePresenceActivity.class)));
         binding.cardKpiWarnings.setOnClickListener(
-                v -> startActivity(new Intent(this, ManagerLivePresenceActivity.class)));
+                v -> {
+                    if (isAccountant) {
+                        Class<?> target =
+                                AdminAccessPolicy.canAccessRevenueForOrg(role, orgType)
+                                        ? AdminRevenueActivity.class
+                                        : AdminAuditLogsActivity.class;
+                        startActivity(new Intent(this, target));
+                    } else {
+                        startActivity(new Intent(this, ManagerLivePresenceActivity.class));
+                    }
+                });
         binding.cardKpiEmployees.setOnClickListener(
                 v -> startActivity(new Intent(this, AdminUsersActivity.class)));
         binding.cardKpiPending.setOnClickListener(
                 v -> {
-                    if (AdminAccessPolicy.canApproveRequests(role)) {
+                    if (isAdminIt) {
+                        startActivity(new Intent(this, AdminBranchesActivity.class));
+                    } else if (AdminAccessPolicy.canApproveRequests(role)) {
                         startActivity(new Intent(this, ApprovalListActivity.class));
                     }
                 });
@@ -165,7 +222,10 @@ public class AdminHubActivity extends AppCompatActivity {
         binding.btnRefreshAdminHub.setText("Đang tải...");
 
         final String branchParam = selectedBranchId;
-        final boolean fetchRevenue = AdminAccessPolicy.canManageRevenue(role);
+        final boolean fetchLive = AdminAccessPolicy.canViewLivePresence(role);
+        final boolean fetchRevenue = AdminAccessPolicy.canAccessRevenueForOrg(role, orgType);
+        final boolean isAccountant = "ACCOUNTANT".equalsIgnoreCase(role);
+        final boolean isAdminIt = "ADMIN".equalsIgnoreCase(role);
         final LocalDate today = LocalDate.now(AdminUxFormatter.VN_ZONE);
         final String fromDate = today.minusDays(29).toString();
         final String toDate = today.toString();
@@ -180,7 +240,11 @@ public class AdminHubActivity extends AppCompatActivity {
                         Future<Response<ApiEnvelope<List<AdminPlatformApi.ManagedUserDto>>>> fUsers =
                                 executor.submit(() -> adminApi.getUsers(branchParam).execute());
                         Future<Response<ApiEnvelope<MobileExtendedApi.LivePresenceSummaryDto>>> fLive =
-                                executor.submit(() -> adminApi.getLivePresence(branchParam).execute());
+                                executor.submit(
+                                        () ->
+                                                fetchLive
+                                                        ? adminApi.getLivePresence(branchParam).execute()
+                                                        : null);
                         Future<Response<ApiEnvelope<List<Slice3Api.HrRequestDto>>>> fApprovals =
                                 executor.submit(
                                         () ->
@@ -193,15 +257,32 @@ public class AdminHubActivity extends AppCompatActivity {
                                                 fetchRevenue
                                                         ? adminApi.getRevenueSummary(fromDate, toDate, branchParam).execute()
                                                         : null);
+                        Future<Response<ApiEnvelope<List<AdminPlatformApi.PayrollRunHeaderDto>>>> fRuns =
+                                executor.submit(
+                                        () ->
+                                                isAccountant
+                                                        ? adminApi.getPayrollRuns().execute()
+                                                        : null);
+                        Future<Response<ApiEnvelope<List<AdminPlatformApi.ManualAdjustmentAuditDto>>>> fManuals =
+                                executor.submit(
+                                        () ->
+                                                isAccountant
+                                                        ? adminApi.getManualAdjustments(branchParam).execute()
+                                                        : null);
 
                         List<AdminPlatformApi.AdminBranchDto> branchList = unwrap(fBranches.get());
                         AdminPlatformApi.OrganizationModeDto orgDto = unwrap(fOrg.get());
                         List<AdminPlatformApi.ManagedUserDto> userList = unwrap(fUsers.get());
-                        MobileExtendedApi.LivePresenceSummaryDto liveDto = unwrap(fLive.get());
+                        MobileExtendedApi.LivePresenceSummaryDto liveDto =
+                                fLive.get() != null ? unwrap(fLive.get()) : null;
                         List<Slice3Api.HrRequestDto> pendingList =
                                 fApprovals.get() != null ? unwrap(fApprovals.get()) : null;
                         AdminPlatformApi.RevenueSummaryDto revenueSummary =
                                 fRevenue.get() != null ? unwrap(fRevenue.get()) : null;
+                        List<AdminPlatformApi.PayrollRunHeaderDto> payrollRuns =
+                                fRuns.get() != null ? unwrap(fRuns.get()) : null;
+                        List<AdminPlatformApi.ManualAdjustmentAuditDto> manualAdjustments =
+                                fManuals.get() != null ? unwrap(fManuals.get()) : null;
 
                         runOnUiThread(
                                 () -> {
@@ -218,6 +299,12 @@ public class AdminHubActivity extends AppCompatActivity {
                                                                 : sessionManager.getUserName())
                                                         + " • "
                                                         + AdminUxFormatter.formatOrgType(orgType));
+                                        boolean canRevForOrg =
+                                                AdminAccessPolicy.canAccessRevenueForOrg(role, orgType);
+                                        binding.cardAdminRevenue.setVisibility(
+                                                canRevForOrg ? View.VISIBLE : View.GONE);
+                                        binding.sectionCafeFinance.setVisibility(
+                                                canRevForOrg ? View.VISIBLE : View.GONE);
                                     }
 
                                     if (branchList != null) {
@@ -235,26 +322,86 @@ public class AdminHubActivity extends AppCompatActivity {
                                     int warnings = liveDto != null ? liveDto.warningCount : 0;
                                     int empCount = userList != null ? userList.size() : 0;
                                     int pendingCount = pendingList != null ? pendingList.size() : 0;
-
-                                    binding.tvKpiInShift.setText(String.valueOf(inShift));
-                                    binding.tvKpiEmployees.setText(String.valueOf(empCount));
-                                    binding.tvKpiBranchesCount.setText(branches.size() + " chi nhánh");
-                                    binding.tvKpiPendingApprovals.setText(String.valueOf(pendingCount));
-                                    binding.tvKpiWarnings.setText(String.valueOf(warnings));
-                                    binding.tvKpiWarningHint.setText(
-                                            warnings == 0
-                                                    ? "An toàn tại chi nhánh"
-                                                    : "Cần xác minh ngay");
+                                    int ftCount = 0;
+                                    int ptCount = 0;
+                                    if (userList != null) {
+                                        for (AdminPlatformApi.ManagedUserDto u : userList) {
+                                            if ("HOURLY_SHIFT".equalsIgnoreCase(u.employmentType)) {
+                                                ptCount++;
+                                            } else {
+                                                ftCount++;
+                                            }
+                                        }
+                                    }
 
                                     AdminPlatformApi.AdminBranchDto activeBranch = findBranch(selectedBranchId);
-                                    binding.tvKpiScopeHint.setText(
-                                            activeBranch != null
-                                                    ? activeBranch.name
-                                                    : "Toàn hệ thống");
+                                    if (isAccountant) {
+                                        int totalRuns = payrollRuns != null ? payrollRuns.size() : 0;
+                                        int lockedRuns = 0;
+                                        int paidRuns = 0;
+                                        if (payrollRuns != null) {
+                                            for (AdminPlatformApi.PayrollRunHeaderDto r : payrollRuns) {
+                                                if ("PAID".equalsIgnoreCase(r.status)) paidRuns++;
+                                                else if ("LOCKED".equalsIgnoreCase(r.status)) lockedRuns++;
+                                            }
+                                        }
+                                        int totalManual = manualAdjustments != null ? manualAdjustments.size() : 0;
+                                        int unreviewedManual = 0;
+                                        if (manualAdjustments != null) {
+                                            for (AdminPlatformApi.ManualAdjustmentAuditDto m : manualAdjustments) {
+                                                if (m.crossCheckStatus == null
+                                                        || m.crossCheckStatus.isEmpty()
+                                                        || "UNREVIEWED".equalsIgnoreCase(m.crossCheckStatus)) {
+                                                    unreviewedManual++;
+                                                }
+                                            }
+                                        }
+                                        binding.tvKpiInShift.setText(String.valueOf(totalRuns));
+                                        binding.tvKpiScopeHint.setText(
+                                                lockedRuns + " khóa • " + paidRuns + " đã trả");
+                                        binding.tvKpiEmployees.setText(String.valueOf(empCount));
+                                        binding.tvKpiBranchesCount.setText(
+                                                ftCount + " FT • " + ptCount + " PT");
+                                        binding.tvKpiPendingApprovals.setText(String.valueOf(pendingCount));
+                                        binding.tvKpiWarnings.setText(String.valueOf(unreviewedManual));
+                                        binding.tvKpiWarningHint.setText(
+                                                unreviewedManual == 0
+                                                        ? "Đã đối soát (" + totalManual + " bản ghi)"
+                                                        : "Chạm để đối soát ngay");
+                                    } else if (isAdminIt) {
+                                        binding.tvKpiInShift.setText(String.valueOf(inShift));
+                                        binding.tvKpiScopeHint.setText(
+                                                activeBranch != null ? activeBranch.name : "Toàn hệ thống");
+                                        binding.tvKpiEmployees.setText(String.valueOf(empCount));
+                                        binding.tvKpiBranchesCount.setText(branches.size() + " chi nhánh");
+                                        binding.tvKpiPendingApprovals.setText(String.valueOf(branches.size()));
+                                        binding.tvKpiWarnings.setText(String.valueOf(warnings));
+                                        binding.tvKpiWarningHint.setText(
+                                                warnings == 0
+                                                        ? "Thiết bị & vùng GPS ổn định"
+                                                        : "Cần kiểm tra thiết bị/GPS");
+                                    } else {
+                                        binding.tvKpiInShift.setText(String.valueOf(inShift));
+                                        binding.tvKpiEmployees.setText(String.valueOf(empCount));
+                                        binding.tvKpiBranchesCount.setText(
+                                                "HR".equalsIgnoreCase(role)
+                                                        ? (ftCount + " FT • " + ptCount + " PT")
+                                                        : (branches.size() + " chi nhánh"));
+                                        binding.tvKpiPendingApprovals.setText(String.valueOf(pendingCount));
+                                        binding.tvKpiWarnings.setText(String.valueOf(warnings));
+                                        binding.tvKpiWarningHint.setText(
+                                                warnings == 0
+                                                        ? "An toàn tại chi nhánh"
+                                                        : "Cần xác minh ngay");
+                                        binding.tvKpiScopeHint.setText(
+                                                activeBranch != null
+                                                        ? activeBranch.name
+                                                        : "Toàn hệ thống");
+                                    }
 
                                     bindCafeFinanceSummary(revenueSummary);
                                     renderSelectedBranchDetail(activeBranch, userList, revenueSummary);
-                                    updateCharts(activeBranch, Math.max(1, empCount));
+                                    updateCharts(activeBranch, userList, revenueSummary);
                                 });
                     } catch (Exception e) {
                         runOnUiThread(
@@ -273,7 +420,8 @@ public class AdminHubActivity extends AppCompatActivity {
     }
 
     private void bindCafeFinanceSummary(AdminPlatformApi.RevenueSummaryDto s) {
-        if (s == null || !AdminAccessPolicy.canManageRevenue(role)) {
+        if (s == null || !AdminAccessPolicy.canAccessRevenueForOrg(role, orgType)) {
+            binding.sectionCafeFinance.setVisibility(View.GONE);
             return;
         }
         binding.sectionCafeFinance.setVisibility(View.VISIBLE);
@@ -414,47 +562,86 @@ public class AdminHubActivity extends AppCompatActivity {
         return tv;
     }
 
-    private void updateCharts(AdminPlatformApi.AdminBranchDto activeBranch, int scaleBase) {
-        boolean officeScope =
-                (activeBranch != null && "OFFICE".equalsIgnoreCase(activeBranch.branchType))
-                        || (activeBranch == null && "OFFICE".equalsIgnoreCase(orgType));
-        boolean cafeScope =
-                (activeBranch != null && "CAFE".equalsIgnoreCase(activeBranch.branchType))
-                        || (activeBranch == null && "CAFE".equalsIgnoreCase(orgType));
-
-        float factor = Math.max(1f, scaleBase / 4f);
-        binding.chartWeeklyTrend.setData(
-                new String[] {"T2", "T3", "T4", "T5", "T6", "T7", "CN"},
-                new float[] {
-                    28 * factor, 32 * factor, 30 * factor, 36 * factor, 34 * factor, 38 * factor, 35 * factor
-                },
-                new float[] {
-                    25 * factor, 29 * factor, 28 * factor, 32 * factor, 31 * factor, 34 * factor, 32 * factor
-                });
-
-        List<ShiftDonutChartView.Slice> slices;
-        if (officeScope) {
-            slices =
-                    Arrays.asList(
-                            new ShiftDonutChartView.Slice("Ca hành chính (64%)", 64, 0xFF16A34A),
-                            new ShiftDonutChartView.Slice("Giờ linh hoạt (24%)", 24, 0xFF0D9488),
-                            new ShiftDonutChartView.Slice("Tăng ca OT (12%)", 12, 0xFFD97706));
-        } else if (cafeScope) {
-            slices =
-                    Arrays.asList(
-                            new ShiftDonutChartView.Slice("Ca ngắn / gãy (52%)", 52, 0xFF0D9488),
-                            new ShiftDonutChartView.Slice("Ca xoay / 8h (28%)", 28, 0xFF16A34A),
-                            new ShiftDonutChartView.Slice("Ca đêm +30% (20%)", 20, 0xFF6366F1));
+    private void updateCharts(
+            AdminPlatformApi.AdminBranchDto activeBranch,
+            List<AdminPlatformApi.ManagedUserDto> users,
+            AdminPlatformApi.RevenueSummaryDto revenueSummary) {
+        // 1. Weekly trend chart từ dữ liệu thật (chuỗi dailySeries nếu có, nếu chưa có thì hiển thị 0 trung thực)
+        if (revenueSummary != null
+                && revenueSummary.dailySeries != null
+                && !revenueSummary.dailySeries.isEmpty()) {
+            List<AdminPlatformApi.DailySeriesPointDto> series = revenueSummary.dailySeries;
+            int start = Math.max(0, series.size() - 7);
+            int count = series.size() - start;
+            String[] labels = new String[count];
+            float[] totalVals = new float[count];
+            float[] lockedVals = new float[count];
+            for (int i = 0; i < count; i++) {
+                AdminPlatformApi.DailySeriesPointDto pt = series.get(start + i);
+                labels[i] =
+                        pt.date != null && pt.date.length() >= 10
+                                ? pt.date.substring(8, 10) + "/" + pt.date.substring(5, 7)
+                                : "N" + (i + 1);
+                totalVals[i] = pt.totalRevenue != null ? pt.totalRevenue.floatValue() / 1_000_000f : 0f;
+                lockedVals[i] = pt.lockedRevenue != null ? pt.lockedRevenue.floatValue() / 1_000_000f : 0f;
+            }
+            binding.chartWeeklyTrend.setData(labels, totalVals, lockedVals);
         } else {
-            slices =
-                    Arrays.asList(
-                            new ShiftDonutChartView.Slice("Ca gãy Cafe (46%)", 46, 0xFF0D9488),
-                            new ShiftDonutChartView.Slice("Ca hành chính (29%)", 29, 0xFF16A34A),
-                            new ShiftDonutChartView.Slice("Ca đêm +30% (16%)", 16, 0xFF6366F1),
-                            new ShiftDonutChartView.Slice("Tăng ca OT (9%)", 9, 0xFFD97706));
+            binding.chartWeeklyTrend.setData(
+                    new String[] {"T2", "T3", "T4", "T5", "T6", "T7", "CN"},
+                    new float[] {0f, 0f, 0f, 0f, 0f, 0f, 0f},
+                    new float[] {0f, 0f, 0f, 0f, 0f, 0f, 0f});
+        }
+
+        // 2. Donut chart tính từ cơ cấu nhân sự thật trong DB (Full-time vs Part-time / Tạm khóa)
+        int monthlyCount = 0;
+        int hourlyCount = 0;
+        int inactiveCount = 0;
+        if (users != null) {
+            for (AdminPlatformApi.ManagedUserDto u : users) {
+                if (!u.active) {
+                    inactiveCount++;
+                } else if ("HOURLY_SHIFT".equalsIgnoreCase(u.employmentType)) {
+                    hourlyCount++;
+                } else {
+                    monthlyCount++;
+                }
+            }
+        }
+        int totalUsers = monthlyCount + hourlyCount + inactiveCount;
+        List<ShiftDonutChartView.Slice> slices = new ArrayList<>();
+        if (totalUsers == 0) {
+            slices.add(new ShiftDonutChartView.Slice("Chưa có dữ liệu nhân sự", 1, 0xFFCBD5E1));
+        } else {
+            if (monthlyCount > 0) {
+                int pct = Math.round(monthlyCount * 100f / totalUsers);
+                slices.add(
+                        new ShiftDonutChartView.Slice(
+                                "Lương tháng Full-time: " + monthlyCount + " (" + pct + "%)",
+                                monthlyCount,
+                                0xFF16A34A));
+            }
+            if (hourlyCount > 0) {
+                int pct = Math.round(hourlyCount * 100f / totalUsers);
+                slices.add(
+                        new ShiftDonutChartView.Slice(
+                                "Lương giờ / ca Part-time: " + hourlyCount + " (" + pct + "%)",
+                                hourlyCount,
+                                0xFF0D9488));
+            }
+            if (inactiveCount > 0) {
+                int pct = Math.round(inactiveCount * 100f / totalUsers);
+                slices.add(
+                        new ShiftDonutChartView.Slice(
+                                "Tạm khóa: " + inactiveCount + " (" + pct + "%)",
+                                inactiveCount,
+                                0xFFD97706));
+            }
         }
         binding.chartShiftDonut.setSlices(
-                slices, "100%", activeBranch != null ? "Chi nhánh" : "Toàn hệ thống");
+                slices,
+                totalUsers + " NV",
+                activeBranch != null ? activeBranch.name : "Toàn hệ thống");
 
         binding.containerDonutLegend.removeAllViews();
         for (ShiftDonutChartView.Slice s : slices) {

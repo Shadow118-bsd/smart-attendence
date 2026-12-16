@@ -43,6 +43,7 @@ class BranchInvitePolicyTest {
 
         assertThat(BranchInvitePolicy.canManageBranchInvites("OWNER", null, b1)).isTrue();
         assertThat(BranchInvitePolicy.canManageBranchInvites("ADMIN", b2, b1)).isTrue();
+        assertThat(BranchInvitePolicy.canManageBranchInvites("HR", b2, b1)).isTrue();
         assertThat(BranchInvitePolicy.canManageBranchInvites("MANAGER", b1, b1)).isTrue();
         assertThat(BranchInvitePolicy.canManageBranchInvites("MANAGER", b1, b2)).isFalse();
         assertThat(BranchInvitePolicy.canManageBranchInvites("ACCOUNTANT", b1, b1)).isFalse();

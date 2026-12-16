@@ -182,8 +182,8 @@ public class OrganizationBranchService {
 
     @Transactional
     public OrganizationModeDto updateOrgMode(AuthenticatedPrincipal principal, OrgModeRequest req) {
-        if (!IdentityAccessPolicy.isOrgAdmin(principal.role())) {
-            throw AppException.forbidden("FORBIDDEN", "Chỉ chủ doanh nghiệp hoặc quản trị viên mới có thể thay đổi mô hình tổ chức.");
+        if (!IdentityAccessPolicy.isOwner(principal.role())) {
+            throw AppException.forbidden("FORBIDDEN", "Chỉ Chủ doanh nghiệp (OWNER) mới có thể thay đổi mô hình tổ chức.");
         }
         String nextOrgType = IdentityAccessPolicy.normalizeOrgType(req.orgType());
         if (nextOrgType == null) {

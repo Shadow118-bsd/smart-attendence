@@ -17,13 +17,18 @@ public final class RevenuePolicy {
     public static final long OVERDUE_OWNER_DAYS = 7L;
     private static final BigDecimal OPTIMAL_LABOR_THRESHOLD = new BigDecimal("25.0");
     private static final BigDecimal WARNING_LABOR_THRESHOLD = new BigDecimal("35.0");
-    private static final Set<String> REVENUE_WRITERS = Set.of("ACCOUNTANT", "OWNER", "ADMIN");
-    private static final Set<String> OWNER_APPROVERS = Set.of("OWNER", "ADMIN");
+    private static final Set<String> REVENUE_MANAGERS = Set.of("ACCOUNTANT", "OWNER");
+    private static final Set<String> OPEN_REVENUE_SUBMITTERS = Set.of("ACCOUNTANT", "OWNER", "MANAGER");
+    private static final Set<String> OWNER_APPROVERS = Set.of("OWNER");
 
     private RevenuePolicy() {}
 
     public static boolean canManageRevenue(String role) {
-        return role != null && REVENUE_WRITERS.contains(role.trim().toUpperCase(Locale.ROOT));
+        return role != null && REVENUE_MANAGERS.contains(role.trim().toUpperCase(Locale.ROOT));
+    }
+
+    public static boolean canSubmitOpenRevenue(String role) {
+        return role != null && OPEN_REVENUE_SUBMITTERS.contains(role.trim().toUpperCase(Locale.ROOT));
     }
 
     public static boolean canApproveLockedEdit(String role) {

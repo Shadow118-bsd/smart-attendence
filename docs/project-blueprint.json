@@ -1,157 +1,1111 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "projectName": "SmartAttendance v2 — Công Ty & Quán Cafe",
-  "summary": "Nền tảng chấm công thông minh & quản lý ca làm việc đa chi nhánh (Multi-Tenant, Multi-Branch) phục vụ cả Công ty/SME (Full-time lương tháng, nghỉ trưa cố định) và Quán Cafe (Part-time ca gãy 4h-6h lương giờ, nghỉ xoay ca, ca đêm qua 00:00).",
+  "summary": "Nền tảng chấm công thông minh, quản lý ca làm việc & vận hành chuỗi đa tổ chức, đa chi nhánh (Multi-Tenant, Multi-Branch) phục vụ đồng thời Công ty/SME (Full-time lương tháng, nghỉ trưa cố định) và Chuỗi Quán Cafe (Part-time ca gãy 2 khung giờ lương giờ, 6 mẫu ca, ca đêm qua 00:00, BLLĐ 2019, mã mời 1h, sổ doanh thu OPEN/LOCKED & Labor Cost %), gồm App Android Offline-First (SFace ONNX + Role-Based Admin Hub cho đủ 6 vai trò) và Backend Spring Boot 3 Modular Monolith (8 modules, 38 bảng Flyway V1–V9).",
+  "projectMode": "brownfield",
+  "useSupabase": false,
   "architectureStyle": "backend-api",
-  "entryLabel": "App Android (Java) & Web Admin (Next.js)",
+  "entryLabel": "App Android Native (Java 17 Offline-First + Role-Based Admin Hub)",
+  "uiSurfaces": [
+    {
+      "name": "mobile_android",
+      "shell": "bottom-tab-mobile-offline",
+      "routes": [
+        "Login / Org Onboarding / Join By Invite (1h)",
+        "Check-in 3-Factor (SFace ONNX + EC P-256) & E-Ticket",
+        "Weekly Shift & Swap",
+        "Requests, Violations & 48h Corrections",
+        "Timesheets & Payslips (Dual-Mode)",
+        "Directory & Profile (Read-Only Hourly Rate)",
+        "Admin Hub (Role-Based Dashboard, Branches, Users & Invites, Split Roster, Payroll LOCKED->PAID, Revenue 3-Tier & Labor Cost, Audit Logs)"
+      ]
+    }
+  ],
   "complexityLevel": 2,
   "riskGateways": [
-    "Financial, PII & Biometrics Security (Bảng lương Payslip, Face Embedding 1:1, GPS, JWT/Refresh Token, Multi-Tenant Isolation, Audit Trail 6 trường, Zero-Trash Data)",
-    "Offline-First & Anti-Spoofing Integrity (Room DB + FIFO Queue + clientSessionId + Cảnh báo Dead-Letter, Fake GPS 4 tầng, Wi-Fi BSSID đa chi nhánh, Device Binding)",
-    "Peak-Hour Concurrency (Chống double check-in 08:00 & chuyển ca quán cafe, Optimistic Locking cho duyệt đơn & đổi ca)"
+    "Financial, PII & Biometrics Security (Bảng lương Payslip BLLĐ 2019 mã hóa AES-256-GCM, Sổ doanh thu chuỗi CAFE khóa cứng, Face Embedding 1:1 BYTEA + chữ ký EC P-256, GPS, JWT/Refresh Token Rotation & Reuse Detection, Multi-Tenant Isolation, Audit Log 6 trường bất biến bằng DB trigger, Zero-Trash Data)",
+    "Offline-First & Anti-Spoofing Integrity (Room DB + QueueCipher + FIFO Queue + clientSessionId + hạn đồng bộ 24h + Dead-Letter Alert, Fake GPS 4 tầng, Wi-Fi BSSID đa chi nhánh, Device Binding 1:1, SFace ONNX 128-d)",
+    "Peak-Hour Concurrency (Chống double check-in 08:00 & chuyển ca quán cafe, Idempotency-Key UUID, Optimistic Locking version cho work_shifts, attendance_sessions, hr_requests, payroll_runs và sổ doanh thu)"
   ],
   "domains": [
     "backend-architecture.md",
     "security-and-auth.md",
-    "frontend-architecture.md",
     "local-first-mobile.md",
     "testing-and-quality.md"
   ],
   "profiles": [
     "backend-java-spring.md",
-    "frontend-react-ts.md",
     "mobile-local-first.md"
   ],
   "disabledReasons": {
     "devops-deployment.md": "Đồ án môn học: chỉ cần đóng gói Docker Compose chạy local để demo, không deploy Production/K8s/Cloud.",
-    "distributed-microservices.md": "Strict Gate: Dự án ở Level 2 (50-500 CCU), bắt buộc dùng Modular Monolith khóa biên contracts/ để giữ ACID và tối ưu chi phí vận hành.",
-    "event-sourcing-cqrs.md": "PostgreSQL ACID kết hợp bảng audit_logs bất biến 6 trường đã đáp ứng đủ yêu cầu kiểm toán công/lương.",
-    "rule-engine.md": "Chính sách lương (MONTHLY_FIXED vs HOURLY_SHIFT) và BreakPolicy xử lý bằng Strategy Pattern trong domain, chưa cần DSL Rule Engine động.",
-    "ai-and-resilience.md": "Chưa tích hợp LLM/GenAI; Face Matching 1:1 cô lập sau BiometricVerificationPort.",
-    "data-streaming-architecture.md": "Chưa có nhu cầu Data Lakehouse hay Kafka Streaming ở quy mô 50-500 CCU.",
-    "serverless-edge.md": "Đồ án môn học chỉ đóng gói Docker chạy local."
+    "distributed-microservices.md": "Strict Gate: Dự án ở Level 2 (50–500 CCU), bắt buộc dùng Modular Monolith khóa biên contracts/ bằng ArchUnit để giữ ACID và tối ưu chi phí vận hành.",
+    "event-sourcing-cqrs.md": "PostgreSQL ACID kết hợp bảng audit_logs và revenue_change_logs bất biến (DB trigger cấm UPDATE/DELETE) đã đáp ứng đủ yêu cầu kiểm toán công/lương/doanh thu.",
+    "rule-engine.md": "Chính sách lương (MONTHLY_FIXED vs HOURLY_SHIFT), 6 mẫu ca, BreakPolicy và RevenuePolicy xử lý bằng Strategy/Policy Pattern trong domain, chưa cần DSL Rule Engine động.",
+    "ai-and-resilience.md": "Chưa tích hợp LLM/GenAI; Face Embedding 1:1 dùng SFace ONNX chạy offline trên Android và so khớp cosine cô lập sau BiometricVerificationPort.",
+    "data-streaming-architecture.md": "Chưa có nhu cầu Data Lakehouse hay Kafka Streaming ở quy mô 50–500 CCU.",
+    "serverless-edge.md": "Đồ án môn học chỉ đóng gói Docker Compose chạy local."
   },
   "systemContext": {
     "appLabel": "Hệ Thống SmartAttendance v2",
     "actors": [
       { "id": "Employee", "label": "Nhân viên (Công ty & Quán Cafe)" },
-      { "id": "Manager", "label": "Chủ quán / Quản lý chi nhánh" },
-      { "id": "HR", "label": "HR / Kế toán" }
+      { "id": "Manager", "label": "Quản lý chi nhánh (Branch ABAC)" },
+      { "id": "Executive", "label": "OWNER / ADMIN / HR / Kế toán" }
     ],
     "externalSystems": [
-      { "id": "Sensors", "label": "GPS, Wi-Fi BSSID & Camera MLKit" },
-      { "id": "Push", "label": "Dịch vụ Push Notification (FCM)" }
+      { "id": "Sensors", "label": "GPS 4 Tầng, Wi-Fi BSSID, MLKit & SFace ONNX" },
+      { "id": "Push", "label": "Trung tâm Thông báo & Push (FCM)" }
     ],
     "interactions": [
-      { "from": "Employee", "to": "App", "label": "Chấm công, xem lịch ca, giải trình & xem lương (Android)" },
-      { "from": "Manager", "to": "App", "label": "Ghim GPS/Wi-Fi quán, duyệt nhanh (App) & xếp ca (Web)" },
-      { "from": "HR", "to": "App", "label": "Chốt công, chạy lương & xuất Excel/PDF (Web Admin)" },
-      { "from": "App", "to": "Sensors", "label": "Thu thập 3 yếu tố chống gian lận (Offline-First)" },
-      { "from": "App", "to": "Push", "label": "Gửi cảnh báo rời vùng, nhắc ca & kết quả duyệt" }
+      { "from": "Employee", "to": "App", "label": "Tham gia bằng mã mời 1h, chấm công 3 yếu tố, đổi ca, giải trình 48h & xem lương (Android)" },
+      { "from": "Manager", "to": "App", "label": "Ghim GPS/Wi-Fi, tạo mã mời, xếp ca gãy, duyệt đơn/vắng mặt, nhập doanh thu OPEN & xem Live Presence (Android)" },
+      { "from": "Executive", "to": "App", "label": "Onboarding chuỗi, phân quyền 6 vai trò, chốt lương 2 chế độ (LOCKED->PAID), sổ doanh thu & Labor Cost % (Android Admin Hub)" },
+      { "from": "App", "to": "Sensors", "label": "Trích vector SFace 128-d, ký EC P-256, kiểm tra Liveness & Anti-Mock GPS (Offline-First)" },
+      { "from": "App", "to": "Push", "label": "Gửi cảnh báo quên check-out (tăng cấp 1 bậc), vượt vùng GPS, chậm chốt doanh thu 3d/7d & phiếu lương" }
+    ]
+  },
+  "runtimeTopology": {
+    "summary": "App Android Offline-First (Room DB + QueueCipher + SyncWorker + SFace ONNX + Role-Based Admin Hub cho đủ 6 vai trò) giao tiếp REST API v1 với Spring Boot 3 Modular Monolith (:8080, 8 modules + tầng integration/ khóa 15 luật ArchUnit), lưu trữ PostgreSQL 16 (Flyway V1–V9, 38 bảng) và Redis 7 qua Docker Compose.",
+    "zones": [
+      {
+        "id": "Clients",
+        "label": "Client Devices (Public)",
+        "trustLevel": "public",
+        "nodes": [
+          { "id": "AndroidApp", "label": "Android Native App + Role-Based Admin Hub", "tech": "Java 17 + ViewBinding + Room DB + SFace ONNX", "kind": "client" }
+        ]
+      },
+      {
+        "id": "DeviceEdge",
+        "label": "On-Device Encrypted Storage & Sensors",
+        "trustLevel": "edge",
+        "nodes": [
+          { "id": "RoomQueue", "label": "Room DB + QueueCipher + SyncWorker", "tech": "SQLite + AES-GCM + WorkManager (24h window)", "kind": "queue" },
+          { "id": "HwSensors", "label": "GPS 4-Layer / BSSID / MLKit + SFace", "tech": "Android Keystore EC P-256 + ONNX Runtime", "kind": "external" }
+        ]
+      },
+      {
+        "id": "AppNet",
+        "label": "Backend Network (Docker Compose)",
+        "trustLevel": "private",
+        "nodes": [
+          { "id": "SpringAPI", "label": "Spring Boot 3 Modular Monolith (:8080)", "tech": "Java 17 + 8 Modules + integration/ + ArchUnit + Flyway V1–V9", "kind": "service" }
+        ]
+      },
+      {
+        "id": "DataLayer",
+        "label": "Private Data Layer (Docker)",
+        "trustLevel": "data",
+        "nodes": [
+          { "id": "PostgresDB", "label": "PostgreSQL 16 Multi-Tenant (:5432)", "tech": "Flyway V1–V9 (38 tables + immutable triggers)", "kind": "db" },
+          { "id": "RedisCache", "label": "Redis Cache & Rate-Limit (:6379)", "tech": "Redis 7 Alpine", "kind": "cache" }
+        ]
+      },
+      {
+        "id": "ExternalSvc",
+        "label": "External Services",
+        "trustLevel": "external",
+        "nodes": [
+          { "id": "FCMNode", "label": "Firebase Cloud Messaging", "tech": "HTTPS Push & Deduplicated Notices", "kind": "external" }
+        ]
+      }
+    ],
+    "edges": [
+      { "from": "AndroidApp", "to": "HwSensors", "label": "3-Factor + SFace 128-d + EC P-256 Sign", "mode": "sync" },
+      { "from": "AndroidApp", "to": "RoomQueue", "label": "Encrypted FIFO Queue (offline/5xx)", "mode": "async" },
+      { "from": "RoomQueue", "to": "SpringAPI", "label": "SyncWorker Backoff + eventId (<=24h)", "mode": "async" },
+      { "from": "AndroidApp", "to": "SpringAPI", "label": "REST /api/v1 + JWT + X-Device-Id", "mode": "sync" },
+      { "from": "SpringAPI", "to": "PostgresDB", "label": "ACID SQL + Optimistic Lock + AES-GCM", "mode": "sync" },
+      { "from": "SpringAPI", "to": "RedisCache", "label": "Presence / Rate-Limit", "mode": "sync" },
+      { "from": "SpringAPI", "to": "FCMNode", "label": "Push Alerts, Escalation & Payslips", "mode": "async" }
     ]
   },
   "modules": [
     {
       "name": "identity_tenant",
-      "title": "Định Danh & Chi Nhánh",
-      "role": "Quản lý tổ chức, đa chi nhánh GPS/Wi-Fi, tài khoản và khóa thiết bị",
-      "storageLabel": "DB Tổ Chức & Thiết Bị",
-      "ownerDb": "organizations, branches, branch_wifi_aps, users, user_devices, refresh_tokens",
+      "title": "Định Danh, Tổ Chức, Chi Nhánh & Mã Mời",
+      "role": "Onboarding OFFICE/CAFE/HYBRID (kèm seedDemoData CAFE), đa chi nhánh GPS/Wi-Fi/closing_time, 6 vai trò RBAC + Branch ABAC, Device Binding 1:1 (EC P-256 SPKI), JWT Rotation + Reuse Detection, mã mời chi nhánh 1h & khóa 1 chi nhánh",
+      "storageLabel": "DB Tổ Chức, Thiết Bị & Mã Mời",
+      "ownerDb": "organizations, branches, branch_wifi_aps, users, user_devices, refresh_tokens, branch_invites, member_join_logs",
       "publicContract": "modules/identity_tenant/contracts/TenantIdentityPort.java",
       "dependsOn": []
     },
     {
       "name": "biometrics",
-      "title": "Sinh Trắc Khuôn Mặt",
-      "role": "Đăng ký khuôn mặt gốc và so khớp 1:1 chống chấm công hộ",
-      "storageLabel": "DB Vector Khuôn Mặt",
-      "ownerDb": "face_profiles (encrypted_embedding BYTEA)",
+      "title": "Sinh Trắc Khuôn Mặt 1:1 (SFace + EC P-256)",
+      "role": "Đăng ký & thay mẫu khuôn mặt gốc mã hóa AES-256-GCM (kèm keyring version), xác minh chữ ký EC P-256 + cosine >= 0.85 trên server, biên nhận chống replay capture_id và quyền đăng ký lại dùng 1 lần",
+      "storageLabel": "DB Vector & Biên Nhận Sinh Trắc",
+      "ownerDb": "face_profiles, biometric_captures, biometric_reenrollment_grants",
       "publicContract": "modules/biometrics/contracts/BiometricVerificationPort.java",
       "dependsOn": ["identity_tenant"]
     },
     {
       "name": "scheduling",
-      "title": "Xếp Ca & Lịch Tuần",
-      "role": "Mẫu ca (BreakPolicy), lịch ca gãy 4h-6h, ca đêm qua 00:00 và đổi ca",
-      "storageLabel": "DB Lịch Ca",
+      "title": "Xếp Ca, Ca Gãy 2 Khung & Đổi Ca",
+      "role": "Mẫu ca 6 shift_pattern (kèm BreakPolicy, dung sai đi muộn/về sớm, heartbeat), xếp ca hàng loạt & ca gãy 2 khung (split_group_id), chống chồng ca + Clopening Guard, đề xuất ứng viên đổi ca & shift_swaps",
+      "storageLabel": "DB Lịch Ca & Đổi Ca",
       "ownerDb": "shift_templates, work_shifts, shift_swaps",
       "publicContract": "modules/scheduling/contracts/ShiftSchedulePort.java",
       "dependsOn": ["identity_tenant"]
     },
     {
       "name": "attendance",
-      "title": "Chấm Công & Hiện Diện",
-      "role": "Check-in/out 3 yếu tố, nghỉ giữa ca, Heartbeat và giải trình công",
-      "storageLabel": "DB Phiên Chấm Công",
-      "ownerDb": "attendance_sessions, attendance_events, attendance_corrections",
+      "title": "Chấm Công, Hiện Diện & Giải Trình 48h",
+      "role": "Check-in/out/Temp-In 3 yếu tố (idempotent eventId + clientSessionId, hạn bù 24h), tự đóng ca & check-out muộn trong hạn (TC-010), cảnh báo vượt vùng 2-heartbeat liên tiếp, xác minh vắng mặt có duyệt và giải trình 48h/quá hạn kèm nhiều bằng chứng",
+      "storageLabel": "DB Phiên, Cảnh Báo & Giải Trình",
+      "ownerDb": "attendance_sessions, attendance_events, attendance_corrections, attendance_correction_evidence, attendance_geofence_alerts, attendance_verified_intervals, attendance_absence_confirmations, attendance_correction_notices",
       "publicContract": "modules/attendance/contracts/AttendanceQueryPort.java",
       "dependsOn": ["identity_tenant", "biometrics", "scheduling"]
     },
     {
       "name": "requests_approvals",
-      "title": "Đơn Từ & Phê Duyệt",
-      "role": "Nghỉ phép, tăng ca OT, đổi ca, giải trình công và luồng duyệt RBAC",
-      "storageLabel": "DB Đơn & Phê Duyệt",
-      "ownerDb": "hr_requests, approval_logs",
+      "title": "Đơn Từ, Phê Duyệt RBAC & Đối Soát Chéo",
+      "role": "Quản lý 8 loại đơn (LEAVE, OVERTIME, SHIFT_SWAP, CORRECTION, RESIGNATION, FACE_REENROLLMENT, LATE_CHECKOUT_REVIEW, LOCKED_PERIOD_ADJUSTMENT), bằng chứng đính kèm, duyệt chống tranh chấp (@Version) và bắn cảnh báo đối soát sửa công thủ công tới Kế toán/Chủ",
+      "storageLabel": "DB Đơn Từ, Duyệt & Bằng Chứng",
+      "ownerDb": "hr_requests, approval_logs, evidence_attachments",
       "publicContract": "modules/requests_approvals/contracts/RequestApprovalPort.java",
       "dependsOn": ["identity_tenant", "scheduling", "attendance"]
     },
     {
       "name": "payroll",
-      "title": "Tính Công & Bảng Lương",
-      "role": "Chính sách lương 2 chế độ (Tháng cho Công ty / Giờ cho Cafe) và xuất phiếu lương",
-      "storageLabel": "DB Công & Lương",
-      "ownerDb": "pay_policies, timesheets, payroll_runs, payslips",
+      "title": "Bảng Công & Tính Lương 2 Chế Độ (AES-GCM)",
+      "role": "Chính sách lương phiên bản theo hiệu lực ngày (MONTHLY_FIXED / HOURLY_SHIFT, BLLĐ 2019: đêm +30%, OT 150%/200%/300%/390%), chốt kỳ ACID có Idempotency-Key, khóa ngày chống tính trùng (payroll_locked_days) và mã hóa AES-256-GCM toàn bộ dữ liệu tiền tệ",
+      "storageLabel": "DB Công & Lương Mã Hóa",
+      "ownerDb": "pay_policies, payroll_assignments, payroll_runs, payslips, payroll_locked_days, timesheets, payroll_lines, payroll_receipts",
       "publicContract": "modules/payroll/contracts/PayrollQueryPort.java",
       "dependsOn": ["identity_tenant", "attendance", "requests_approvals"]
     },
     {
       "name": "audit_notifications",
-      "title": "Kiểm Toán & Thông Báo",
-      "role": "Nhật ký kiểm toán 6 trường bất biến và thông báo đẩy tới nhân viên",
-      "storageLabel": "DB Kiểm Toán & TB",
-      "ownerDb": "audit_logs (immutable), notifications",
+      "title": "Kiểm Toán Bất Biến & Thông Báo Chống Trùng",
+      "role": "Nhật ký kiểm toán 6 trường chỉ-INSERT (khóa bằng trigger PostgreSQL trg_audit_logs_immutable + tự ẩn PII/secret) và trung tâm thông báo có dedupe_key, tăng cấp quên check-out 1 bậc",
+      "storageLabel": "DB Kiểm Toán & Thông Báo",
+      "ownerDb": "audit_logs (immutable trigger), notifications (dedupe_key)",
       "publicContract": "modules/audit_notifications/contracts/AuditNotificationPort.java",
       "dependsOn": ["identity_tenant"]
+    },
+    {
+      "name": "cafe_revenue",
+      "title": "Doanh Thu Chuỗi Cafe & Labor Cost % (V9)",
+      "role": "Sổ doanh thu ngày OPEN -> LOCKED, chặn sửa bản ghi khóa & lưu vết BLOCKED_EDIT_LOCKED bất biến (DB trigger), quy trình Kế toán xin sửa kèm lý do -> OWNER/ADMIN duyệt, cảnh báo chậm chốt 3d/7d và báo cáo tổng hợp Labor Cost % nối PayrollQueryPort",
+      "storageLabel": "DB Doanh Thu & Lịch Sử Bất Biến",
+      "ownerDb": "branch_daily_revenues, revenue_change_logs (immutable trigger), revenue_edit_requests",
+      "publicContract": "modules/cafe_revenue/internal/presentation/CafeRevenueController.java (REST /api/v1/revenues)",
+      "dependsOn": ["identity_tenant", "payroll", "audit_notifications"]
     }
   ],
+  "directoryStructure": [
+    "smart-attendence-v2/",
+    "├── backend/                             # Java 17 + Spring Boot 3 Modular Monolith (135 tests pass)",
+    "│   ├── src/main/java/com/smartattendance/",
+    "│   │   ├── modules/",
+    "│   │   │   ├── identity_tenant/         # Auth JWT, Branches, Users, Device Binding, 1h Invites (V8/V9)",
+    "│   │   │   ├── biometrics/              # SFace 128-d Cosine >= 0.85, EC P-256, AES-GCM Keyring (V4)",
+    "│   │   │   ├── scheduling/              # 6 Shift Patterns, Bulk & Split Roster, Shift Swaps (V8/V9)",
+    "│   │   │   ├── attendance/              # 3-Factor, Auto-Close 24h, Geofence Alerts, 48h Corrections (V5/V6)",
+    "│   │   │   ├── requests_approvals/      # 8 Request Types, Optimistic Lock, Evidence, Cross-Check (V8)",
+    "│   │   │   ├── payroll/                 # Dual-Mode BLLĐ 2019, Locked Days, AES-256-GCM Sealed (V7)",
+    "│   │   │   ├── audit_notifications/     # Immutable 6-Field Audit Trigger & Dedupe Notices (V8)",
+    "│   │   │   └── cafe_revenue/            # Daily Revenue OPEN/LOCKED, Edit Requests, Labor Cost % (V9)",
+    "│   │   ├── integration/                 # M2 <-> M3 Contract Adapters, Live Presence & Payroll Reports",
+    "│   │   └── shared/                      # JWT SecurityConfig, GlobalExceptionHandler, TimeOrderedUuid, PayloadLimit",
+    "│   └── src/main/resources/db/migration/ # Flyway V1..V9 (38 PostgreSQL 16 tables + immutable triggers)",
+    "├── mobile/                              # Android Native (Java 17 + Room + QueueCipher + SFace ONNX + Admin Hub)",
+    "│   └── app/src/main/java/.../features/  # auth, shifts, attendance, profile, admin (14 Admin Hub classes)",
+    "├── infra/docker-compose.yml             # postgres:16, redis:7, adminer, backend(:8080)",
+    "├── .github/workflows/m3-backend.yml     # CI PostgreSQL 16 + Testcontainers + OpenAPI/ArchUnit Gate",
+    "├── design-system/                       # smartattendance-mobile design previews",
+    "└── docs/                                # project-blueprint.json, ARCHITECTURE_MAP.md, schema.dbml, ADRs, tracking"
+  ],
+  "database": {
+    "engine": "PostgreSQL 16 (Flyway V1–V9)",
+    "multiTenantStrategy": "Shared Database, Shared Schema với bắt buộc tenant_id UUID NOT NULL + Composite Unique/FK (tenant_id, id) + Composite Index (tenant_id, ...) trên mọi bảng nghiệp vụ",
+    "summary": "38 bảng thực tế từ Flyway V1–V9 trải đều trên 8 bounded modules (19 bảng V1–V3 + 19 bảng V4–V9). Dùng UUIDv7, TIMESTAMPTZ (giải quyết ca đêm qua 00:00), NUMERIC(14,2)/NUMERIC(16,2) & BYTEA sealed AES-256-GCM cho tài chính/sinh trắc, version BIGINT cho Optimistic Locking, UNIQUE (tenant_id, event_id) cho Offline Idempotency và PostgreSQL Trigger khóa bất biến cho audit_logs & revenue_change_logs.",
+    "tables": [
+      {
+        "name": "organizations",
+        "ownerModule": "identity_tenant",
+        "storage": "PostgreSQL",
+        "description": "Tenant gốc (Công ty OFFICE, Chuỗi Cafe CAFE hoặc kết hợp HYBRID)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "name", "type": "varchar_150", "notNull": true },
+          { "name": "org_type", "type": "varchar_20", "notNull": true, "note": "OFFICE | CAFE | HYBRID" },
+          { "name": "timezone", "type": "varchar_50", "notNull": true, "note": "Asia/Ho_Chi_Minh" },
+          { "name": "created_at", "type": "timestamptz", "notNull": true },
+          { "name": "updated_at", "type": "timestamptz", "notNull": true }
+        ]
+      },
+      {
+        "name": "branches",
+        "ownerModule": "identity_tenant",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Chi nhánh kèm GPS, bán kính geofence <= 5000m (V8), loại OFFICE/CAFE (V3) và giờ đóng cửa closing_time (V9)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "name", "type": "varchar_150", "notNull": true },
+          { "name": "branch_type", "type": "varchar_20", "notNull": true, "note": "OFFICE | CAFE (V3)" },
+          { "name": "latitude", "type": "double_precision", "notNull": true },
+          { "name": "longitude", "type": "double_precision", "notNull": true },
+          { "name": "geofence_radius_meters", "type": "integer", "notNull": true, "note": "1..5000m (V8)" },
+          { "name": "emergency_gps_only_mode", "type": "boolean", "notNull": true },
+          { "name": "closing_time", "type": "time", "notNull": false, "note": "Giờ đóng cửa CAFE (V9)" }
+        ],
+        "indexes": [
+          { "name": "idx_branches_tenant", "columns": ["tenant_id"], "purpose": "Cô lập chi nhánh theo tenant" },
+          { "name": "uq_branches_tenant_id", "columns": ["tenant_id", "id"], "unique": true, "purpose": "Khóa composite chống IDOR chéo tenant (V7/V8)" }
+        ]
+      },
+      {
+        "name": "branch_wifi_aps",
+        "ownerModule": "identity_tenant",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Danh sách Wi-Fi BSSID hợp lệ của từng chi nhánh",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "branch_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "ssid", "type": "varchar_128", "notNull": true },
+          { "name": "bssid", "type": "varchar_32", "notNull": true },
+          { "name": "active", "type": "boolean", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "uq_branch_bssid", "columns": ["branch_id", "bssid"], "unique": true, "purpose": "Chống trùng BSSID trong chi nhánh" },
+          { "name": "idx_branch_wifi_tenant", "columns": ["tenant_id", "branch_id"], "purpose": "Tra cứu Wi-Fi lúc check-in" }
+        ]
+      },
+      {
+        "name": "users",
+        "ownerModule": "identity_tenant",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Nhân sự 6 vai trò RBAC, loại hợp đồng lương, khóa 1 chi nhánh branch_locked, join_status, hourly_rate & job_title (V9)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "default_branch_id", "type": "uuid", "fk": true, "notNull": false },
+          { "name": "employee_code", "type": "varchar_50", "notNull": true },
+          { "name": "full_name", "type": "varchar_150", "notNull": true, "pii": true },
+          { "name": "email", "type": "varchar_150", "notNull": true, "pii": true },
+          { "name": "password_hash", "type": "varchar_255", "notNull": true },
+          { "name": "role", "type": "varchar_30", "notNull": true, "note": "OWNER|ADMIN|HR|ACCOUNTANT|MANAGER|EMPLOYEE" },
+          { "name": "employment_type", "type": "varchar_20", "notNull": true, "note": "MONTHLY_FIXED|HOURLY_SHIFT" },
+          { "name": "active", "type": "boolean", "notNull": true },
+          { "name": "branch_locked", "type": "boolean", "notNull": true, "note": "Khóa 1 chi nhánh CAFE (V9)" },
+          { "name": "join_status", "type": "varchar_20", "notNull": true, "note": "APPROVED|PENDING_APPROVAL|REJECTED (V9)" },
+          { "name": "hourly_rate", "type": "numeric_14_2", "notNull": false, "money": true, "note": "Mức lương giờ hiển thị read-only (V9)" },
+          { "name": "job_title", "type": "varchar_100", "notNull": false, "note": "Barista / Thu ngân / Phục vụ (V9)" }
+        ],
+        "indexes": [
+          { "name": "uq_users_tenant_email", "columns": ["tenant_id", "email"], "unique": true, "purpose": "Email duy nhất trong tenant" },
+          { "name": "uq_users_tenant_code", "columns": ["tenant_id", "employee_code"], "unique": true, "purpose": "Mã NV duy nhất trong tenant" },
+          { "name": "idx_users_tenant_branch", "columns": ["tenant_id", "default_branch_id"], "purpose": "Lọc nhân sự theo Branch ABAC (V8)" }
+        ]
+      },
+      {
+        "name": "user_devices",
+        "ownerModule": "identity_tenant",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Device Binding 1:1 (partial unique 1 ACTIVE/user) kèm khóa công khai EC P-256 SPKI (V8) phục vụ xác thực chữ ký sinh trắc",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "user_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "device_id", "type": "varchar_128", "notNull": true },
+          { "name": "public_key_spki", "type": "text", "notNull": false, "note": "EC P-256 SPKI (V8)" },
+          { "name": "status", "type": "varchar_20", "notNull": true, "note": "ACTIVE | REVOKED" },
+          { "name": "bound_at", "type": "timestamptz", "notNull": true },
+          { "name": "revoked_at", "type": "timestamptz", "notNull": false }
+        ],
+        "indexes": [
+          { "name": "uq_user_devices_one_active_per_user", "columns": ["tenant_id", "user_id"], "unique": true, "purpose": "Ép cứng tối đa 1 thiết bị ACTIVE/user (V8)" },
+          { "name": "idx_user_devices_device_lookup", "columns": ["tenant_id", "user_id", "device_id", "status"], "purpose": "Verify X-Device-Id & SPKI cực nhanh" }
+        ]
+      },
+      {
+        "name": "refresh_tokens",
+        "ownerModule": "identity_tenant",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Hash Refresh Token phục vụ Token Rotation & phát hiện Reuse Detection (thu hồi toàn bộ phiên khi dùng lại)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "user_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "token_hash", "type": "varchar_255", "uk": true, "notNull": true },
+          { "name": "expires_at", "type": "timestamptz", "notNull": true },
+          { "name": "revoked", "type": "boolean", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "idx_refresh_tokens_user_active", "columns": ["tenant_id", "user_id"], "purpose": "Thu hồi tức thời toàn bộ phiên active (V8)" }
+        ]
+      },
+      {
+        "name": "branch_invites",
+        "ownerModule": "identity_tenant",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Mã mời gia nhập chi nhánh có hiệu lực cứng 60 phút, truy vết người tạo (V9)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "branch_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "code", "type": "varchar_24", "uk": true, "notNull": true },
+          { "name": "created_by", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "requires_approval", "type": "boolean", "notNull": true },
+          { "name": "expires_at", "type": "timestamptz", "notNull": true, "note": "Hạn cứng 60 phút" },
+          { "name": "status", "type": "varchar_20", "notNull": true, "note": "ACTIVE | EXPIRED | REVOKED" },
+          { "name": "created_at", "type": "timestamptz", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "idx_branch_invites_branch_status", "columns": ["tenant_id", "branch_id", "status", "expires_at"], "purpose": "Lọc mã mời còn hiệu lực theo chi nhánh" }
+        ]
+      },
+      {
+        "name": "member_join_logs",
+        "ownerModule": "identity_tenant",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Lịch sử gia nhập qua mã mời, người duyệt và lịch sử hủy liên kết chi nhánh kèm lý do bắt buộc (V9)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "user_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "branch_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "invite_code", "type": "varchar_24", "notNull": false },
+          { "name": "invited_by", "type": "uuid", "fk": true, "notNull": false },
+          { "name": "approved_by", "type": "uuid", "fk": true, "notNull": false },
+          { "name": "status", "type": "varchar_20", "notNull": true, "note": "PENDING|APPROVED|REJECTED|UNLINKED" },
+          { "name": "joined_at", "type": "timestamptz", "notNull": true },
+          { "name": "unlinked_at", "type": "timestamptz", "notNull": false },
+          { "name": "reason", "type": "text", "notNull": false }
+        ],
+        "indexes": [
+          { "name": "idx_member_join_logs_branch_status", "columns": ["tenant_id", "branch_id", "status", "joined_at"], "purpose": "Danh sách chờ duyệt gia nhập theo chi nhánh" }
+        ]
+      },
+      {
+        "name": "face_profiles",
+        "ownerModule": "biometrics",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Vector khuôn mặt gốc SFace 128-d mã hóa AES-256-GCM kèm revision & encryption_key_id hỗ trợ xoay khóa (V4)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "user_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "encrypted_embedding", "type": "bytea", "notNull": true, "pii": true, "note": "AES-256-GCM BYTEA" },
+          { "name": "encryption_key_id", "type": "varchar_40", "notNull": false, "note": "Keyring ID (V4)" },
+          { "name": "model_version", "type": "varchar_50", "notNull": true, "note": "sface-2021dec-mlkit5-v1" },
+          { "name": "revision", "type": "bigint", "notNull": true, "note": "Profile version (V4)" },
+          { "name": "status", "type": "varchar_20", "notNull": true, "note": "ACTIVE | REVOKED" },
+          { "name": "enrolled_at", "type": "timestamptz", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "uq_face_tenant_user", "columns": ["tenant_id", "user_id"], "unique": true, "purpose": "1 hồ sơ mặt gốc / nhân viên / tenant" }
+        ]
+      },
+      {
+        "name": "biometric_captures",
+        "ownerModule": "biometrics",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Biên nhận lượt quét sinh trắc (hash chữ ký SHA-256 32 byte, không lưu vector) chống tái sử dụng capture_id (V4)",
+        "columns": [
+          { "name": "tenant_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "user_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "operation", "type": "varchar_20", "pk": true, "notNull": true, "note": "ENROLL|CHECK_IN|CHECK_OUT|TEMP_OUT|TEMP_IN" },
+          { "name": "request_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "capture_id", "type": "uuid", "notNull": true, "note": "Anti-replay unique per user" },
+          { "name": "device_id", "type": "uuid", "notNull": true },
+          { "name": "proof_digest", "type": "bytea", "notNull": true, "note": "32-byte digest" },
+          { "name": "profile_id", "type": "uuid", "notNull": true },
+          { "name": "model_version", "type": "varchar_50", "notNull": true },
+          { "name": "enrolled_at", "type": "timestamptz", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "uq_biometric_capture_id", "columns": ["tenant_id", "user_id", "capture_id"], "unique": true, "purpose": "Chặn tái sử dụng lượt quét cũ" }
+        ]
+      },
+      {
+        "name": "biometric_reenrollment_grants",
+        "ownerModule": "biometrics",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Quyền đăng ký lại khuôn mặt dùng 1 lần gắn với profile_revision, tiêu thụ cùng transaction khi thay mẫu (V4)",
+        "columns": [
+          { "name": "tenant_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "approval_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "user_id", "type": "uuid", "notNull": true },
+          { "name": "approver_id", "type": "uuid", "notNull": true, "note": "user_id <> approver_id" },
+          { "name": "profile_revision", "type": "bigint", "notNull": true },
+          { "name": "approved_at", "type": "timestamptz", "notNull": true },
+          { "name": "consumed_at", "type": "timestamptz", "notNull": false }
+        ],
+        "indexes": [
+          { "name": "biometric_single_pending_grant", "columns": ["tenant_id", "user_id", "profile_revision"], "unique": true, "purpose": "Mỗi revision tối đa 1 quyền chờ dùng" }
+        ]
+      },
+      {
+        "name": "shift_templates",
+        "ownerModule": "scheduling",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Mẫu ca 6 shift_pattern (V2), gắn phạm vi chi nhánh/branch_type và dung sai đi muộn/về sớm/ra ngoài/giờ tối thiểu (V8)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "branch_id", "type": "uuid", "notNull": false, "note": "Logical ref -> branches.id (V8)" },
+          { "name": "branch_type", "type": "varchar_20", "notNull": false, "note": "OFFICE | CAFE (V8)" },
+          { "name": "name", "type": "varchar_120", "notNull": true },
+          { "name": "shift_pattern", "type": "varchar_30", "notNull": true, "note": "FIXED|ROTATING|SPLIT_SHIFT|MINI_SHIFT|OPEN_SHIFT|FLEXTIME" },
+          { "name": "start_time", "type": "time", "notNull": true },
+          { "name": "end_time", "type": "time", "notNull": true },
+          { "name": "crosses_midnight", "type": "boolean", "notNull": true },
+          { "name": "break_policy", "type": "varchar_30", "notNull": true, "note": "NONE|FIXED_WINDOW|FLEXIBLE_DURATION" },
+          { "name": "min_rest_minutes_between_shifts", "type": "integer", "notNull": true },
+          { "name": "late_grace_minutes", "type": "integer", "notNull": false, "note": "Dung sai đi muộn (V8)" },
+          { "name": "early_leave_grace_minutes", "type": "integer", "notNull": false, "note": "Dung sai về sớm (V8)" },
+          { "name": "max_temp_out_minutes", "type": "integer", "notNull": false, "note": "Giới hạn ra ngoài (V8)" },
+          { "name": "required_work_minutes", "type": "integer", "notNull": false, "note": "Số phút đủ ca FLEXTIME (V8)" }
+        ],
+        "indexes": [
+          { "name": "idx_shift_templates_tenant", "columns": ["tenant_id"], "purpose": "Danh mục mẫu ca theo tenant" },
+          { "name": "idx_shift_templates_branch", "columns": ["tenant_id", "branch_id"], "purpose": "Lọc mẫu ca theo chi nhánh (V8)" }
+        ]
+      },
+      {
+        "name": "work_shifts",
+        "ownerModule": "scheduling",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Lịch ca phân công cụ thể theo chi nhánh & nhân viên (Optimistic Lock), hỗ trợ liên kết ca gãy 2 khung qua split_group_id (V9)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "branch_id", "type": "uuid", "notNull": true, "note": "Logical ref -> branches.id" },
+          { "name": "user_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "shift_template_id", "type": "uuid", "fk": true, "notNull": false },
+          { "name": "split_group_id", "type": "uuid", "notNull": false, "note": "Nhóm 2 khung ca gãy (V9)" },
+          { "name": "scheduled_start_at", "type": "timestamptz", "notNull": true },
+          { "name": "scheduled_end_at", "type": "timestamptz", "notNull": true },
+          { "name": "status", "type": "varchar_20", "notNull": true, "note": "SCHEDULED|ACTIVE|COMPLETED|MISSED|CANCELLED" },
+          { "name": "version", "type": "bigint", "notNull": true, "note": "Optimistic Lock" }
+        ],
+        "indexes": [
+          { "name": "idx_work_shifts_user_time", "columns": ["tenant_id", "user_id", "scheduled_start_at"], "purpose": "Tải lịch 7 ngày cache offline Room DB" },
+          { "name": "idx_work_shifts_branch_time", "columns": ["tenant_id", "branch_id", "scheduled_start_at", "scheduled_end_at"], "purpose": "Lịch phân ca tuần theo chi nhánh (V8)" },
+          { "name": "idx_work_shifts_split_group", "columns": ["tenant_id", "split_group_id"], "purpose": "Truy vấn cặp ca gãy 2 khung (V9)" }
+        ]
+      },
+      {
+        "name": "shift_swaps",
+        "ownerModule": "scheduling",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Yêu cầu đổi ca thuộc scheduling (chống tự đổi với chính mình + Optimistic Lock) liên kết với luồng duyệt (V8)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "work_shift_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "requester_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "target_user_id", "type": "uuid", "notNull": false, "note": "target_user_id <> requester_id" },
+          { "name": "reason", "type": "text", "notNull": true },
+          { "name": "status", "type": "varchar_20", "notNull": true, "note": "PENDING|APPROVED|REJECTED|CANCELLED" },
+          { "name": "version", "type": "bigint", "notNull": true, "note": "Optimistic Lock" },
+          { "name": "created_at", "type": "timestamptz", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "idx_shift_swaps_tenant_shift", "columns": ["tenant_id", "work_shift_id"], "purpose": "Tra cứu đổi ca theo lịch ca" },
+          { "name": "idx_shift_swaps_tenant_status", "columns": ["tenant_id", "status"], "purpose": "Lọc danh sách đổi ca chờ duyệt" }
+        ]
+      },
+      {
+        "name": "attendance_sessions",
+        "ownerModule": "attendance",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Phiên làm việc neo theo sessionId/clientSessionId, chụp snapshot chính sách ca lúc check-in (V5/V6) để tính công nhất quán",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "client_session_id", "type": "uuid", "notNull": false, "note": "Offline anchor" },
+          { "name": "work_shift_id", "type": "uuid", "notNull": false, "note": "Logical ref -> work_shifts.id" },
+          { "name": "branch_id", "type": "uuid", "notNull": true, "note": "Logical ref -> branches.id" },
+          { "name": "user_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "status", "type": "varchar_30", "notNull": true, "note": "PRESENT|ON_BREAK|TEMPORARILY_AWAY|OUT_OF_BOUNDS|CHECKED_OUT|PENDING_CORRECTION" },
+          { "name": "scheduled_start_at", "type": "timestamptz", "notNull": false, "note": "Snapshot ca lúc check-in (V5)" },
+          { "name": "scheduled_end_at", "type": "timestamptz", "notNull": false, "note": "Snapshot ca lúc check-in (V5)" },
+          { "name": "break_policy", "type": "varchar_30", "notNull": false, "note": "Snapshot BreakPolicy (V5)" },
+          { "name": "check_in_at", "type": "timestamptz", "notNull": true },
+          { "name": "check_out_at", "type": "timestamptz", "notNull": false },
+          { "name": "auto_closed_at", "type": "timestamptz", "notNull": false, "note": "Thời điểm tự đóng ca (V5)" },
+          { "name": "worked_minutes", "type": "integer", "notNull": true },
+          { "name": "late_grace_minutes", "type": "integer", "notNull": false, "note": "Policy snapshot (V6)" },
+          { "name": "early_leave_grace_minutes", "type": "integer", "notNull": false, "note": "Policy snapshot (V6)" },
+          { "name": "version", "type": "bigint", "notNull": true, "note": "Optimistic Lock" }
+        ],
+        "indexes": [
+          { "name": "uq_att_session_client", "columns": ["tenant_id", "client_session_id"], "unique": true, "purpose": "Chống trùng phiên khi SyncWorker đẩy bù" },
+          { "name": "attendance_one_live_session", "columns": ["tenant_id", "user_id"], "unique": true, "purpose": "Mỗi nhân viên tối đa 1 phiên đang mở (V5)" },
+          { "name": "attendance_one_session_per_shift", "columns": ["tenant_id", "user_id", "work_shift_id"], "unique": true, "purpose": "Mỗi ca tối đa 1 phiên (V5)" }
+        ]
+      },
+      {
+        "name": "attendance_events",
+        "ownerModule": "attendance",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Biên nhận sự kiện chấm công bất biến kèm request_fingerprint, result_status & outcome (ACCEPTED/CHECKED_OUT/PENDING_REVIEW) (V5)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "session_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "event_id", "type": "uuid", "notNull": true, "note": "Idempotency key" },
+          { "name": "event_type", "type": "varchar_30", "notNull": true },
+          { "name": "device_id", "type": "uuid", "notNull": false, "note": "Thiết bị thực hiện (V5)" },
+          { "name": "client_timestamp", "type": "timestamptz", "notNull": true },
+          { "name": "server_received_at", "type": "timestamptz", "notNull": true },
+          { "name": "clock_skew_seconds", "type": "integer", "notNull": true },
+          { "name": "request_fingerprint", "type": "bytea", "notNull": false, "note": "SHA-256 chống replay sai payload (V5)" },
+          { "name": "outcome", "type": "varchar_20", "notNull": false, "note": "ACCEPTED|CHECKED_OUT|PENDING_REVIEW (V5)" },
+          { "name": "evidence_json", "type": "jsonb", "notNull": true, "pii": true, "note": "GPS/Wi-Fi/Lý do TEMP_OUT (không chứa ảnh/vector)" }
+        ],
+        "indexes": [
+          { "name": "uq_att_event_idemp", "columns": ["tenant_id", "event_id"], "unique": true, "purpose": "Idempotency chống double-insert" },
+          { "name": "attendance_one_recorded_checkout", "columns": ["tenant_id", "session_id"], "unique": true, "purpose": "Mỗi phiên chỉ ghi nhận 1 check-out hợp lệ (V5)" }
+        ]
+      },
+      {
+        "name": "attendance_corrections",
+        "ownerModule": "attendance",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Giải trình bổ sung công gắn theo ca kể cả khi thiếu phiên, ngoại lệ miễn ảnh (V5), hạn 48h, nộp trễ & bổ sung mốc giờ (V6)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "session_id", "type": "uuid", "fk": true, "notNull": false },
+          { "name": "work_shift_id", "type": "uuid", "notNull": false, "note": "Logical ref -> work_shifts.id (V5)" },
+          { "name": "branch_id", "type": "uuid", "notNull": false, "note": "Logical ref -> branches.id (V5)" },
+          { "name": "user_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "request_id", "type": "uuid", "notNull": false, "note": "Idempotency-Key (V5)" },
+          { "name": "reason_kind", "type": "varchar_24", "notNull": false, "note": "EXPIRED_OFFLINE_SYNC|LOST_PREVIOUS_DEVICE|OTHER (V5)" },
+          { "name": "requested_check_in", "type": "timestamptz", "notNull": false },
+          { "name": "requested_check_out", "type": "timestamptz", "notNull": false },
+          { "name": "supplied_check_in", "type": "timestamptz", "notNull": false, "note": "Mốc bổ sung trên cùng đơn (V6)" },
+          { "name": "supplied_check_out", "type": "timestamptz", "notNull": false, "note": "Mốc bổ sung trên cùng đơn (V6)" },
+          { "name": "late_submission_reason", "type": "text", "notNull": false, "note": "Lý do nộp sau 48h (V6)" },
+          { "name": "status", "type": "varchar_20", "notNull": true, "note": "PENDING|APPROVED|REJECTED" },
+          { "name": "version", "type": "bigint", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "attendance_correction_request", "columns": ["tenant_id", "user_id", "request_id"], "unique": true, "purpose": "Idempotent nộp đơn giải trình (V5)" }
+        ]
+      },
+      {
+        "name": "attendance_correction_evidence",
+        "ownerModule": "attendance",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Nhiều tệp bằng chứng đính kèm cho cùng một đơn giải trình (đặc biệt đơn quá hạn 48h) (V6)",
+        "columns": [
+          { "name": "tenant_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "correction_id", "type": "uuid", "pk": true, "fk": true, "notNull": true },
+          { "name": "evidence_id", "type": "uuid", "pk": true, "notNull": true, "note": "Logical ref -> evidence_attachments.id" }
+        ]
+      },
+      {
+        "name": "attendance_geofence_alerts",
+        "ownerModule": "attendance",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Cảnh báo vượt vùng GPS xác nhận sau 2 heartbeat ngoài vùng liên tiếp (V6)",
+        "columns": [
+          { "name": "tenant_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "session_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "started_at", "type": "timestamptz", "notNull": true },
+          { "name": "last_outside_at", "type": "timestamptz", "notNull": true },
+          { "name": "signal_count", "type": "bigint", "notNull": true },
+          { "name": "ended_at", "type": "timestamptz", "notNull": false }
+        ],
+        "indexes": [
+          { "name": "attendance_one_open_geofence_alert", "columns": ["tenant_id", "session_id"], "unique": true, "purpose": "Tối đa 1 cảnh báo vượt vùng đang mở/phiên" }
+        ]
+      },
+      {
+        "name": "attendance_verified_intervals",
+        "ownerModule": "attendance",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Khoảng vượt vùng đã được quản lý xác minh & duyệt trừ phút công (hoặc chuyển kỳ khóa) (V6)",
+        "columns": [
+          { "name": "tenant_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "decision_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "alert_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "session_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "approver_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "started_at", "type": "timestamptz", "notNull": true },
+          { "name": "ended_at", "type": "timestamptz", "notNull": true },
+          { "name": "forwarded", "type": "boolean", "notNull": true, "note": "Chuyển kỳ khóa nếu đã chốt lương" }
+        ]
+      },
+      {
+        "name": "attendance_absence_confirmations",
+        "ownerModule": "attendance",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Xác nhận vắng mặt chính thức do Quản lý phê duyệt sau khi quá hạn đồng bộ 24h không có check-in/phép/đổi ca (V6)",
+        "columns": [
+          { "name": "tenant_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "work_shift_id", "type": "uuid", "pk": true, "notNull": true, "note": "Logical ref -> work_shifts.id" },
+          { "name": "user_id", "type": "uuid", "pk": true, "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "branch_id", "type": "uuid", "notNull": true },
+          { "name": "decision_id", "type": "uuid", "notNull": true },
+          { "name": "approver_id", "type": "uuid", "notNull": true },
+          { "name": "confirmed_at", "type": "timestamptz", "notNull": true }
+        ]
+      },
+      {
+        "name": "attendance_correction_notices",
+        "ownerModule": "attendance",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Ghi nhận mốc thời điểm thông báo thiếu công hiển thị lần đầu trên app để tính cửa sổ giải trình 48h (V6)",
+        "columns": [
+          { "name": "tenant_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "user_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "work_shift_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "first_visible_at", "type": "timestamptz", "notNull": true }
+        ]
+      },
+      {
+        "name": "hr_requests",
+        "ownerModule": "requests_approvals",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "8 loại đơn từ (LEAVE, OVERTIME, SHIFT_SWAP, CORRECTION, RESIGNATION, FACE_REENROLLMENT, LATE_CHECKOUT_REVIEW, LOCKED_PERIOD_ADJUSTMENT) kèm Optimistic Lock & dedupe_key (V8)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "user_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "request_type", "type": "varchar_30", "notNull": true, "note": "8 loại đơn (V8)" },
+          { "name": "external_ref_id", "type": "uuid", "notNull": false, "note": "Tham chiếu shift_swap/correction (V8)" },
+          { "name": "dedupe_key", "type": "varchar_160", "notNull": false, "note": "Chống tạo trùng (V8)" },
+          { "name": "payload_json", "type": "jsonb", "notNull": true },
+          { "name": "status", "type": "varchar_20", "notNull": true, "note": "PENDING|APPROVED|REJECTED|CANCELLED" },
+          { "name": "version", "type": "bigint", "notNull": true, "note": "expectedVersion chống race" },
+          { "name": "created_at", "type": "timestamptz", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "idx_hr_requests_tenant_status", "columns": ["tenant_id", "status"], "purpose": "Hàng đợi phê duyệt của Quản lý/HR" },
+          { "name": "idx_hr_requests_dedupe", "columns": ["tenant_id", "dedupe_key"], "unique": true, "purpose": "Chống tạo trùng đơn tự động (V8)" }
+        ]
+      },
+      {
+        "name": "approval_logs",
+        "ownerModule": "requests_approvals",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Nhật ký quyết định phê duyệt từng đơn từ (bắt buộc comment lý do xác nhận khi duyệt sửa công thủ công)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "request_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "approver_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "decision", "type": "varchar_20", "notNull": true, "note": "APPROVED | REJECTED" },
+          { "name": "comment", "type": "text", "notNull": false },
+          { "name": "decided_at", "type": "timestamptz", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "idx_approval_logs_request", "columns": ["tenant_id", "request_id", "decided_at"], "purpose": "Đối soát lịch sử phê duyệt & sửa công thủ công" }
+        ]
+      },
+      {
+        "name": "evidence_attachments",
+        "ownerModule": "requests_approvals",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Metadata kiểm soát quyền sở hữu tệp ảnh/tài liệu bằng chứng cho đơn giải trình & HR requests (V8)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "user_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "media_type", "type": "varchar_20", "notNull": true, "note": "PHOTO | DOCUMENT" },
+          { "name": "file_name", "type": "varchar_200", "notNull": true },
+          { "name": "created_at", "type": "timestamptz", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "idx_evidence_attachments_owner", "columns": ["tenant_id", "user_id", "id"], "purpose": "Xác minh ownsPhoto/ownsEvidence chống IDOR" }
+        ]
+      },
+      {
+        "name": "pay_policies",
+        "ownerModule": "payroll",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Chính sách lương 2 chế độ (BLLĐ 2019: OT 1.5x, đêm 1.3x, cuối tuần 2.0x, lễ 3.0x/3.9x) kèm version & sealed AES-256-GCM (V7)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "name", "type": "varchar_120", "notNull": true },
+          { "name": "employment_type", "type": "varchar_20", "notNull": true, "note": "MONTHLY_FIXED|HOURLY_SHIFT" },
+          { "name": "base_rate", "type": "numeric_14_2", "notNull": true, "money": true, "note": "0 cho bản ghi sealed (V7)" },
+          { "name": "rounding_rule", "type": "varchar_30", "notNull": true, "note": "ACTUAL_MINUTES|ROUND_15_MIN|PER_SHIFT_FLAT" },
+          { "name": "ot_multiplier", "type": "numeric_4_2", "notNull": true },
+          { "name": "night_shift_multiplier", "type": "numeric_4_2", "notNull": true },
+          { "name": "weekend_multiplier", "type": "numeric_4_2", "notNull": true },
+          { "name": "holiday_multiplier", "type": "numeric_4_2", "notNull": true },
+          { "name": "version", "type": "bigint", "notNull": true, "note": "Policy version (V7)" },
+          { "name": "sealed", "type": "bytea", "notNull": false, "pii": true, "note": "AES-256-GCM encrypted policy (V7)" }
+        ]
+      },
+      {
+        "name": "payroll_assignments",
+        "ownerModule": "payroll",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Gán chính sách lương cho từng nhân viên theo khoảng ngày hiệu lực valid_from..valid_to (V7)",
+        "columns": [
+          { "name": "tenant_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "user_id", "type": "uuid", "pk": true, "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "policy_id", "type": "uuid", "pk": true, "fk": true, "notNull": true },
+          { "name": "valid_from", "type": "date", "notNull": true },
+          { "name": "valid_to", "type": "date", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "payroll_assignment_dates", "columns": ["tenant_id", "user_id", "valid_from", "valid_to"], "purpose": "Tra cứu chính sách lương hiệu lực theo ngày" }
+        ]
+      },
+      {
+        "name": "payroll_runs",
+        "ownerModule": "payroll",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Kỳ chốt lương tháng/tuần (DRAFT -> LOCKED -> PAID) có Optimistic Locking (V1/V7)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "period_start", "type": "date", "notNull": true },
+          { "name": "period_end", "type": "date", "notNull": true },
+          { "name": "status", "type": "varchar_20", "notNull": true, "note": "DRAFT | LOCKED | PAID" },
+          { "name": "version", "type": "bigint", "notNull": true }
+        ]
+      },
+      {
+        "name": "payslips",
+        "ownerModule": "payroll",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Phiếu lương cá nhân theo kỳ riêng (period_start..period_end) với payload tài chính mã hóa AES-256-GCM trong sealed (V7)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "payroll_run_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "user_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "period_start", "type": "date", "notNull": false, "note": "Kỳ phiếu riêng (V7)" },
+          { "name": "period_end", "type": "date", "notNull": false, "note": "Kỳ phiếu riêng (V7)" },
+          { "name": "regular_minutes", "type": "integer", "notNull": true },
+          { "name": "ot_minutes", "type": "integer", "notNull": true },
+          { "name": "night_minutes", "type": "integer", "notNull": true },
+          { "name": "gross_amount", "type": "numeric_14_2", "notNull": true, "money": true, "pii": true, "note": "0 khi dùng sealed" },
+          { "name": "deduction_amount", "type": "numeric_14_2", "notNull": true, "money": true },
+          { "name": "net_amount", "type": "numeric_14_2", "notNull": true, "money": true, "pii": true, "note": "0 khi dùng sealed" },
+          { "name": "sealed", "type": "bytea", "notNull": false, "pii": true, "note": "AES-256-GCM encrypted payslip (V7)" },
+          { "name": "version", "type": "bigint", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "payroll_run_cycle", "columns": ["tenant_id", "payroll_run_id", "user_id", "period_start"], "unique": true, "purpose": "1 phiếu lương/nhân viên/chu kỳ trong đợt (V7)" },
+          { "name": "payroll_history", "columns": ["tenant_id", "user_id", "period_end"], "purpose": "Lịch sử phiếu lương cá nhân (V7)" }
+        ]
+      },
+      {
+        "name": "payroll_locked_days",
+        "ownerModule": "payroll",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Khóa cứng từng ngày công đã chốt lương theo (tenant_id, user_id, work_date) kể cả ngày nghỉ để chống tính lương trùng (V7)",
+        "columns": [
+          { "name": "tenant_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "user_id", "type": "uuid", "pk": true, "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "work_date", "type": "date", "pk": true, "notNull": true },
+          { "name": "slip_id", "type": "uuid", "fk": true, "notNull": true }
+        ]
+      },
+      {
+        "name": "timesheets",
+        "ownerModule": "payroll",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Bảng công đóng băng theo ngày địa phương, chi nhánh và ca làm việc (chi tiết công mã hóa AES-256-GCM) (V7)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "user_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "slip_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "branch_id", "type": "uuid", "notNull": true, "note": "Logical ref -> branches.id" },
+          { "name": "shift_id", "type": "uuid", "notNull": true, "note": "Logical ref -> work_shifts.id" },
+          { "name": "work_date", "type": "date", "notNull": true },
+          { "name": "sealed", "type": "bytea", "notNull": true, "pii": true, "note": "AES-256-GCM timesheet detail" },
+          { "name": "version", "type": "bigint", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "timesheet_period", "columns": ["tenant_id", "user_id", "work_date"], "purpose": "Xem bảng công cá nhân theo kỳ" },
+          { "name": "timesheet_shift", "columns": ["tenant_id", "user_id", "shift_id"], "purpose": "Đối chiếu bảng công theo ca" }
+        ]
+      },
+      {
+        "name": "payroll_lines",
+        "ownerModule": "payroll",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Chi tiết từng dòng thu nhập/khấu trừ/OT/ca đêm của phiếu lương (mã hóa AES-256-GCM) (V7)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "user_id", "type": "uuid", "notNull": true },
+          { "name": "slip_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "sealed", "type": "bytea", "notNull": true, "pii": true, "note": "AES-256-GCM payroll line" },
+          { "name": "created_at", "type": "timestamptz", "notNull": true }
+        ]
+      },
+      {
+        "name": "payroll_receipts",
+        "ownerModule": "payroll",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Biên nhận Idempotency-Key cho mọi mutation lương chống chốt trùng khi retry/gửi đồng thời (V7)",
+        "columns": [
+          { "name": "tenant_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "actor_id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "operation", "type": "text", "pk": true, "notNull": true },
+          { "name": "request_key", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "fingerprint", "type": "bytea", "notNull": true },
+          { "name": "sealed", "type": "bytea", "notNull": true, "pii": true },
+          { "name": "created_at", "type": "timestamptz", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "payroll_receipt_age", "columns": ["created_at"], "purpose": "Dọn biên nhận hết hạn retry theo lô <= 500" }
+        ]
+      },
+      {
+        "name": "audit_logs",
+        "ownerModule": "audit_notifications",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Nhật ký kiểm toán 6 trường bất biến — khóa ở tầng PostgreSQL bằng trigger trg_audit_logs_immutable cấm UPDATE/DELETE (V8)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "actor_id", "type": "uuid", "notNull": false },
+          { "name": "action", "type": "varchar_80", "notNull": true },
+          { "name": "resource_type", "type": "varchar_80", "notNull": true },
+          { "name": "resource_id", "type": "varchar_100", "notNull": true },
+          { "name": "result", "type": "varchar_20", "notNull": true, "note": "SUCCESS | DENIED | FAILED" },
+          { "name": "context_json", "type": "jsonb", "notNull": true, "note": "Tự ẩn secret/password/token/embedding" },
+          { "name": "created_at", "type": "timestamptz", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "idx_audit_logs_tenant_time", "columns": ["tenant_id", "created_at"], "purpose": "Truy vết kiểm toán theo thời gian" },
+          { "name": "idx_audit_logs_actor", "columns": ["tenant_id", "actor_id", "created_at"], "purpose": "Truy vết thao tác theo actor (V8)" }
+        ]
+      },
+      {
+        "name": "notifications",
+        "ownerModule": "audit_notifications",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Hộp thư thông báo cá nhân có reference_id và dedupe_key chống gửi trùng cảnh báo/phiếu lương (V8)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "user_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "type", "type": "varchar_40", "notNull": true },
+          { "name": "title", "type": "varchar_150", "notNull": true },
+          { "name": "reference_id", "type": "varchar_120", "notNull": false, "note": "V8" },
+          { "name": "dedupe_key", "type": "varchar_160", "notNull": false, "note": "Chống gửi trùng (V8)" },
+          { "name": "read_at", "type": "timestamptz", "notNull": false },
+          { "name": "created_at", "type": "timestamptz", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "idx_notifications_user", "columns": ["tenant_id", "user_id", "created_at"], "purpose": "Trung tâm thông báo trên Android" },
+          { "name": "idx_notifications_dedupe", "columns": ["tenant_id", "user_id", "dedupe_key"], "unique": true, "purpose": "Idempotent thông báo cảnh báo (V8)" }
+        ]
+      },
+      {
+        "name": "branch_daily_revenues",
+        "ownerModule": "cafe_revenue",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Sổ doanh thu ngày theo chi nhánh chuỗi CAFE (OPEN -> LOCKED), cờ cảnh báo chậm chốt 3d/7d & Optimistic Lock (V9)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "branch_id", "type": "uuid", "notNull": true, "note": "Logical ref -> branches.id" },
+          { "name": "revenue_date", "type": "date", "notNull": true },
+          { "name": "total_revenue", "type": "numeric_16_2", "notNull": true, "money": true },
+          { "name": "order_count", "type": "integer", "notNull": true },
+          { "name": "status", "type": "varchar_20", "notNull": true, "note": "OPEN | LOCKED" },
+          { "name": "alert_3d_sent", "type": "boolean", "notNull": true },
+          { "name": "alert_7d_sent", "type": "boolean", "notNull": true },
+          { "name": "recorded_by", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "locked_by", "type": "uuid", "notNull": false },
+          { "name": "locked_at", "type": "timestamptz", "notNull": false },
+          { "name": "version", "type": "bigint", "notNull": true, "note": "Optimistic Lock" }
+        ],
+        "indexes": [
+          { "name": "uq_branch_daily_revenues_day", "columns": ["tenant_id", "branch_id", "revenue_date"], "unique": true, "purpose": "1 sổ doanh thu/chi nhánh/ngày" },
+          { "name": "idx_branch_daily_revenues_range", "columns": ["tenant_id", "branch_id", "revenue_date"], "purpose": "Tổng hợp doanh thu & Labor Cost %" }
+        ]
+      },
+      {
+        "name": "revenue_change_logs",
+        "ownerModule": "cafe_revenue",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Lịch sử thay đổi doanh thu bất biến (DB trigger cấm UPDATE/DELETE), lưu cả hành vi cố sửa bản ghi LOCKED (BLOCKED_EDIT_LOCKED) (V9)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "revenue_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "action", "type": "varchar_32", "notNull": true, "note": "CREATE|UPDATE_OPEN|LOCK|BLOCKED_EDIT_LOCKED|EDIT_REQUESTED|EDIT_APPROVED|EDIT_REJECTED|ADJUSTMENT" },
+          { "name": "old_value", "type": "numeric_16_2", "notNull": false, "money": true },
+          { "name": "new_value", "type": "numeric_16_2", "notNull": false, "money": true },
+          { "name": "reason", "type": "text", "notNull": false },
+          { "name": "actor_id", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "approved_by", "type": "uuid", "notNull": false },
+          { "name": "created_at", "type": "timestamptz", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "idx_revenue_change_logs_revenue", "columns": ["tenant_id", "revenue_id", "created_at"], "purpose": "Kiểm toán toàn bộ biến động doanh thu" }
+        ]
+      },
+      {
+        "name": "revenue_edit_requests",
+        "ownerModule": "cafe_revenue",
+        "storage": "PostgreSQL",
+        "tenantScoped": true,
+        "description": "Yêu cầu xin sửa doanh thu đã LOCKED (Kế toán tạo kèm lý do bắt buộc -> chỉ OWNER/ADMIN duyệt) (V9)",
+        "columns": [
+          { "name": "id", "type": "uuid", "pk": true, "notNull": true },
+          { "name": "tenant_id", "type": "uuid", "notNull": true },
+          { "name": "revenue_id", "type": "uuid", "fk": true, "notNull": true },
+          { "name": "branch_id", "type": "uuid", "notNull": true, "note": "Logical ref -> branches.id" },
+          { "name": "requested_by", "type": "uuid", "notNull": true, "note": "Logical ref -> users.id" },
+          { "name": "proposed_revenue", "type": "numeric_16_2", "notNull": true, "money": true },
+          { "name": "proposed_order_count", "type": "integer", "notNull": true },
+          { "name": "reason", "type": "text", "notNull": true },
+          { "name": "status", "type": "varchar_20", "notNull": true, "note": "PENDING|APPROVED|REJECTED" },
+          { "name": "decided_by", "type": "uuid", "notNull": false },
+          { "name": "decided_at", "type": "timestamptz", "notNull": false },
+          { "name": "version", "type": "bigint", "notNull": true }
+        ],
+        "indexes": [
+          { "name": "idx_revenue_edit_requests_status", "columns": ["tenant_id", "status", "created_at"], "purpose": "Hàng đợi OWNER duyệt sửa doanh thu" }
+        ]
+      }
+    ],
+    "relations": [
+      { "fromTable": "organizations", "fromColumn": "id", "toTable": "branches", "toColumn": "tenant_id", "cardinality": "1:N", "label": "có chi nhánh", "kind": "hard_fk" },
+      { "fromTable": "branches", "fromColumn": "id", "toTable": "branch_wifi_aps", "toColumn": "branch_id", "cardinality": "1:N", "label": "Wi-Fi BSSID", "kind": "hard_fk", "onDelete": "CASCADE" },
+      { "fromTable": "organizations", "fromColumn": "id", "toTable": "users", "toColumn": "tenant_id", "cardinality": "1:N", "label": "quản lý nhân sự", "kind": "hard_fk" },
+      { "fromTable": "branches", "fromColumn": "id", "toTable": "users", "toColumn": "default_branch_id", "cardinality": "1:N", "label": "chi nhánh mặc định", "kind": "hard_fk" },
+      { "fromTable": "users", "fromColumn": "id", "toTable": "user_devices", "toColumn": "user_id", "cardinality": "1:N", "label": "khóa thiết bị 1:1", "kind": "hard_fk" },
+      { "fromTable": "users", "fromColumn": "id", "toTable": "refresh_tokens", "toColumn": "user_id", "cardinality": "1:N", "label": "token rotation", "kind": "hard_fk" },
+      { "fromTable": "branches", "fromColumn": "id", "toTable": "branch_invites", "toColumn": "branch_id", "cardinality": "1:N", "label": "mã mời 1 giờ", "kind": "hard_fk" },
+      { "fromTable": "users", "fromColumn": "id", "toTable": "member_join_logs", "toColumn": "user_id", "cardinality": "1:N", "label": "lịch sử gia nhập/hủy", "kind": "hard_fk" },
+      { "fromTable": "face_profiles", "fromColumn": "user_id", "toTable": "biometric_captures", "toColumn": "user_id", "cardinality": "1:N", "label": "biên nhận lượt quét", "kind": "hard_fk" },
+      { "fromTable": "face_profiles", "fromColumn": "user_id", "toTable": "biometric_reenrollment_grants", "toColumn": "user_id", "cardinality": "1:N", "label": "quyền đăng ký lại", "kind": "hard_fk" },
+      { "fromTable": "shift_templates", "fromColumn": "id", "toTable": "work_shifts", "toColumn": "shift_template_id", "cardinality": "1:N", "label": "khởi tạo ca", "kind": "hard_fk" },
+      { "fromTable": "work_shifts", "fromColumn": "id", "toTable": "shift_swaps", "toColumn": "work_shift_id", "cardinality": "1:N", "label": "đổi ca", "kind": "hard_fk" },
+      { "fromTable": "attendance_sessions", "fromColumn": "id", "toTable": "attendance_events", "toColumn": "session_id", "cardinality": "1:N", "label": "ghi sự kiện", "kind": "hard_fk" },
+      { "fromTable": "attendance_sessions", "fromColumn": "id", "toTable": "attendance_corrections", "toColumn": "session_id", "cardinality": "1:N", "label": "giải trình công", "kind": "hard_fk" },
+      { "fromTable": "attendance_corrections", "fromColumn": "id", "toTable": "attendance_correction_evidence", "toColumn": "correction_id", "cardinality": "1:N", "label": "nhiều bằng chứng", "kind": "hard_fk" },
+      { "fromTable": "attendance_sessions", "fromColumn": "id", "toTable": "attendance_geofence_alerts", "toColumn": "session_id", "cardinality": "1:N", "label": "cảnh báo vượt vùng", "kind": "hard_fk" },
+      { "fromTable": "attendance_geofence_alerts", "fromColumn": "id", "toTable": "attendance_verified_intervals", "toColumn": "alert_id", "cardinality": "1:1", "label": "khoảng đã xác minh", "kind": "hard_fk" },
+      { "fromTable": "hr_requests", "fromColumn": "id", "toTable": "approval_logs", "toColumn": "request_id", "cardinality": "1:N", "label": "lịch sử duyệt", "kind": "hard_fk" },
+      { "fromTable": "pay_policies", "fromColumn": "id", "toTable": "payroll_assignments", "toColumn": "policy_id", "cardinality": "1:N", "label": "phân công hiệu lực", "kind": "hard_fk" },
+      { "fromTable": "payroll_runs", "fromColumn": "id", "toTable": "payslips", "toColumn": "payroll_run_id", "cardinality": "1:N", "label": "xuất phiếu lương", "kind": "hard_fk" },
+      { "fromTable": "payslips", "fromColumn": "id", "toTable": "payroll_locked_days", "toColumn": "slip_id", "cardinality": "1:N", "label": "khóa ngày công", "kind": "hard_fk" },
+      { "fromTable": "payslips", "fromColumn": "id", "toTable": "timesheets", "toColumn": "slip_id", "cardinality": "1:N", "label": "đóng băng bảng công", "kind": "hard_fk" },
+      { "fromTable": "payslips", "fromColumn": "id", "toTable": "payroll_lines", "toColumn": "slip_id", "cardinality": "1:N", "label": "dòng tiền chi tiết", "kind": "hard_fk" },
+      { "fromTable": "branch_daily_revenues", "fromColumn": "id", "toTable": "revenue_change_logs", "toColumn": "revenue_id", "cardinality": "1:N", "label": "lịch sử bất biến", "kind": "hard_fk" },
+      { "fromTable": "branch_daily_revenues", "fromColumn": "id", "toTable": "revenue_edit_requests", "toColumn": "revenue_id", "cardinality": "1:N", "label": "xin sửa bản khóa", "kind": "hard_fk" },
+      { "fromTable": "users", "fromColumn": "id", "toTable": "face_profiles", "toColumn": "user_id", "cardinality": "1:1", "label": "logical ref (BiometricPort)", "kind": "logical_ref" },
+      { "fromTable": "users", "fromColumn": "id", "toTable": "work_shifts", "toColumn": "user_id", "cardinality": "1:N", "label": "logical ref (ShiftPort)", "kind": "logical_ref" },
+      { "fromTable": "work_shifts", "fromColumn": "id", "toTable": "attendance_sessions", "toColumn": "work_shift_id", "cardinality": "1:1", "label": "logical ref (AttendancePort)", "kind": "logical_ref" },
+      { "fromTable": "work_shifts", "fromColumn": "id", "toTable": "attendance_corrections", "toColumn": "work_shift_id", "cardinality": "1:N", "label": "logical ref (CorrectionByShift)", "kind": "logical_ref" },
+      { "fromTable": "users", "fromColumn": "id", "toTable": "hr_requests", "toColumn": "user_id", "cardinality": "1:N", "label": "logical ref (RequestPort)", "kind": "logical_ref" },
+      { "fromTable": "users", "fromColumn": "id", "toTable": "payslips", "toColumn": "user_id", "cardinality": "1:N", "label": "logical ref (PayrollPort)", "kind": "logical_ref" },
+      { "fromTable": "users", "fromColumn": "id", "toTable": "notifications", "toColumn": "user_id", "cardinality": "1:N", "label": "logical ref (AuditNotifyPort)", "kind": "logical_ref" },
+      { "fromTable": "branches", "fromColumn": "id", "toTable": "branch_daily_revenues", "toColumn": "branch_id", "cardinality": "1:N", "label": "logical ref (TenantIdentityPort)", "kind": "logical_ref" }
+    ]
+  },
+  "contracts": {
+    "apis": [
+      { "method": "POST", "path": "/api/v1/auth/login, /refresh, /logout, /change-password", "module": "identity_tenant", "auth": "Public / JWT", "roles": ["All"], "idempotent": false, "rateLimit": "Strict", "sensitiveOp": "Chặn EMPLOYEE vào WEB_ADMIN (403 WEB_ADMIN_FORBIDDEN) + Refresh Token Rotation & Reuse Detection", "summary": "Đăng nhập Mobile / Web Admin & quản lý phiên JWT HS256" },
+      { "method": "POST", "path": "/api/v1/organizations/onboarding & PUT /mode", "module": "identity_tenant", "auth": "Public / OWNER", "roles": ["OWNER"], "idempotent": false, "rateLimit": "Admin", "sensitiveOp": "Chỉ OWNER đổi orgType (OFFICE/CAFE/HYBRID); hỗ trợ seedDemoData cho CAFE", "summary": "Khởi tạo tổ chức, chi nhánh đầu & cấu hình mô hình" },
+      { "method": "POST", "path": "/api/v1/branches/{id}/invites, /auth/join-by-code, /users/{id}/unlink-branch", "module": "identity_tenant", "auth": "JWT / Public", "roles": ["OWNER", "ADMIN", "HR", "MANAGER", "EMPLOYEE"], "idempotent": false, "rateLimit": "Strict", "sensitiveOp": "Mã mời hạn 60 phút, duyệt gia nhập (gồm HR), khóa cứng 1 chi nhánh (409 ALREADY_LOCKED_TO_BRANCH) & hủy liên kết có lý do", "summary": "Quản lý gia nhập chi nhánh chuỗi Cafe & điều chuyển nhân sự" },
+      { "method": "PUT", "path": "/api/v1/branches/{branchId}/location-wifi & POST /devices/{userId}/approve-reset", "module": "identity_tenant", "auth": "JWT + Branch ABAC", "roles": ["OWNER", "ADMIN", "MANAGER"], "idempotent": true, "rateLimit": "Standard", "sensitiveOp": "MANAGER sửa chi nhánh khác trả 403 BRANCH_ACCESS_DENIED; duyệt reset thiết bị 1:1 giữ nguyên mẫu mặt", "summary": "Ghim GPS/Wi-Fi chi nhánh & duyệt đổi thiết bị" },
+      { "method": "GET", "path": "/api/v1/biometrics/status & POST /biometrics/enroll", "module": "biometrics", "auth": "JWT + X-Device-Id + EC P-256", "roles": ["EMPLOYEE", "MANAGER", "HR", "ACCOUNTANT"], "idempotent": true, "rateLimit": "Strict", "sensitiveOp": "SFace 128-d ký EC P-256, mã hóa AES-256-GCM keyring, trạng thái REENROLLMENT_REQUIRED & quyền thay mẫu dùng 1 lần", "summary": "Kiểm tra trạng thái & đăng ký/thay mẫu khuôn mặt gốc 1:1" },
+      { "method": "POST", "path": "/api/v1/shifts/roster/bulk, /roster/split & /shifts/{id}/swap-requests", "module": "scheduling", "auth": "JWT + Branch ABAC", "roles": ["OWNER", "ADMIN", "HR", "MANAGER", "EMPLOYEE"], "idempotent": true, "rateLimit": "Standard", "sensitiveOp": "6 mẫu ca, xếp ca gãy 2 khung (split_group_id), chặn chồng giờ (409) & Clopening Guard (480p)", "summary": "Quản lý mẫu ca, xếp ca tuần/ca gãy & đổi ca" },
+      { "method": "POST", "path": "/api/v1/attendance/check-in, /check-out, /temp-out, /temp-in, /break/*, /heartbeat", "module": "attendance", "auth": "JWT + X-Device-Id + EC P-256", "roles": ["EMPLOYEE", "MANAGER", "HR", "ACCOUNTANT"], "idempotent": true, "rateLimit": "Peak 08:00", "sensitiveOp": "Idempotent eventId + clientSessionId; giới hạn JSON 64 KiB; hạn đồng bộ 24h; check-out muộn trong hạn tự khớp/đẩy PENDING_REVIEW (TC-010)", "summary": "Chấm công 3 yếu tố online/offline, theo dõi hiện diện & GET /active-session" },
+      { "method": "POST", "path": "/api/v1/attendance/corrections & /absences/confirm", "module": "attendance", "auth": "JWT + Idempotency-Key", "roles": ["EMPLOYEE", "MANAGER", "OWNER"], "idempotent": true, "rateLimit": "Standard", "sensitiveOp": "Giải trình theo ca kể cả khi thiếu phiên, hạn 48h + nộp trễ nhiều bằng chứng, miễn ảnh khi quá hạn/mất máy (TC-011)", "summary": "Giải trình bổ sung công & quản lý xác nhận vắng mặt" },
+      { "method": "POST", "path": "/api/v1/requests, /approvals/{id}/decision & /manual-adjustments/{id}/review", "module": "requests_approvals", "auth": "JWT + Branch ABAC", "roles": ["EMPLOYEE", "MANAGER", "HR", "OWNER", "ACCOUNTANT"], "idempotent": false, "rateLimit": "Standard", "sensitiveOp": "8 loại đơn, expectedVersion (409 Optimistic Lock), ACCOUNTANT thẩm định LOCKED_PERIOD_ADJUSTMENT & xác nhận/gắn cờ sửa công thủ công", "summary": "Đơn từ nhân sự, phê duyệt RBAC & đối soát sửa công thủ công" },
+      { "method": "POST", "path": "/api/v1/payroll/policies, /preview, /runs, /runs/{id}/pay & GET /runs, /reports", "module": "payroll", "auth": "JWT + Idempotency-Key", "roles": ["OWNER", "HR", "ACCOUNTANT", "MANAGER", "EMPLOYEE"], "idempotent": true, "rateLimit": "Admin", "sensitiveOp": "Maker-Checker: HR/MANAGER chỉ preview, OWNER/ACCOUNTANT chốt LOCKED -> PAID & cấu hình policy; mã hóa AES-256-GCM", "summary": "Chính sách lương, kiểm tra công, chốt khóa sổ, xác nhận chi trả & báo cáo" },
+      { "method": "POST", "path": "/api/v1/revenues, /{id}/lock, /{id}/edit-requests, /check-overdue & GET /summary", "module": "cafe_revenue", "auth": "JWT + RBAC", "roles": ["OWNER", "ACCOUNTANT", "MANAGER"], "idempotent": false, "rateLimit": "Admin", "sensitiveOp": "3 tầng kiểm soát: MANAGER Cafe nhập OPEN -> ACCOUNTANT đối soát & LOCKED -> OWNER duyệt sửa khóa; cố sửa bản khóa ghi BLOCKED_EDIT_LOCKED", "summary": "Sổ doanh thu chuỗi Cafe (ẩn khi orgType=OFFICE) & phân tích Labor Cost %" },
+      { "method": "GET", "path": "/api/v1/manager/live-presence, /audit-logs & /notifications", "module": "audit_notifications", "auth": "JWT + Branch ABAC", "roles": ["OWNER", "ADMIN", "HR", "ACCOUNTANT", "MANAGER", "EMPLOYEE"], "idempotent": true, "rateLimit": "Standard", "sensitiveOp": "audit_logs bất biến bằng DB trigger; thông báo chống trùng dedupe_key; quên check-out tăng cấp 1 bậc", "summary": "Hiện diện trực tiếp, nhật ký kiểm toán 6 trường & thông báo" }
+    ],
+    "events": [
+      { "name": "CafeDemoSeedRequestedEvent", "producer": "identity_tenant", "consumers": ["scheduling"], "channel": "Spring domain event (in-tx)", "payload": "{ tenantId, branchIds, ownerId }", "delivery": "at-least-once" },
+      { "name": "ShiftSwapRequestedEvent", "producer": "scheduling", "consumers": ["requests_approvals"], "channel": "Spring domain event (in-tx)", "payload": "{ tenantId, swapId, workShiftId, requesterId, targetUserId }", "delivery": "at-least-once" },
+      { "name": "AttendanceRecorded", "producer": "attendance", "consumers": ["audit_notifications", "payroll"], "channel": "in-process contract", "payload": "{ tenantId, sessionId, eventId, userId, outcome }", "delivery": "at-least-once" },
+      { "name": "RequestApproved", "producer": "requests_approvals", "consumers": ["scheduling", "attendance", "biometrics", "audit_notifications"], "channel": "in-process contract (same tx)", "payload": "{ requestId, requestType, approverId, reason, payload }", "delivery": "at-least-once" },
+      { "name": "PayrollLocked", "producer": "payroll", "consumers": ["audit_notifications", "cafe_revenue"], "channel": "ACID + PayrollQueryPort", "payload": "{ payrollRunId, periodStart, periodEnd, totalPayslips }", "delivery": "at-least-once" }
+    ]
+  },
   "workflows": [
     {
-      "name": "Chấm công 3 yếu tố đa chi nhánh (Online & Offline-First)",
-      "summary": "Nhân viên chấm công 1 chạm -> tiền kiểm 3 yếu tố trên máy -> đẩy lên Backend kèm rẽ nhánh khi thành công, lỗi 4xx hoặc mất mạng.",
+      "name": "Chấm công 3 yếu tố (SFace ONNX + EC P-256) & Xử lý Offline 24h",
+      "summary": "Nhân viên chấm công 1 chạm -> trích vector SFace 128-d và ký EC P-256 trên máy -> Server tự tính cosine >= 0.85 và kiểm tra GPS/BSSID; hỗ trợ hàng đợi mã hóa QueueCipher trong hạn 24h & tự xử lý check-out muộn sau tự đóng ca (TC-010).",
       "inlineReq": false,
       "actors": [
-        { "id": "MobileApp", "label": "App Android" },
-        { "id": "Attendance", "label": "Attendance (Spring Boot API)" },
-        { "id": "Biometrics", "label": "Sinh Trắc 1:1" },
-        { "id": "PostgresDB", "label": "PostgreSQL" },
-        { "id": "LocalQueue", "label": "Room DB Offline" }
+        { "id": "MobileApp", "label": "App Android (SFace + Keystore)" },
+        { "id": "Attendance", "label": "Attendance API" },
+        { "id": "Biometrics", "label": "Biometrics 1:1 (Server)" },
+        { "id": "PostgresDB", "label": "PostgreSQL 16" },
+        { "id": "LocalQueue", "label": "Room DB + QueueCipher" }
       ],
       "steps": [
-        { "from": "MobileApp", "to": "MobileApp", "label": "Thu thập GPS, Wi-Fi BSSID và lượt quét mặt liên tục", "req": "BR-001" },
+        { "from": "MobileApp", "to": "MobileApp", "label": "Thu GPS 4 tầng, Wi-Fi BSSID, quét mặt liên tục (SFace 128-d) & ký EC P-256", "req": "BR-001" },
         {
           "block": "alt",
           "branches": [
             {
-              "condition": "Tiền kiểm cục bộ KHÔNG đạt",
+              "condition": "Tiền kiểm cục bộ KHÔNG đạt (Mock GPS / sai Wi-Fi / liveness trượt / góc > 30°)",
               "steps": [
-                { "from": "MobileApp", "to": "MobileApp", "label": "Xóa ảnh tạm ngay (Zero-Trash) & báo nguyên nhân lỗi", "req": "BR-002" }
+                { "from": "MobileApp", "to": "MobileApp", "label": "Xóa ảnh tạm ngay (Zero-Trash) & báo nguyên nhân lỗi (không lưu queue)", "req": "BR-002" }
               ]
             },
             {
-              "condition": "Tiền kiểm đạt & thiết bị ĐANG CÓ MẠNG",
+              "condition": "Đạt tiền kiểm & CÓ MẠNG",
               "steps": [
-                { "from": "MobileApp", "to": "Attendance", "label": "Gửi check-in kèm định danh ca, GPS, Wi-Fi và FaceEvidence có chữ ký", "req": "FR-004" },
-                { "from": "Attendance", "to": "Attendance", "label": "Kiểm tra GPS trong geofence và BSSID Wi-Fi của chi nhánh", "req": "BR-001" },
-                { "from": "Attendance", "to": "Biometrics", "label": "Kiểm tra thiết bị đã liên kết và xác minh khuôn mặt 1:1", "req": "BR-001" },
-                { "from": "Attendance", "to": "PostgresDB", "label": "Mở phiên chấm công (ACID) & ghi Audit Log 6 trường", "req": "BR-006" },
-                { "from": "Attendance", "to": "MobileApp", "arrow": "-->>", "label": "Trả sessionId & BreakPolicy, bật Vé điện tử", "req": "FR-004" }
+                { "from": "MobileApp", "to": "Attendance", "label": "POST /attendance/check-in|out (JWT, X-Device-Id, eventId, SignedFace <= 64KiB)", "req": "FR-004" },
+                { "from": "Attendance", "to": "Biometrics", "label": "Verify chữ ký EC P-256, chống replay captureId & tính cosine >= 0.85 trên server", "req": "BR-001" },
+                { "from": "Attendance", "to": "PostgresDB", "label": "Lưu phiên/biên nhận (ACID + snapshot policy) & ghi Audit Log 6 trường", "req": "BR-006" },
+                { "from": "Attendance", "to": "MobileApp", "arrow": "-->>", "label": "Trả sessionId, BreakPolicy & outcome (CHECKED_OUT hoặc PENDING_REVIEW)", "req": "TC-010" }
               ]
             },
             {
-              "condition": "Mất mạng hoặc Server lỗi 5xx / Timeout",
+              "condition": "Mất mạng hoặc Server 5xx / Timeout (retryable=true)",
               "steps": [
-                { "from": "MobileApp", "to": "LocalQueue", "label": "Lưu bằng chứng đã mã hóa trong hàng đợi FIFO, giữ eventId và clientSessionId", "req": "BR-005" }
+                { "from": "MobileApp", "to": "LocalQueue", "label": "Mã hóa bằng chứng (QueueCipher) vào FIFO Queue kèm eventId & clientSessionId (hạn 24h)", "req": "BR-005" }
               ]
             }
           ]
@@ -159,78 +1113,247 @@
       ]
     },
     {
-      "name": "Xếp ca tuần (Web Admin) & Chốt lương 2 chế độ (Công ty vs Quán Cafe)",
-      "summary": "Quản lý xếp lịch ca hành chính hoặc ca gãy 4h-6h trên Web Admin -> cuối kỳ HR chạy chốt lương tự động theo từng loại hợp đồng.",
+      "name": "Xếp ca tuần / Ca gãy 2 khung & Chốt lương 2 chế độ mã hóa AES-256-GCM",
+      "summary": "Quản lý xếp lịch 6 mẫu ca hoặc ca gãy 2 khung giờ tùy chỉnh trên Android Admin Hub -> cuối kỳ Kế toán/HR kiểm tra trước (preview) và Kế toán/Chủ chốt khóa (LOCKED -> PAID) theo BLLĐ 2019.",
       "inlineReq": false,
       "actors": [
-        { "id": "WebAdmin", "label": "Web Admin" },
-        { "id": "Scheduling", "label": "Xếp Ca" },
-        { "id": "Payroll", "label": "Tính Lương" },
-        { "id": "PostgresDB", "label": "PostgreSQL" },
-        { "id": "AuditNotify", "label": "Kiểm Toán & TB" }
+        { "id": "AdminUI", "label": "Android Admin Hub" },
+        { "id": "Scheduling", "label": "Scheduling" },
+        { "id": "Payroll", "label": "Payroll Engine" },
+        { "id": "PostgresDB", "label": "PostgreSQL 16" },
+        { "id": "AuditNotify", "label": "Audit & Notifications" }
       ],
       "steps": [
-        { "from": "WebAdmin", "to": "Scheduling", "label": "Gán ca tuần (ca hành chính, ca gãy 4h-6h, ca đêm + BreakPolicy)", "req": "FR-003" },
-        { "from": "Scheduling", "to": "PostgresDB", "label": "Kiểm tra không chồng ca & lưu lịch theo Chi nhánh", "req": "BR-007" },
-        { "from": "WebAdmin", "to": "Payroll", "label": "Chạy chốt công & tính lương kỳ tháng/tuần", "req": "FR-006" },
+        { "from": "AdminUI", "to": "Scheduling", "label": "POST /shifts/roster/bulk hoặc /roster/split (ca gãy 2 khung split_group_id)", "req": "FR-003" },
+        { "from": "Scheduling", "to": "PostgresDB", "label": "Kiểm tra chống chồng ca (409), Clopening Guard (480p) & lưu lịch theo Chi nhánh", "req": "BR-007" },
+        { "from": "AdminUI", "to": "Payroll", "label": "POST /payroll/preview -> POST /payroll/runs (kèm Idempotency-Key UUID)", "req": "FR-006" },
         {
           "block": "alt",
           "branches": [
             {
               "condition": "Nhân viên Công ty (MONTHLY_FIXED)",
               "steps": [
-                { "from": "Payroll", "to": "PostgresDB", "label": "Tính lương tháng cố định ± đi muộn, phép năm & OT", "req": "FR-006" }
+                { "from": "Payroll", "to": "PostgresDB", "label": "Tính lương tháng cố định (mẫu số cả tháng), xét phép, đi muộn & OT", "req": "FR-006" }
               ]
             },
             {
               "condition": "Nhân viên Quán Cafe (HOURLY_SHIFT)",
               "steps": [
-                { "from": "Payroll", "to": "PostgresDB", "label": "Tính lương theo giờ thực tế + phụ cấp ca đêm/ngày lễ", "req": "FR-006" }
+                { "from": "Payroll", "to": "PostgresDB", "label": "Tính theo phút thực/làm tròn 15p/khoán ca + đêm +30%, OT 150%/200%/300%/390%", "req": "FR-006" }
               ]
             }
           ]
         },
-        { "from": "Payroll", "to": "AuditNotify", "label": "Ghi Audit Log chốt lương bất biến & gửi thông báo phiếu lương", "req": "BR-006" },
-        { "from": "Payroll", "to": "WebAdmin", "arrow": "-->>", "label": "Hiển thị bảng lương & cho phép xuất Excel/PDF", "req": "FR-006" }
+        { "from": "Payroll", "to": "PostgresDB", "label": "Khóa payroll_locked_days + mã hóa AES-256-GCM (timesheets, payslips, payroll_lines)", "req": "BR-006" },
+        { "from": "Payroll", "to": "AuditNotify", "label": "Ghi 1 Audit Log chốt lương bất biến & đẩy thông báo phát hành phiếu lương", "req": "TC-006" },
+        { "from": "Payroll", "to": "AdminUI", "arrow": "-->>", "label": "Trả bảng lương & cung cấp dữ liệu Labor Cost % cho cafe_revenue", "req": "FR-006" }
+      ]
+    },
+    {
+      "name": "Vận hành Chuỗi Cafe — Mã mời 1h, Sổ doanh thu LOCKED & Labor Cost %",
+      "summary": "Quản lý tạo mã mời 1h & duyệt nhân viên (khóa 1 chi nhánh); Kế toán nhập/chốt sổ doanh thu ngày, xin sửa bản ghi đã khóa (OWNER duyệt) và theo dõi tỷ lệ Labor Cost %.",
+      "inlineReq": false,
+      "actors": [
+        { "id": "Staff", "label": "Nhân viên mới" },
+        { "id": "Accountant", "label": "Kế toán / Quản lý" },
+        { "id": "Owner", "label": "Chủ chuỗi (OWNER)" },
+        { "id": "RevenueAPI", "label": "Identity & CafeRevenue" },
+        { "id": "PostgresDB", "label": "PostgreSQL 16 (Triggers)" }
+      ],
+      "steps": [
+        { "from": "Accountant", "to": "RevenueAPI", "label": "POST /branches/{id}/invites (tạo mã mời hạn cứng 60 phút)", "req": "FR-001" },
+        { "from": "Staff", "to": "RevenueAPI", "label": "POST /auth/join-by-code -> PENDING_APPROVAL -> Quản lý duyệt (khóa branch_locked=true)", "req": "FR-008" },
+        { "from": "Accountant", "to": "RevenueAPI", "label": "POST /revenues (OPEN) -> POST /revenues/{id}/lock (LOCKED + Optimistic Lock)", "req": "BR-007" },
+        {
+          "block": "alt",
+          "branches": [
+            {
+              "condition": "Cố sửa trực tiếp bản ghi đã LOCKED",
+              "steps": [
+                { "from": "RevenueAPI", "to": "PostgresDB", "label": "Chặn 409 REVENUE_LOCKED nhưng vẫn commit vết BLOCKED_EDIT_LOCKED vào revenue_change_logs", "req": "BR-006" }
+              ]
+            },
+            {
+              "condition": "Gửi yêu cầu sửa hợp lệ kèm lý do bắt buộc",
+              "steps": [
+                { "from": "Accountant", "to": "RevenueAPI", "label": "POST /revenues/{id}/edit-requests (proposedRevenue + reason)", "req": "BR-006" },
+                { "from": "Owner", "to": "RevenueAPI", "label": "POST /revenues/edit-requests/{reqId}/decision (chỉ OWNER/ADMIN duyệt)", "req": "BR-006" },
+                { "from": "RevenueAPI", "to": "PostgresDB", "label": "Cập nhật doanh thu & ghi lịch sử EDIT_APPROVED bất biến", "req": "BR-006" }
+              ]
+            }
+          ]
+        },
+        { "from": "Owner", "to": "RevenueAPI", "label": "GET /revenues/summary (Tổng doanh thu, Quỹ lương từ PayrollQueryPort & Labor Cost %)", "req": "FR-007" }
       ]
     }
   ],
-  "stateMachine": {
-    "entity": "AttendanceSession",
-    "initial": "Scheduled",
-    "stateLabels": {
-      "Scheduled": "Đã xếp ca",
-      "Present": "Đang làm việc",
-      "OnBreak": "Đang nghỉ giữa ca",
-      "TemporarilyAway": "Ra ngoài tạm thời",
-      "OutOfBounds": "Vượt ranh giới (Vi phạm)",
-      "PendingCorrection": "Chờ giải trình công",
-      "CheckedOut": "Đã kết thúc ca"
+  "stateMachines": [
+    {
+      "entity": "AttendanceSession",
+      "summary": "Vòng đời phiên chấm công neo theo sessionId/clientSessionId, hỗ trợ ca đêm qua 00:00, cảnh báo 2-heartbeat liên tiếp và tự khớp check-out đến trong hạn 24h sau khi tự đóng ca (TC-010).",
+      "initial": "Scheduled",
+      "stateLabels": {
+        "Scheduled": "Đã xếp ca",
+        "Present": "Đang làm việc",
+        "OnBreak": "Đang nghỉ giữa ca",
+        "TemporarilyAway": "Ra ngoài tạm thời",
+        "OutOfBounds": "Vượt ranh giới (Cảnh báo)",
+        "PendingCorrection": "Chờ giải trình / Xem xét",
+        "CheckedOut": "Đã kết thúc ca"
+      },
+      "transitions": [
+        { "from": "Scheduled", "to": "Present", "guard": "Check-in 3 yếu tố hợp lệ (server cosine >= 0.85)", "detail": "DeviceBound && EC-P256-Signed && WifiBssidMatch && GpsInBranchRadius && !isMock && FaceScore >= 0.85" },
+        { "from": "Present", "to": "OnBreak", "guard": "Vào giờ nghỉ giữa ca", "detail": "BreakPolicy == FIXED_WINDOW (Auto) || FLEXIBLE_DURATION (StartBreak)" },
+        { "from": "OnBreak", "to": "Present", "guard": "Hết giờ nghỉ giữa ca", "detail": "EndBreak || BreakWindowEnded" },
+        { "from": "Present", "to": "TemporarilyAway", "guard": "Xin ra ngoài tạm thời (TEMP_OUT)", "detail": "DeviceBound && NewSignedFace && MandatoryReason" },
+        { "from": "TemporarilyAway", "to": "Present", "guard": "TEMP_IN đã xác minh", "detail": "DeviceBound && NewSignedFace && GpsWifiOfSessionBranch" },
+        { "from": "Present", "to": "OutOfBounds", "guard": "2 Heartbeat liên tiếp báo ngoài vùng", "detail": "HeartbeatEnabled && !OnBreak && !TempOut && ConsecutiveOutside >= 2 (chỉ cảnh báo, không tự trừ công)" },
+        { "from": "OutOfBounds", "to": "Present", "guard": "Quay lại vùng làm việc", "detail": "HeartbeatBackInsideBranch -> CloseGeofenceAlert" },
+        { "from": "Present", "to": "CheckedOut", "guard": "Check-out 3 yếu tố hợp lệ tại chi nhánh phiên", "detail": "CheckOutVerified(sessionBranch) -> StopMonitoring && UnlockNextSplitShift" },
+        { "from": "Present", "to": "PendingCorrection", "guard": "Quên Check-out (tự đóng ca)", "detail": "AutoCloseJob -> NotifyEmployee + Escalate 1 cấp (NV->QL->Chủ)" },
+        { "from": "PendingCorrection", "to": "CheckedOut", "guard": "Check-out hợp lệ đến trong hạn 24h & bảng công còn mở", "detail": "TC-010: Cập nhật giờ quét thực tế, bỏ chờ giải trình (không cần lập đơn)" },
+        { "from": "PendingCorrection", "to": "PendingCorrection", "guard": "Check-out đến trong hạn 24h nhưng bảng công đã duyệt/chốt", "detail": "TC-010: Giữ nguyên công đã chốt & tự đẩy hàng đợi quản lý xem xét (PENDING_REVIEW)" },
+        { "from": "PendingCorrection", "to": "CheckedOut", "guard": "Quản lý duyệt giải trình đủ 2 mốc thực tế", "detail": "ManagerApprovedCorrection (kèm lý do + cảnh báo đối soát Kế toán/Chủ) && AuditLog" }
+      ]
     },
+    {
+      "entity": "HrRequest (8 Loại Đơn & Phê Duyệt)",
+      "summary": "Vòng đời 8 loại đơn (LEAVE, OVERTIME, SHIFT_SWAP, CORRECTION, RESIGNATION, FACE_REENROLLMENT, LATE_CHECKOUT_REVIEW, LOCKED_PERIOD_ADJUSTMENT) chống duyệt trùng bằng Optimistic Locking.",
+      "initial": "Pending",
+      "stateLabels": {
+        "Pending": "Chờ phê duyệt",
+        "Approved": "Đã duyệt",
+        "Rejected": "Từ chối",
+        "Cancelled": "Nhân viên tự hủy"
+      },
+      "transitions": [
+        { "from": "Pending", "to": "Approved", "guard": "Quản lý/HR/Chủ duyệt (khớp expectedVersion, cấm tự duyệt)", "detail": "BranchABAC && version++ && SideEffect(ShiftSwap/FaceGrant/Correction) && CrossCheckAlert && AuditLog" },
+        { "from": "Pending", "to": "Rejected", "guard": "Quản lý/HR/Chủ từ chối kèm lý do", "detail": "BranchABAC && version++ && RecordApprovalLog && NotifyEmployee" },
+        { "from": "Pending", "to": "Cancelled", "guard": "Chủ đơn hủy trước khi duyệt", "detail": "userId == jwt.sub && status == PENDING" }
+      ]
+    },
+    {
+      "entity": "PayrollRun (Kỳ Chốt Lương Mã Hóa)",
+      "summary": "Vòng đời kỳ chốt công & thanh toán lương 2 chế độ (MONTHLY_FIXED / HOURLY_SHIFT), khóa ngày chống trùng và mã hóa AES-256-GCM.",
+      "initial": "Draft",
+      "stateLabels": {
+        "Draft": "Nháp / Đang kiểm tra (Preview)",
+        "Locked": "Đã chốt & khóa ngày công",
+        "Paid": "Đã chi trả"
+      },
+      "transitions": [
+        { "from": "Draft", "to": "Locked", "guard": "OWNER/HR/ACCOUNTANT/MANAGER chốt kỳ (Idempotency-Key)", "detail": "Lock payroll_locked_days && Encrypt AES-256-GCM Payslips/Timesheets && version++ && AuditLog" },
+        { "from": "Locked", "to": "Paid", "guard": "Kế toán/Chủ xác nhận đã thanh toán", "detail": "MarkPaid && NotifyEmployees && AuditLog" }
+      ]
+    },
+    {
+      "entity": "BranchDailyRevenue (Sổ Doanh Thu Chuỗi Cafe)",
+      "summary": "Vòng đời sổ doanh thu ngày theo chi nhánh (V9): cho phép sửa khi OPEN, khóa cứng khi LOCKED và buộc đi qua quy trình xin sửa do OWNER duyệt.",
+      "initial": "Open",
+      "stateLabels": {
+        "Open": "Đang mở (OPEN)",
+        "Locked": "Đã chốt khóa (LOCKED)",
+        "EditRequested": "Chờ Chủ duyệt sửa"
+      },
+      "transitions": [
+        { "from": "Open", "to": "Open", "guard": "Cập nhật doanh thu / Cảnh báo chậm chốt 3d (Kế toán) & 7d (Chủ)", "detail": "UPDATE_OPEN -> Append revenue_change_logs (immutable)" },
+        { "from": "Open", "to": "Locked", "guard": "Kế toán/Chủ chốt khóa sổ ngày (Optimistic Lock)", "detail": "Set locked_by, locked_at, version++ -> Append LOCK log" },
+        { "from": "Locked", "to": "Locked", "guard": "Cố sửa trực tiếp bản ghi đã khóa", "detail": "409 REVENUE_LOCKED + commit BLOCKED_EDIT_LOCKED (noRollbackFor AppException)" },
+        { "from": "Locked", "to": "EditRequested", "guard": "Kế toán gửi yêu cầu sửa kèm lý do bắt buộc", "detail": "Create revenue_edit_requests (PENDING) + Append EDIT_REQUESTED" },
+        { "from": "EditRequested", "to": "Locked", "guard": "OWNER/ADMIN phê duyệt hoặc từ chối sửa", "detail": "Update total_revenue (nếu duyệt) + Append EDIT_APPROVED / EDIT_REJECTED" }
+      ]
+    }
+  ],
+  "uiFlow": {
+    "summary": "1 ứng dụng Android Native thống nhất phân luồng theo 6 vai trò & mô hình (OFFICE / CAFE / HYBRID): nhân viên đi làm ca vào HomeActivity chấm công SFace 3 yếu tố, còn OWNER/ADMIN vào thẳng AdminHubActivity (Dashboard theo Role + 7 phân hệ quản trị).",
+    "screens": [
+      { "id": "MobAuth", "label": "Login / Onboarding / Join By Invite (1h)", "surface": "mobile_android", "route": "Login / OrgOnboarding / JoinByInvite", "auth": "public", "roles": ["All"], "callsModules": ["identity_tenant"] },
+      { "id": "MobCheckIn", "label": "Trang chủ Ca & Chấm công SFace 3 Yếu tố", "surface": "mobile_android", "route": "HomeActivity / FaceVerification", "auth": "authenticated", "roles": ["EMPLOYEE", "MANAGER", "HR", "ACCOUNTANT"], "callsModules": ["attendance", "biometrics"] },
+      { "id": "MobShifts", "label": "Lịch ca 7 ngày & Đổi ca", "surface": "mobile_android", "route": "WeeklyScheduleActivity", "auth": "authenticated", "roles": ["EMPLOYEE", "MANAGER", "HR", "ACCOUNTANT"], "callsModules": ["scheduling", "requests_approvals"] },
+      { "id": "MobRequests", "label": "Đơn từ & Giải trình công 48h", "surface": "mobile_android", "route": "AttendanceCorrectionActivity", "auth": "authenticated", "roles": ["EMPLOYEE", "MANAGER", "HR", "ACCOUNTANT"], "callsModules": ["requests_approvals", "attendance"] },
+      { "id": "MobPayslips", "label": "Công & Lương cá nhân (2 chế độ)", "surface": "mobile_android", "route": "MonthlyTimesheetActivity", "auth": "authenticated", "roles": ["EMPLOYEE", "MANAGER", "HR", "ACCOUNTANT"], "callsModules": ["payroll"] },
+      { "id": "MobAdminHub", "label": "Android Admin Hub (Role Dashboard + 7 Phân hệ)", "surface": "mobile_android", "route": "AdminHub / Branches / Users / Roster / Payroll / Revenue / Audit", "auth": "role", "roles": ["OWNER", "ADMIN", "MANAGER", "HR", "ACCOUNTANT"], "callsModules": ["identity_tenant", "scheduling", "payroll", "cafe_revenue", "audit_notifications"] }
+    ],
     "transitions": [
-      { "from": "Scheduled", "to": "Present", "guard": "Check-in 3 yếu tố hợp lệ", "detail": "DeviceBound && WifiBssidMatch && GpsInBranchRadius && !isMock && FaceMatch >= 0.85" },
-      { "from": "Present", "to": "OnBreak", "guard": "Vào giờ nghỉ giữa ca", "detail": "BreakPolicy == FIXED_WINDOW (Auto) || FLEXIBLE_DURATION (StartBreak)" },
-      { "from": "OnBreak", "to": "Present", "guard": "Hết giờ nghỉ giữa ca", "detail": "EndBreak || BreakWindowEnded" },
-      { "from": "Present", "to": "TemporarilyAway", "guard": "Xin ra ngoài tạm thời", "detail": "TEMP_OUT với thiết bị liên kết, lượt quét mới và lý do" },
-      { "from": "TemporarilyAway", "to": "Present", "guard": "TEMP_IN đã xác minh", "detail": "TEMP_IN với lượt quét mới, thiết bị hợp lệ và GPS/Wi-Fi đúng chi nhánh của phiên" },
-      { "from": "Present", "to": "OutOfBounds", "guard": "Heartbeat báo ngoài vùng", "detail": "Heartbeat đang bật và điện thoại ngoài vùng của chi nhánh" },
-      { "from": "OutOfBounds", "to": "Present", "guard": "Quay lại vùng làm việc", "detail": "HeartbeatBackInsideBranch" },
-      { "from": "Present", "to": "CheckedOut", "guard": "Check-out thành công", "detail": "CheckOutVerified(sessionId) -> StopMonitoring && UnlockNextSplitShift" },
-      { "from": "Present", "to": "PendingCorrection", "guard": "Quên Check-out (tự đóng ca)", "detail": "Đến giờ tự đóng ca" },
-      { "from": "PendingCorrection", "to": "CheckedOut", "guard": "Check-out đến trong hạn, bảng công còn sửa được", "detail": "Check-out hợp lệ trong hạn 24 giờ từ giờ kết thúc ca theo lịch. Ghi giờ quét và bỏ trạng thái chờ giải trình." },
-      { "from": "PendingCorrection", "to": "PendingCorrection", "guard": "Check-out đến trong hạn, bảng công đã duyệt điều chỉnh hoặc đã chốt", "detail": "Tự chuyển lượt check-out cho quản lý xem xét. Nhân viên thực hiện check-out như bình thường." },
-      { "from": "PendingCorrection", "to": "CheckedOut", "guard": "Quản lý duyệt giải trình", "detail": "ManagerApprovedCorrection && AuditLogRecorded" }
+      { "from": "MobAuth", "to": "MobCheckIn", "label": "Đăng nhập vai trò đi làm ca", "guard": "EMPLOYEE/MANAGER/HR/ACCOUNTANT" },
+      { "from": "MobAuth", "to": "MobAdminHub", "label": "Vào thẳng Dashboard Quản trị", "guard": "OWNER/ADMIN" },
+      { "from": "MobCheckIn", "to": "MobShifts", "label": "Xem lịch ca" },
+      { "from": "MobCheckIn", "to": "MobRequests", "label": "Giải trình công" },
+      { "from": "MobShifts", "to": "MobPayslips", "label": "Xem công & lương" },
+      { "from": "MobCheckIn", "to": "MobAdminHub", "label": "Mở Admin Hub", "guard": "MANAGER/HR/ACCOUNTANT" }
     ]
   },
+  "security": {
+    "authMechanism": "JWT HS256 (sub, tenantId, role, empType, branchId, jti) + Refresh Token Rotation & Reuse Detection + Device Binding 1:1 (X-Device-Id + EC P-256 SPKI) + Idempotency-Key UUID + 64 KiB Payload Limit cho API M3.",
+    "tenantIsolation": "Mọi bảng nghiệp vụ có tenant_id UUID NOT NULL + Composite Unique/FK (tenant_id, id) + Composite Index; mọi truy vấn trích cứng tenant_id từ JWT (cấm tin client body) kết hợp Branch ABAC cho MANAGER.",
+    "rbacMatrix": [
+      { "role": "EMPLOYEE", "resource": "attendance (self), shifts (self), requests (self), payslips (self), profile (read-only hourly_rate)", "actions": ["READ", "CREATE", "CANCEL"], "condition": "tenant_id == jwt.tid && user_id == jwt.sub && X-Device-Id ACTIVE && join_status == APPROVED", "notes": "Bị chặn vào Web Admin (403 WEB_ADMIN_FORBIDDEN); ẩn hoàn toàn Admin Hub trên Android; khóa 1 chi nhánh" },
+      { "role": "MANAGER", "resource": "branches (assigned), invites, roster, approvals, live-presence, payroll preview (branch), revenues OPEN (Cafe branch)", "actions": ["READ", "CREATE", "UPDATE", "APPROVE"], "condition": "branch_id == jwt.branchId (Branch ABAC)", "notes": "Maker-Checker: KHÔNG được chốt khóa sổ lương (LOCKED) hay khóa doanh thu; chỉ nhập doanh thu OPEN cho chi nhánh CAFE" },
+      { "role": "HR", "resource": "users (trừ OWNER/ADMIN), invites/join/unlink, roster, approvals, payroll preview, audit_logs", "actions": ["READ", "CREATE", "UPDATE", "APPROVE"], "condition": "tenant_id == jwt.tid", "notes": "Chủ sở hữu vòng đời nhân sự & rà soát công; KHÔNG tạo OWNER/ADMIN, KHÔNG chốt sổ lương hay sửa doanh thu" },
+      { "role": "ACCOUNTANT", "resource": "pay_policies, payroll_runs (LOCKED->PAID), payslips/reports, LOCKED_PERIOD_ADJUSTMENT, manual-adjustments (VERIFY/FLAG), revenues (LOCK + edit-request)", "actions": ["READ", "CREATE", "UPDATE", "LOCK", "APPROVE", "EXPORT"], "condition": "tenant_id == jwt.tid", "notes": "Chủ sở hữu tài chính & kiểm soát chéo (2 tầng: lõi lương/đối soát cho cả OFFICE & CAFE + sổ doanh thu tự bật khi CAFE/HYBRID)" },
+      { "role": "ADMIN (IT / Ops)", "resource": "branches (create + GPS/Wi-Fi), users (trừ OWNER), device resets, invites, roster, live-presence, audit_logs", "actions": ["READ", "CREATE", "UPDATE"], "condition": "tenant_id == jwt.tid", "notes": "Quản trị vận hành & kỹ thuật — KHÔNG đổi orgType, KHÔNG sửa OWNER, KHÔNG duyệt đơn HR, KHÔNG thao tác lương hay doanh thu" },
+      { "role": "OWNER", "resource": "organizations/mode, branches, users (all roles), pay_policies, payroll_runs, revenues/edit-decisions, audit_logs (read-only)", "actions": ["READ", "CREATE", "UPDATE", "APPROVE", "LOCK"], "condition": "tenant_id == jwt.tid", "notes": "Quyền tối cao về tổ chức & tài chính; độc quyền duyệt sửa doanh thu LOCKED & đổi orgType; audit_logs/revenue_change_logs bất biến" }
+    ],
+    "piiFields": [
+      { "field": "face_profiles.encrypted_embedding", "location": "PostgreSQL (biometrics)", "handling": "Mã hóa AES-256-GCM theo keyring (encryption_key_id) + nonce mới mỗi lần ghi; Zero-Trash xóa ảnh tạm và mẫu chờ trên Android", "retention": "Thu hồi/xóa khi nghỉ việc; thay mẫu cần quyền duyệt dùng 1 lần" },
+      { "field": "payslips / timesheets / payroll_lines / pay_policies (sealed)", "location": "PostgreSQL (payroll)", "handling": "Mã hóa AES-256-GCM bằng khóa ngoài DB (app.payroll.key hỗ trợ xoay khóa); cột tiền legacy đặt bằng 0", "retention": "Theo quy định kế toán; cấm ghi số tiền/PII ra log" },
+      { "field": "attendance_events.evidence_json & Room DB Offline Queue", "location": "PostgreSQL & Android", "handling": "Mã hóa hàng đợi offline bằng QueueCipher; không lưu ảnh raw/vector xác minh trên server; cấm log token/vector ở cả debug & release", "retention": "Xóa dữ liệu hàng đợi ngay sau khi đồng bộ/hết hạn 24h" },
+      { "field": "users.email, full_name, hourly_rate", "location": "PostgreSQL (identity_tenant)", "handling": "Cô lập chặt theo tenant_id & Branch ABAC; EncryptedSharedPreferences cho JWT trên Android", "retention": "Theo vòng đời nhân sự" }
+    ],
+    "strideThreats": [
+      { "category": "Spoofing", "target": "POST /api/v1/attendance/check-in & /biometrics/enroll", "threat": "Chấm công hộ bằng máy người khác, phát lại vector cũ (replay) hoặc giả mạo điểm face từ client", "severity": "Critical", "mitigation": "Device Binding 1:1 (EC P-256 SPKI) + ký từng lượt quét (captureId anti-replay) + Server tự tính cosine SFace >= 0.85 + Fake GPS 4 tầng + Wi-Fi BSSID" },
+      { "category": "Tampering", "target": "branch_daily_revenues & Offline Room DB", "threat": "Sửa lén doanh thu đã chốt khóa, chỉnh lùi đồng hồ điện thoại hoặc sửa payload hàng đợi offline", "severity": "Critical", "mitigation": "DB trigger khóa bất biến revenue_change_logs + ghi vết BLOCKED_EDIT_LOCKED; QueueCipher mã hóa hàng đợi; kiểm tra clockSkew & hạn đồng bộ 24h" },
+      { "category": "Elevation of Privilege", "target": "Admin Hub APIs, User Role APIs & Branch APIs", "threat": "EMPLOYEE gọi API quản trị, HR tự nâng quyền lên OWNER/ADMIN, ADMIN tự sửa OWNER/đổi orgType, MANAGER thao tác chi nhánh khác hoặc dùng lại Refresh Token bị đánh cắp", "severity": "Critical", "mitigation": "Spring Security RBAC Deny-by-Default; chặn HR/ADMIN leo thang quyền; Branch ABAC (403 BRANCH_ACCESS_DENIED); Refresh Token Reuse Detection thu hồi toàn bộ phiên" },
+      { "category": "Repudiation", "target": "Manual Time Adjustments, Revenue Locks & Payroll Runs", "threat": "Tranh chấp ai đã sửa công thủ công, chốt sai phiếu lương hoặc thay đổi doanh thu chi nhánh", "severity": "High", "mitigation": "Trigger DB cấm UPDATE/DELETE trên audit_logs & revenue_change_logs + bắt buộc lý do & bắn cảnh báo đối soát chéo tới Kế toán/Chủ" }
+    ]
+  },
+  "failureModes": [
+    { "component": "Mobile Network / Backend 5xx", "failure": "Quán cafe rớt mạng hoặc mất phản hồi đúng giờ giao ca", "impact": "Nhân viên không thể gửi Check-in/out trực tiếp", "mitigation": "Mã hóa bằng chứng (QueueCipher) vào Room DB FIFO Queue kèm eventId + clientSessionId; SyncWorker retry backoff <= 5 lần trong hạn 24h; retry sự kiện đã ghi nhận vẫn trả kết quả cũ ngay cả sau hạn", "slo": "0% mất dữ liệu chấm công hợp lệ trong cửa sổ 24h" },
+    { "component": "Peak-Hour Concurrency & Payroll Locking", "failure": "Hàng trăm nhân viên check-in trùng, 2 quản lý cùng duyệt 1 đơn hoặc chạy chốt lương đồng thời", "impact": "Nguy cơ double-session, ghi đè quyết định duyệt hoặc phát hành 2 phiếu lương cùng kỳ", "mitigation": "Partial unique index (attendance_one_live_session, attendance_one_recorded_checkout), Optimistic Locking @Version, payroll_locked_days PK(tenant_id,user_id,work_date) & Idempotency-Key receipts", "slo": "0% duplicate sessions / duplicate payslips / lost approval updates" },
+    { "component": "Lost Device / Branch Wi-Fi Down", "failure": "Nhân viên mất điện thoại giữa ca hoặc hỏng router Wi-Fi chi nhánh", "impact": "Không thể check-out bằng thiết bị cũ hoặc không khớp BSSID", "mitigation": "Duyệt Reset thiết bị 1:1 (giữ nguyên mẫu mặt gốc, máy mới đọc phiên qua GET /active-session), miễn ảnh giải trình khi mất máy/quá hạn (TC-011), hoặc bật emergency_gps_only_mode có Audit Log", "slo": "Phục hồi chấm công < 2 phút, không mất dữ liệu sinh trắc" }
+  ],
+  "adrs": [
+    {
+      "id": "ADR-001",
+      "title": "Spring Boot 3 Modular Monolith (8 Modules + ArchUnit), JWT HS256 & Contract Integration Root",
+      "status": "Accepted",
+      "context": "Hệ thống phục vụ đồng thời Công ty/SME và Chuỗi Cafe (50–500 CCU) với 3 thành viên làm song song 8 modules, cần ACID trọn vẹn và cô lập tuyệt đối internal/.",
+      "decision": "Giữ 1 Modular Monolith Spring Boot khóa ranh giới bằng 15 luật ArchUnit (9 M2 + 6 M3), tầng integration/ chỉ ghép qua contracts/, JWT HS256 thuần Java 17 (Deny-by-Default) + Refresh Token Reuse Detection, phục vụ App Android Native thống nhất (Nhân viên + Role-Based Admin Hub).",
+      "tradeOff": "v2.0 ưu tiên Android Native Java cho kiểm soát phần cứng sâu; iOS mở rộng ở v2.1 dùng chung REST API v1."
+    },
+    {
+      "id": "ADR-002",
+      "title": "Signed Face Evidence (SFace ONNX 128-d + EC P-256) & AES-256-GCM Encrypted Payroll",
+      "status": "Accepted",
+      "context": "Tin điểm so khớp khuôn mặt do client gửi hoặc lưu số tiền/mẫu mặt plaintext tiềm ẩn rủi ro giả mạo và lộ PII nghiêm trọng.",
+      "decision": "Android trích vector SFace 128-d offline và ký EC P-256 gắn captureId/eventId; Server tự tính cosine >= 0.85, lưu biên nhận chống replay, mã hóa face_profiles & toàn bộ bảng lương (V7) bằng AES-256-GCM hỗ trợ xoay vòng khóa.",
+      "tradeOff": "Model sface.onnx (~38.7 MB) làm tăng dung lượng APK và cần hiệu chuẩn ngưỡng 0.85 trên điện thoại thật trước khi phát hành."
+    },
+    {
+      "id": "ADR-003",
+      "title": "Session-Anchored TIMESTAMPTZ, 24h Offline Sync Window & Non-Punitive Alerts",
+      "status": "Accepted",
+      "context": "Ca đêm qua 00:00, ca gãy 2 khung giờ và nhiễu GPS/rớt mạng tại quán cafe dễ gây sai công hoặc trừ lương oan nếu xử lý cứng nhắc.",
+      "decision": "Neo mọi sự kiện vào attendance_sessions (snapshot policy lúc check-in), tự khớp check-out đến trong hạn 24h sau tự đóng ca (TC-010), yêu cầu 2 heartbeat ngoài vùng liên tiếp mới ghi cảnh báo và chỉ trừ công/ghi vắng mặt khi quản lý xác minh.",
+      "tradeOff": "State machine và bảng phụ trợ (V5/V6) nhiều hơn, bù lại công bằng tuyệt đối và giảm tranh chấp giải trình."
+    },
+    {
+      "id": "ADR-004",
+      "title": "Cafe Chain Operations (V9): Immutable Revenue Ledger, 1h Branch Invites & Cross-Check Controls",
+      "status": "Accepted",
+      "context": "Chuỗi Cafe cần kiểm soát thất thoát doanh thu, tình trạng nhân viên nhảy chi nhánh tự do và quản lý tự ý sửa giờ công.",
+      "decision": "Tách module độc lập cafe_revenue (OPEN/LOCKED + DB trigger bất biến + ghi vết BLOCKED_EDIT_LOCKED + Labor Cost % nối PayrollQueryPort), mã mời 60 phút + khóa 1 chi nhánh (branch_locked) và tự bắn cảnh báo đối soát sửa công thủ công tới Kế toán/Chủ.",
+      "tradeOff": "Thêm 5 bảng mới (V9) và 1 module thứ 8, nhưng giữ kiến trúc DAG không vòng lặp nhờ domain event & contracts/."
+    }
+  ],
   "ciGates": [
-    "Backend: mvn test + ArchUnit (khóa ranh giới modules/*/internal)",
-    "Mobile Android: ./gradlew testDebugUnitTest (Zero-Trash, Release Log NONE, EncryptedSharedPreferences)",
-    "Web Admin: npm run lint + typecheck",
-    "Docker Packaging: docker compose build (đóng gói chạy local/demo đồ án)"
+    "Backend (M2 + M3 + cafe_revenue): mvn clean verify trên PostgreSQL 16 thật (V1–V9, 135 tests + 15 luật ArchUnit + OpenAPI oasdiff/Spectral)",
+    "Mobile Android: ./gradlew testDebugUnitTest assembleDebug (19 unit tests: AdminModule2, SignedFace, Slice1/2/3)",
+    "Docker Packaging & Security Gate: docker compose -f infra/docker-compose.yml config & nâng version vá 46 CVE trong pom.xml trước release"
   ],
   "evolutionTriggers": [
     "Nhu cầu hỗ trợ iPhone (iOS) chiếm > 30% nhân sự -> Bổ sung client iOS/Flutter dùng chung bộ REST API v1",
     "CCU > 500 hoặc > 500 chi nhánh check-in dồn lúc 08:00 -> Nâng lên Level 3 (Async Queue cho Face Matching & Payroll Batch)",
-    "Cần mở rộng độc lập Biometrics Engine tải GPU cao -> Lập ADR tách module biometrics thành service riêng"
+    "Cần tải model SFace động (giảm APK ~38.7 MB) hoặc scale GPU Biometrics -> Tải model ONNX qua Play Feature Delivery / tách service biometrics bằng ADR"
   ]
 }

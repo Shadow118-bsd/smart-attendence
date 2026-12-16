@@ -98,7 +98,7 @@ public class IdentityTenantController {
     }
 
     @PutMapping("/organizations/mode")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiEnvelope<OrganizationModeDto>> updateOrgMode(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @Valid @RequestBody OrgModeRequest req
@@ -136,7 +136,7 @@ public class IdentityTenantController {
     }
 
     @PostMapping("/branches/{branchId}/invites")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
     public ResponseEntity<ApiEnvelope<BranchInviteDto>> createBranchInvite(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID branchId,
@@ -156,7 +156,7 @@ public class IdentityTenantController {
     }
 
     @PostMapping("/branches/invites/{inviteId}/revoke")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
     public ResponseEntity<ApiEnvelope<BranchInviteDto>> revokeBranchInvite(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID inviteId
@@ -175,7 +175,7 @@ public class IdentityTenantController {
     }
 
     @PostMapping("/branches/join-requests/{joinLogId}/decision")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
     public ResponseEntity<ApiEnvelope<MemberJoinLogDto>> decideJoinRequest(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID joinLogId,
@@ -185,7 +185,7 @@ public class IdentityTenantController {
     }
 
     @PostMapping("/users/{userId}/unlink-branch")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','MANAGER')")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
     public ResponseEntity<ApiEnvelope<MemberJoinLogDto>> unlinkBranchMember(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID userId,

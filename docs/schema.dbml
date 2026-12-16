@@ -1,0 +1,730 @@
+// Auto-generated from docs/project-blueprint.json — SmartAttendance v2 — Công Ty & Quán Cafe
+// Paste into https://dbdiagram.io or ChartDB for interactive canvas editing.
+
+Project "SmartAttendance v2 — Công Ty & Quán Cafe" {
+  database_type: 'PostgreSQL 16 (Flyway V1–V9)'
+  Note: '38 bảng thực tế từ Flyway V1–V9 trải đều trên 8 bounded modules (19 bảng V1–V3 + 19 bảng V4–V9). Dùng UUIDv7, TIMESTAMPTZ (giải quyết ca đêm qua 00:00), NUMERIC(14,2)/NUMERIC(16,2) & BYTEA sealed AES-256-GCM cho tài chính/sinh trắc, version BIGINT cho Optimistic Locking, UNIQUE (tenant_id, event_id) cho Offline Idempotency và PostgreSQL Trigger khóa bất biến cho audit_logs & revenue_change_logs.'
+}
+
+Table organizations {
+  id uuid [pk, not null]
+  name varchar_150 [not null]
+  org_type varchar_20 [not null, note: 'OFFICE | CAFE | HYBRID']
+  timezone varchar_50 [not null, note: 'Asia/Ho_Chi_Minh']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  Note: 'Owner Module: identity_tenant | Tenant gốc (Công ty OFFICE, Chuỗi Cafe CAFE hoặc kết hợp HYBRID)'
+}
+
+Table branches {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  name varchar_150 [not null]
+  branch_type varchar_20 [not null, note: 'OFFICE | CAFE (V3)']
+  latitude double_precision [not null]
+  longitude double_precision [not null]
+  geofence_radius_meters integer [not null, note: '1..5000m (V8)']
+  emergency_gps_only_mode boolean [not null]
+  closing_time time [note: 'Giờ đóng cửa CAFE (V9)']
+
+  indexes {
+    tenant_id [name: 'idx_branches_tenant']
+    (tenant_id, id) [name: 'uq_branches_tenant_id', unique]
+  }
+  Note: 'Owner Module: identity_tenant | Chi nhánh kèm GPS, bán kính geofence <= 5000m (V8), loại OFFICE/CAFE (V3) và giờ đóng cửa closing_time (V9)'
+}
+
+Table branch_wifi_aps {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  branch_id uuid [not null]
+  ssid varchar_128 [not null]
+  bssid varchar_32 [not null]
+  active boolean [not null]
+
+  indexes {
+    (branch_id, bssid) [name: 'uq_branch_bssid', unique]
+    (tenant_id, branch_id) [name: 'idx_branch_wifi_tenant']
+  }
+  Note: 'Owner Module: identity_tenant | Danh sách Wi-Fi BSSID hợp lệ của từng chi nhánh'
+}
+
+Table users {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  default_branch_id uuid
+  employee_code varchar_50 [not null]
+  full_name varchar_150 [not null, note: 'PII']
+  email varchar_150 [not null, note: 'PII']
+  password_hash varchar_255 [not null]
+  role varchar_30 [not null, note: 'OWNER|ADMIN|HR|ACCOUNTANT|MANAGER|EMPLOYEE']
+  employment_type varchar_20 [not null, note: 'MONTHLY_FIXED|HOURLY_SHIFT']
+  active boolean [not null]
+  branch_locked boolean [not null, note: 'Khóa 1 chi nhánh CAFE (V9)']
+  join_status varchar_20 [not null, note: 'APPROVED|PENDING_APPROVAL|REJECTED (V9)']
+  hourly_rate numeric_14_2 [note: 'Money | Mức lương giờ hiển thị read-only (V9)']
+  job_title varchar_100 [note: 'Barista / Thu ngân / Phục vụ (V9)']
+
+  indexes {
+    (tenant_id, email) [name: 'uq_users_tenant_email', unique]
+    (tenant_id, employee_code) [name: 'uq_users_tenant_code', unique]
+    (tenant_id, default_branch_id) [name: 'idx_users_tenant_branch']
+  }
+  Note: 'Owner Module: identity_tenant | Nhân sự 6 vai trò RBAC, loại hợp đồng lương, khóa 1 chi nhánh branch_locked, join_status, hourly_rate & job_title (V9)'
+}
+
+Table user_devices {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  user_id uuid [not null]
+  device_id varchar_128 [not null]
+  public_key_spki text [note: 'EC P-256 SPKI (V8)']
+  status varchar_20 [not null, note: 'ACTIVE | REVOKED']
+  bound_at timestamptz [not null]
+  revoked_at timestamptz
+
+  indexes {
+    (tenant_id, user_id) [name: 'uq_user_devices_one_active_per_user', unique]
+    (tenant_id, user_id, device_id, status) [name: 'idx_user_devices_device_lookup']
+  }
+  Note: 'Owner Module: identity_tenant | Device Binding 1:1 (partial unique 1 ACTIVE/user) kèm khóa công khai EC P-256 SPKI (V8) phục vụ xác thực chữ ký sinh trắc'
+}
+
+Table refresh_tokens {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  user_id uuid [not null]
+  token_hash varchar_255 [unique, not null]
+  expires_at timestamptz [not null]
+  revoked boolean [not null]
+
+  indexes {
+    (tenant_id, user_id) [name: 'idx_refresh_tokens_user_active']
+  }
+  Note: 'Owner Module: identity_tenant | Hash Refresh Token phục vụ Token Rotation & phát hiện Reuse Detection (thu hồi toàn bộ phiên khi dùng lại)'
+}
+
+Table branch_invites {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  branch_id uuid [not null]
+  code varchar_24 [unique, not null]
+  created_by uuid [not null]
+  requires_approval boolean [not null]
+  expires_at timestamptz [not null, note: 'Hạn cứng 60 phút']
+  status varchar_20 [not null, note: 'ACTIVE | EXPIRED | REVOKED']
+  created_at timestamptz [not null]
+
+  indexes {
+    (tenant_id, branch_id, status, expires_at) [name: 'idx_branch_invites_branch_status']
+  }
+  Note: 'Owner Module: identity_tenant | Mã mời gia nhập chi nhánh có hiệu lực cứng 60 phút, truy vết người tạo (V9)'
+}
+
+Table member_join_logs {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  user_id uuid [not null]
+  branch_id uuid [not null]
+  invite_code varchar_24
+  invited_by uuid
+  approved_by uuid
+  status varchar_20 [not null, note: 'PENDING|APPROVED|REJECTED|UNLINKED']
+  joined_at timestamptz [not null]
+  unlinked_at timestamptz
+  reason text
+
+  indexes {
+    (tenant_id, branch_id, status, joined_at) [name: 'idx_member_join_logs_branch_status']
+  }
+  Note: 'Owner Module: identity_tenant | Lịch sử gia nhập qua mã mời, người duyệt và lịch sử hủy liên kết chi nhánh kèm lý do bắt buộc (V9)'
+}
+
+Table face_profiles {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  user_id uuid [not null, note: 'Logical ref -> users.id']
+  encrypted_embedding bytea [not null, note: 'PII | AES-256-GCM BYTEA']
+  encryption_key_id varchar_40 [note: 'Keyring ID (V4)']
+  model_version varchar_50 [not null, note: 'sface-2021dec-mlkit5-v1']
+  revision bigint [not null, note: 'Profile version (V4)']
+  status varchar_20 [not null, note: 'ACTIVE | REVOKED']
+  enrolled_at timestamptz [not null]
+
+  indexes {
+    (tenant_id, user_id) [name: 'uq_face_tenant_user', unique]
+  }
+  Note: 'Owner Module: biometrics | Vector khuôn mặt gốc SFace 128-d mã hóa AES-256-GCM kèm revision & encryption_key_id hỗ trợ xoay khóa (V4)'
+}
+
+Table biometric_captures {
+  tenant_id uuid [pk, not null]
+  user_id uuid [pk, not null]
+  operation varchar_20 [pk, not null, note: 'ENROLL|CHECK_IN|CHECK_OUT|TEMP_OUT|TEMP_IN']
+  request_id uuid [pk, not null]
+  capture_id uuid [not null, note: 'Anti-replay unique per user']
+  device_id uuid [not null]
+  proof_digest bytea [not null, note: '32-byte digest']
+  profile_id uuid [not null]
+  model_version varchar_50 [not null]
+  enrolled_at timestamptz [not null]
+
+  indexes {
+    (tenant_id, user_id, capture_id) [name: 'uq_biometric_capture_id', unique]
+  }
+  Note: 'Owner Module: biometrics | Biên nhận lượt quét sinh trắc (hash chữ ký SHA-256 32 byte, không lưu vector) chống tái sử dụng capture_id (V4)'
+}
+
+Table biometric_reenrollment_grants {
+  tenant_id uuid [pk, not null]
+  approval_id uuid [pk, not null]
+  user_id uuid [not null]
+  approver_id uuid [not null, note: 'user_id <> approver_id']
+  profile_revision bigint [not null]
+  approved_at timestamptz [not null]
+  consumed_at timestamptz
+
+  indexes {
+    (tenant_id, user_id, profile_revision) [name: 'biometric_single_pending_grant', unique]
+  }
+  Note: 'Owner Module: biometrics | Quyền đăng ký lại khuôn mặt dùng 1 lần gắn với profile_revision, tiêu thụ cùng transaction khi thay mẫu (V4)'
+}
+
+Table shift_templates {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  branch_id uuid [note: 'Logical ref -> branches.id (V8)']
+  branch_type varchar_20 [note: 'OFFICE | CAFE (V8)']
+  name varchar_120 [not null]
+  shift_pattern varchar_30 [not null, note: 'FIXED|ROTATING|SPLIT_SHIFT|MINI_SHIFT|OPEN_SHIFT|FLEXTIME']
+  start_time time [not null]
+  end_time time [not null]
+  crosses_midnight boolean [not null]
+  break_policy varchar_30 [not null, note: 'NONE|FIXED_WINDOW|FLEXIBLE_DURATION']
+  min_rest_minutes_between_shifts integer [not null]
+  late_grace_minutes integer [note: 'Dung sai đi muộn (V8)']
+  early_leave_grace_minutes integer [note: 'Dung sai về sớm (V8)']
+  max_temp_out_minutes integer [note: 'Giới hạn ra ngoài (V8)']
+  required_work_minutes integer [note: 'Số phút đủ ca FLEXTIME (V8)']
+
+  indexes {
+    tenant_id [name: 'idx_shift_templates_tenant']
+    (tenant_id, branch_id) [name: 'idx_shift_templates_branch']
+  }
+  Note: 'Owner Module: scheduling | Mẫu ca 6 shift_pattern (V2), gắn phạm vi chi nhánh/branch_type và dung sai đi muộn/về sớm/ra ngoài/giờ tối thiểu (V8)'
+}
+
+Table work_shifts {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  branch_id uuid [not null, note: 'Logical ref -> branches.id']
+  user_id uuid [not null, note: 'Logical ref -> users.id']
+  shift_template_id uuid
+  split_group_id uuid [note: 'Nhóm 2 khung ca gãy (V9)']
+  scheduled_start_at timestamptz [not null]
+  scheduled_end_at timestamptz [not null]
+  status varchar_20 [not null, note: 'SCHEDULED|ACTIVE|COMPLETED|MISSED|CANCELLED']
+  version bigint [not null, note: 'Optimistic Lock']
+
+  indexes {
+    (tenant_id, user_id, scheduled_start_at) [name: 'idx_work_shifts_user_time']
+    (tenant_id, branch_id, scheduled_start_at, scheduled_end_at) [name: 'idx_work_shifts_branch_time']
+    (tenant_id, split_group_id) [name: 'idx_work_shifts_split_group']
+  }
+  Note: 'Owner Module: scheduling | Lịch ca phân công cụ thể theo chi nhánh & nhân viên (Optimistic Lock), hỗ trợ liên kết ca gãy 2 khung qua split_group_id (V9)'
+}
+
+Table shift_swaps {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  work_shift_id uuid [not null]
+  requester_id uuid [not null, note: 'Logical ref -> users.id']
+  target_user_id uuid [note: 'target_user_id <> requester_id']
+  reason text [not null]
+  status varchar_20 [not null, note: 'PENDING|APPROVED|REJECTED|CANCELLED']
+  version bigint [not null, note: 'Optimistic Lock']
+  created_at timestamptz [not null]
+
+  indexes {
+    (tenant_id, work_shift_id) [name: 'idx_shift_swaps_tenant_shift']
+    (tenant_id, status) [name: 'idx_shift_swaps_tenant_status']
+  }
+  Note: 'Owner Module: scheduling | Yêu cầu đổi ca thuộc scheduling (chống tự đổi với chính mình + Optimistic Lock) liên kết với luồng duyệt (V8)'
+}
+
+Table attendance_sessions {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  client_session_id uuid [note: 'Offline anchor']
+  work_shift_id uuid [note: 'Logical ref -> work_shifts.id']
+  branch_id uuid [not null, note: 'Logical ref -> branches.id']
+  user_id uuid [not null, note: 'Logical ref -> users.id']
+  status varchar_30 [not null, note: 'PRESENT|ON_BREAK|TEMPORARILY_AWAY|OUT_OF_BOUNDS|CHECKED_OUT|PENDING_CORRECTION']
+  scheduled_start_at timestamptz [note: 'Snapshot ca lúc check-in (V5)']
+  scheduled_end_at timestamptz [note: 'Snapshot ca lúc check-in (V5)']
+  break_policy varchar_30 [note: 'Snapshot BreakPolicy (V5)']
+  check_in_at timestamptz [not null]
+  check_out_at timestamptz
+  auto_closed_at timestamptz [note: 'Thời điểm tự đóng ca (V5)']
+  worked_minutes integer [not null]
+  late_grace_minutes integer [note: 'Policy snapshot (V6)']
+  early_leave_grace_minutes integer [note: 'Policy snapshot (V6)']
+  version bigint [not null, note: 'Optimistic Lock']
+
+  indexes {
+    (tenant_id, client_session_id) [name: 'uq_att_session_client', unique]
+    (tenant_id, user_id) [name: 'attendance_one_live_session', unique]
+    (tenant_id, user_id, work_shift_id) [name: 'attendance_one_session_per_shift', unique]
+  }
+  Note: 'Owner Module: attendance | Phiên làm việc neo theo sessionId/clientSessionId, chụp snapshot chính sách ca lúc check-in (V5/V6) để tính công nhất quán'
+}
+
+Table attendance_events {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  session_id uuid [not null]
+  event_id uuid [not null, note: 'Idempotency key']
+  event_type varchar_30 [not null]
+  device_id uuid [note: 'Thiết bị thực hiện (V5)']
+  client_timestamp timestamptz [not null]
+  server_received_at timestamptz [not null]
+  clock_skew_seconds integer [not null]
+  request_fingerprint bytea [note: 'SHA-256 chống replay sai payload (V5)']
+  outcome varchar_20 [note: 'ACCEPTED|CHECKED_OUT|PENDING_REVIEW (V5)']
+  evidence_json jsonb [not null, note: 'PII | GPS/Wi-Fi/Lý do TEMP_OUT (không chứa ảnh/vector)']
+
+  indexes {
+    (tenant_id, event_id) [name: 'uq_att_event_idemp', unique]
+    (tenant_id, session_id) [name: 'attendance_one_recorded_checkout', unique]
+  }
+  Note: 'Owner Module: attendance | Biên nhận sự kiện chấm công bất biến kèm request_fingerprint, result_status & outcome (ACCEPTED/CHECKED_OUT/PENDING_REVIEW) (V5)'
+}
+
+Table attendance_corrections {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  session_id uuid
+  work_shift_id uuid [note: 'Logical ref -> work_shifts.id (V5)']
+  branch_id uuid [note: 'Logical ref -> branches.id (V5)']
+  user_id uuid [not null, note: 'Logical ref -> users.id']
+  request_id uuid [note: 'Idempotency-Key (V5)']
+  reason_kind varchar_24 [note: 'EXPIRED_OFFLINE_SYNC|LOST_PREVIOUS_DEVICE|OTHER (V5)']
+  requested_check_in timestamptz
+  requested_check_out timestamptz
+  supplied_check_in timestamptz [note: 'Mốc bổ sung trên cùng đơn (V6)']
+  supplied_check_out timestamptz [note: 'Mốc bổ sung trên cùng đơn (V6)']
+  late_submission_reason text [note: 'Lý do nộp sau 48h (V6)']
+  status varchar_20 [not null, note: 'PENDING|APPROVED|REJECTED']
+  version bigint [not null]
+
+  indexes {
+    (tenant_id, user_id, request_id) [name: 'attendance_correction_request', unique]
+  }
+  Note: 'Owner Module: attendance | Giải trình bổ sung công gắn theo ca kể cả khi thiếu phiên, ngoại lệ miễn ảnh (V5), hạn 48h, nộp trễ & bổ sung mốc giờ (V6)'
+}
+
+Table attendance_correction_evidence {
+  tenant_id uuid [pk, not null]
+  correction_id uuid [pk, not null]
+  evidence_id uuid [pk, not null, note: 'Logical ref -> evidence_attachments.id']
+  Note: 'Owner Module: attendance | Nhiều tệp bằng chứng đính kèm cho cùng một đơn giải trình (đặc biệt đơn quá hạn 48h) (V6)'
+}
+
+Table attendance_geofence_alerts {
+  tenant_id uuid [pk, not null]
+  id uuid [pk, not null]
+  session_id uuid [not null]
+  started_at timestamptz [not null]
+  last_outside_at timestamptz [not null]
+  signal_count bigint [not null]
+  ended_at timestamptz
+
+  indexes {
+    (tenant_id, session_id) [name: 'attendance_one_open_geofence_alert', unique]
+  }
+  Note: 'Owner Module: attendance | Cảnh báo vượt vùng GPS xác nhận sau 2 heartbeat ngoài vùng liên tiếp (V6)'
+}
+
+Table attendance_verified_intervals {
+  tenant_id uuid [pk, not null]
+  decision_id uuid [pk, not null]
+  alert_id uuid [not null]
+  session_id uuid [not null]
+  approver_id uuid [not null, note: 'Logical ref -> users.id']
+  started_at timestamptz [not null]
+  ended_at timestamptz [not null]
+  forwarded boolean [not null, note: 'Chuyển kỳ khóa nếu đã chốt lương']
+  Note: 'Owner Module: attendance | Khoảng vượt vùng đã được quản lý xác minh & duyệt trừ phút công (hoặc chuyển kỳ khóa) (V6)'
+}
+
+Table attendance_absence_confirmations {
+  tenant_id uuid [pk, not null]
+  work_shift_id uuid [pk, not null, note: 'Logical ref -> work_shifts.id']
+  user_id uuid [pk, not null, note: 'Logical ref -> users.id']
+  branch_id uuid [not null]
+  decision_id uuid [not null]
+  approver_id uuid [not null]
+  confirmed_at timestamptz [not null]
+  Note: 'Owner Module: attendance | Xác nhận vắng mặt chính thức do Quản lý phê duyệt sau khi quá hạn đồng bộ 24h không có check-in/phép/đổi ca (V6)'
+}
+
+Table attendance_correction_notices {
+  tenant_id uuid [pk, not null]
+  user_id uuid [pk, not null]
+  work_shift_id uuid [pk, not null]
+  first_visible_at timestamptz [not null]
+  Note: 'Owner Module: attendance | Ghi nhận mốc thời điểm thông báo thiếu công hiển thị lần đầu trên app để tính cửa sổ giải trình 48h (V6)'
+}
+
+Table hr_requests {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  user_id uuid [not null, note: 'Logical ref -> users.id']
+  request_type varchar_30 [not null, note: '8 loại đơn (V8)']
+  external_ref_id uuid [note: 'Tham chiếu shift_swap/correction (V8)']
+  dedupe_key varchar_160 [note: 'Chống tạo trùng (V8)']
+  payload_json jsonb [not null]
+  status varchar_20 [not null, note: 'PENDING|APPROVED|REJECTED|CANCELLED']
+  version bigint [not null, note: 'expectedVersion chống race']
+  created_at timestamptz [not null]
+
+  indexes {
+    (tenant_id, status) [name: 'idx_hr_requests_tenant_status']
+    (tenant_id, dedupe_key) [name: 'idx_hr_requests_dedupe', unique]
+  }
+  Note: 'Owner Module: requests_approvals | 8 loại đơn từ (LEAVE, OVERTIME, SHIFT_SWAP, CORRECTION, RESIGNATION, FACE_REENROLLMENT, LATE_CHECKOUT_REVIEW, LOCKED_PERIOD_ADJUSTMENT) kèm Optimistic Lock & dedupe_key (V8)'
+}
+
+Table approval_logs {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  request_id uuid [not null]
+  approver_id uuid [not null, note: 'Logical ref -> users.id']
+  decision varchar_20 [not null, note: 'APPROVED | REJECTED']
+  comment text
+  decided_at timestamptz [not null]
+
+  indexes {
+    (tenant_id, request_id, decided_at) [name: 'idx_approval_logs_request']
+  }
+  Note: 'Owner Module: requests_approvals | Nhật ký quyết định phê duyệt từng đơn từ (bắt buộc comment lý do xác nhận khi duyệt sửa công thủ công)'
+}
+
+Table evidence_attachments {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  user_id uuid [not null, note: 'Logical ref -> users.id']
+  media_type varchar_20 [not null, note: 'PHOTO | DOCUMENT']
+  file_name varchar_200 [not null]
+  created_at timestamptz [not null]
+
+  indexes {
+    (tenant_id, user_id, id) [name: 'idx_evidence_attachments_owner']
+  }
+  Note: 'Owner Module: requests_approvals | Metadata kiểm soát quyền sở hữu tệp ảnh/tài liệu bằng chứng cho đơn giải trình & HR requests (V8)'
+}
+
+Table pay_policies {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  name varchar_120 [not null]
+  employment_type varchar_20 [not null, note: 'MONTHLY_FIXED|HOURLY_SHIFT']
+  base_rate numeric_14_2 [not null, note: 'Money | 0 cho bản ghi sealed (V7)']
+  rounding_rule varchar_30 [not null, note: 'ACTUAL_MINUTES|ROUND_15_MIN|PER_SHIFT_FLAT']
+  ot_multiplier numeric_4_2 [not null]
+  night_shift_multiplier numeric_4_2 [not null]
+  weekend_multiplier numeric_4_2 [not null]
+  holiday_multiplier numeric_4_2 [not null]
+  version bigint [not null, note: 'Policy version (V7)']
+  sealed bytea [note: 'PII | AES-256-GCM encrypted policy (V7)']
+  Note: 'Owner Module: payroll | Chính sách lương 2 chế độ (BLLĐ 2019: OT 1.5x, đêm 1.3x, cuối tuần 2.0x, lễ 3.0x/3.9x) kèm version & sealed AES-256-GCM (V7)'
+}
+
+Table payroll_assignments {
+  tenant_id uuid [pk, not null]
+  user_id uuid [pk, not null, note: 'Logical ref -> users.id']
+  policy_id uuid [pk, not null]
+  valid_from date [not null]
+  valid_to date [not null]
+
+  indexes {
+    (tenant_id, user_id, valid_from, valid_to) [name: 'payroll_assignment_dates']
+  }
+  Note: 'Owner Module: payroll | Gán chính sách lương cho từng nhân viên theo khoảng ngày hiệu lực valid_from..valid_to (V7)'
+}
+
+Table payroll_runs {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  period_start date [not null]
+  period_end date [not null]
+  status varchar_20 [not null, note: 'DRAFT | LOCKED | PAID']
+  version bigint [not null]
+  Note: 'Owner Module: payroll | Kỳ chốt lương tháng/tuần (DRAFT -> LOCKED -> PAID) có Optimistic Locking (V1/V7)'
+}
+
+Table payslips {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  payroll_run_id uuid [not null]
+  user_id uuid [not null, note: 'Logical ref -> users.id']
+  period_start date [note: 'Kỳ phiếu riêng (V7)']
+  period_end date [note: 'Kỳ phiếu riêng (V7)']
+  regular_minutes integer [not null]
+  ot_minutes integer [not null]
+  night_minutes integer [not null]
+  gross_amount numeric_14_2 [not null, note: 'PII | Money | 0 khi dùng sealed']
+  deduction_amount numeric_14_2 [not null, note: 'Money']
+  net_amount numeric_14_2 [not null, note: 'PII | Money | 0 khi dùng sealed']
+  sealed bytea [note: 'PII | AES-256-GCM encrypted payslip (V7)']
+  version bigint [not null]
+
+  indexes {
+    (tenant_id, payroll_run_id, user_id, period_start) [name: 'payroll_run_cycle', unique]
+    (tenant_id, user_id, period_end) [name: 'payroll_history']
+  }
+  Note: 'Owner Module: payroll | Phiếu lương cá nhân theo kỳ riêng (period_start..period_end) với payload tài chính mã hóa AES-256-GCM trong sealed (V7)'
+}
+
+Table payroll_locked_days {
+  tenant_id uuid [pk, not null]
+  user_id uuid [pk, not null, note: 'Logical ref -> users.id']
+  work_date date [pk, not null]
+  slip_id uuid [not null]
+  Note: 'Owner Module: payroll | Khóa cứng từng ngày công đã chốt lương theo (tenant_id, user_id, work_date) kể cả ngày nghỉ để chống tính lương trùng (V7)'
+}
+
+Table timesheets {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  user_id uuid [not null, note: 'Logical ref -> users.id']
+  slip_id uuid [not null]
+  branch_id uuid [not null, note: 'Logical ref -> branches.id']
+  shift_id uuid [not null, note: 'Logical ref -> work_shifts.id']
+  work_date date [not null]
+  sealed bytea [not null, note: 'PII | AES-256-GCM timesheet detail']
+  version bigint [not null]
+
+  indexes {
+    (tenant_id, user_id, work_date) [name: 'timesheet_period']
+    (tenant_id, user_id, shift_id) [name: 'timesheet_shift']
+  }
+  Note: 'Owner Module: payroll | Bảng công đóng băng theo ngày địa phương, chi nhánh và ca làm việc (chi tiết công mã hóa AES-256-GCM) (V7)'
+}
+
+Table payroll_lines {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  user_id uuid [not null]
+  slip_id uuid [not null]
+  sealed bytea [not null, note: 'PII | AES-256-GCM payroll line']
+  created_at timestamptz [not null]
+  Note: 'Owner Module: payroll | Chi tiết từng dòng thu nhập/khấu trừ/OT/ca đêm của phiếu lương (mã hóa AES-256-GCM) (V7)'
+}
+
+Table payroll_receipts {
+  tenant_id uuid [pk, not null]
+  actor_id uuid [pk, not null]
+  operation text [pk, not null]
+  request_key uuid [pk, not null]
+  fingerprint bytea [not null]
+  sealed bytea [not null, note: 'PII']
+  created_at timestamptz [not null]
+
+  indexes {
+    created_at [name: 'payroll_receipt_age']
+  }
+  Note: 'Owner Module: payroll | Biên nhận Idempotency-Key cho mọi mutation lương chống chốt trùng khi retry/gửi đồng thời (V7)'
+}
+
+Table audit_logs {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  actor_id uuid
+  action varchar_80 [not null]
+  resource_type varchar_80 [not null]
+  resource_id varchar_100 [not null]
+  result varchar_20 [not null, note: 'SUCCESS | DENIED | FAILED']
+  context_json jsonb [not null, note: 'Tự ẩn secret/password/token/embedding']
+  created_at timestamptz [not null]
+
+  indexes {
+    (tenant_id, created_at) [name: 'idx_audit_logs_tenant_time']
+    (tenant_id, actor_id, created_at) [name: 'idx_audit_logs_actor']
+  }
+  Note: 'Owner Module: audit_notifications | Nhật ký kiểm toán 6 trường bất biến — khóa ở tầng PostgreSQL bằng trigger trg_audit_logs_immutable cấm UPDATE/DELETE (V8)'
+}
+
+Table notifications {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  user_id uuid [not null, note: 'Logical ref -> users.id']
+  type varchar_40 [not null]
+  title varchar_150 [not null]
+  reference_id varchar_120 [note: 'V8']
+  dedupe_key varchar_160 [note: 'Chống gửi trùng (V8)']
+  read_at timestamptz
+  created_at timestamptz [not null]
+
+  indexes {
+    (tenant_id, user_id, created_at) [name: 'idx_notifications_user']
+    (tenant_id, user_id, dedupe_key) [name: 'idx_notifications_dedupe', unique]
+  }
+  Note: 'Owner Module: audit_notifications | Hộp thư thông báo cá nhân có reference_id và dedupe_key chống gửi trùng cảnh báo/phiếu lương (V8)'
+}
+
+Table branch_daily_revenues {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  branch_id uuid [not null, note: 'Logical ref -> branches.id']
+  revenue_date date [not null]
+  total_revenue numeric_16_2 [not null, note: 'Money']
+  order_count integer [not null]
+  status varchar_20 [not null, note: 'OPEN | LOCKED']
+  alert_3d_sent boolean [not null]
+  alert_7d_sent boolean [not null]
+  recorded_by uuid [not null, note: 'Logical ref -> users.id']
+  locked_by uuid
+  locked_at timestamptz
+  version bigint [not null, note: 'Optimistic Lock']
+
+  indexes {
+    (tenant_id, branch_id, revenue_date) [name: 'uq_branch_daily_revenues_day', unique]
+    (tenant_id, branch_id, revenue_date) [name: 'idx_branch_daily_revenues_range']
+  }
+  Note: 'Owner Module: cafe_revenue | Sổ doanh thu ngày theo chi nhánh chuỗi CAFE (OPEN -> LOCKED), cờ cảnh báo chậm chốt 3d/7d & Optimistic Lock (V9)'
+}
+
+Table revenue_change_logs {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  revenue_id uuid [not null]
+  action varchar_32 [not null, note: 'CREATE|UPDATE_OPEN|LOCK|BLOCKED_EDIT_LOCKED|EDIT_REQUESTED|EDIT_APPROVED|EDIT_REJECTED|ADJUSTMENT']
+  old_value numeric_16_2 [note: 'Money']
+  new_value numeric_16_2 [note: 'Money']
+  reason text
+  actor_id uuid [not null, note: 'Logical ref -> users.id']
+  approved_by uuid
+  created_at timestamptz [not null]
+
+  indexes {
+    (tenant_id, revenue_id, created_at) [name: 'idx_revenue_change_logs_revenue']
+  }
+  Note: 'Owner Module: cafe_revenue | Lịch sử thay đổi doanh thu bất biến (DB trigger cấm UPDATE/DELETE), lưu cả hành vi cố sửa bản ghi LOCKED (BLOCKED_EDIT_LOCKED) (V9)'
+}
+
+Table revenue_edit_requests {
+  id uuid [pk, not null]
+  tenant_id uuid [not null]
+  revenue_id uuid [not null]
+  branch_id uuid [not null, note: 'Logical ref -> branches.id']
+  requested_by uuid [not null, note: 'Logical ref -> users.id']
+  proposed_revenue numeric_16_2 [not null, note: 'Money']
+  proposed_order_count integer [not null]
+  reason text [not null]
+  status varchar_20 [not null, note: 'PENDING|APPROVED|REJECTED']
+  decided_by uuid
+  decided_at timestamptz
+  version bigint [not null]
+
+  indexes {
+    (tenant_id, status, created_at) [name: 'idx_revenue_edit_requests_status']
+  }
+  Note: 'Owner Module: cafe_revenue | Yêu cầu xin sửa doanh thu đã LOCKED (Kế toán tạo kèm lý do bắt buộc -> chỉ OWNER/ADMIN duyệt) (V9)'
+}
+
+TableGroup identity_tenant {
+  organizations
+  branches
+  branch_wifi_aps
+  users
+  user_devices
+  refresh_tokens
+  branch_invites
+  member_join_logs
+}
+
+TableGroup biometrics {
+  face_profiles
+  biometric_captures
+  biometric_reenrollment_grants
+}
+
+TableGroup scheduling {
+  shift_templates
+  work_shifts
+  shift_swaps
+}
+
+TableGroup attendance {
+  attendance_sessions
+  attendance_events
+  attendance_corrections
+  attendance_correction_evidence
+  attendance_geofence_alerts
+  attendance_verified_intervals
+  attendance_absence_confirmations
+  attendance_correction_notices
+}
+
+TableGroup requests_approvals {
+  hr_requests
+  approval_logs
+  evidence_attachments
+}
+
+TableGroup payroll {
+  pay_policies
+  payroll_assignments
+  payroll_runs
+  payslips
+  payroll_locked_days
+  timesheets
+  payroll_lines
+  payroll_receipts
+}
+
+TableGroup audit_notifications {
+  audit_logs
+  notifications
+}
+
+TableGroup cafe_revenue {
+  branch_daily_revenues
+  revenue_change_logs
+  revenue_edit_requests
+}
+
+Ref: organizations.id < branches.tenant_id
+Ref: branches.id < branch_wifi_aps.branch_id [delete: cascade]
+Ref: organizations.id < users.tenant_id
+Ref: branches.id < users.default_branch_id
+Ref: users.id < user_devices.user_id
+Ref: users.id < refresh_tokens.user_id
+Ref: branches.id < branch_invites.branch_id
+Ref: users.id < member_join_logs.user_id
+Ref: face_profiles.user_id < biometric_captures.user_id
+Ref: face_profiles.user_id < biometric_reenrollment_grants.user_id
+Ref: shift_templates.id < work_shifts.shift_template_id
+Ref: work_shifts.id < shift_swaps.work_shift_id
+Ref: attendance_sessions.id < attendance_events.session_id
+Ref: attendance_sessions.id < attendance_corrections.session_id
+Ref: attendance_corrections.id < attendance_correction_evidence.correction_id
+Ref: attendance_sessions.id < attendance_geofence_alerts.session_id
+Ref: attendance_geofence_alerts.id - attendance_verified_intervals.alert_id
+Ref: hr_requests.id < approval_logs.request_id
+Ref: pay_policies.id < payroll_assignments.policy_id
+Ref: payroll_runs.id < payslips.payroll_run_id
+Ref: payslips.id < payroll_locked_days.slip_id
+Ref: payslips.id < timesheets.slip_id
+Ref: payslips.id < payroll_lines.slip_id
+Ref: branch_daily_revenues.id < revenue_change_logs.revenue_id
+Ref: branch_daily_revenues.id < revenue_edit_requests.revenue_id
+// Logical cross-module ref (NO Hard FK — Veto Rule #2): users.id - face_profiles.user_id
+// Logical cross-module ref (NO Hard FK — Veto Rule #2): users.id < work_shifts.user_id
+// Logical cross-module ref (NO Hard FK — Veto Rule #2): work_shifts.id - attendance_sessions.work_shift_id
+// Logical cross-module ref (NO Hard FK — Veto Rule #2): work_shifts.id < attendance_corrections.work_shift_id
+// Logical cross-module ref (NO Hard FK — Veto Rule #2): users.id < hr_requests.user_id
+// Logical cross-module ref (NO Hard FK — Veto Rule #2): users.id < payslips.user_id
+// Logical cross-module ref (NO Hard FK — Veto Rule #2): users.id < notifications.user_id
+// Logical cross-module ref (NO Hard FK — Veto Rule #2): branches.id < branch_daily_revenues.branch_id

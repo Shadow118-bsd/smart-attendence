@@ -50,12 +50,18 @@ class RevenuePolicyTest {
     void enforcesRoleMatrixForRevenueManagementAndLockedEditApproval() {
         assertThat(RevenuePolicy.canManageRevenue("ACCOUNTANT")).isTrue();
         assertThat(RevenuePolicy.canManageRevenue("OWNER")).isTrue();
-        assertThat(RevenuePolicy.canManageRevenue("ADMIN")).isTrue();
+        assertThat(RevenuePolicy.canManageRevenue("ADMIN")).isFalse();
         assertThat(RevenuePolicy.canManageRevenue("MANAGER")).isFalse();
         assertThat(RevenuePolicy.canManageRevenue("EMPLOYEE")).isFalse();
 
+        assertThat(RevenuePolicy.canSubmitOpenRevenue("OWNER")).isTrue();
+        assertThat(RevenuePolicy.canSubmitOpenRevenue("ACCOUNTANT")).isTrue();
+        assertThat(RevenuePolicy.canSubmitOpenRevenue("MANAGER")).isTrue();
+        assertThat(RevenuePolicy.canSubmitOpenRevenue("ADMIN")).isFalse();
+        assertThat(RevenuePolicy.canSubmitOpenRevenue("HR")).isFalse();
+
         assertThat(RevenuePolicy.canApproveLockedEdit("OWNER")).isTrue();
-        assertThat(RevenuePolicy.canApproveLockedEdit("ADMIN")).isTrue();
+        assertThat(RevenuePolicy.canApproveLockedEdit("ADMIN")).isFalse();
         assertThat(RevenuePolicy.canApproveLockedEdit("ACCOUNTANT")).isFalse();
         assertThat(RevenuePolicy.canApproveLockedEdit("MANAGER")).isFalse();
     }

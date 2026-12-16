@@ -126,6 +126,48 @@ public final class PayrollStore implements Ledger {
             SELECT EXISTS(SELECT FROM timesheets WHERE tenant_id=? AND user_id=? AND shift_id=?)
             """,Boolean.class,tenant,user,shift));
     }
+    @Override
+    public List<RunHeader> runs(UUID tenant) {
+        return db.query("""
+            SELECT r.id,r.period_start,r.period_end,r.status,
+                   (SELECT count(*) FROM payslips p WHERE p.tenant_id=r.tenant_id AND p.payroll_run_id=r.id) AS slip_count,
+                   r.version,r.created_at
+            FROM payroll_runs r
+            WHERE r.tenant_id=?
+            ORDER BY r.period_end DESC, r.created_at DESC
+            """,(rs,i)->new RunHeader(
+                rs.getObject(1,UUID.class),
+                rs.getObject(2,LocalDate.class),
+                rs.getObject(3,LocalDate.class),
+                rs.getString(4),
+                rs.getLong(5),
+                rs.getLong(6),
+                rs.getTimestamp(7).toInstant()
+            ),tenant);
+    }
+    @Override
+    public RunHeader markPaid(UUID tenant,UUID runId) {
+        int updated = db.update("""
+            UPDATE payroll_runs SET status='PAID', version=version+1
+            WHERE tenant_id=? AND id=? AND status='LOCKED'
+            """,tenant,runId);
+        if (updated != 1) throw new Blocked();
+        return db.query("""
+            SELECT r.id,r.period_start,r.period_end,r.status,
+                   (SELECT count(*) FROM payslips p WHERE p.tenant_id=r.tenant_id AND p.payroll_run_id=r.id) AS slip_count,
+                   r.version,r.created_at
+            FROM payroll_runs r
+            WHERE r.tenant_id=? AND r.id=?
+            """,(rs,i)->new RunHeader(
+                rs.getObject(1,UUID.class),
+                rs.getObject(2,LocalDate.class),
+                rs.getObject(3,LocalDate.class),
+                rs.getString(4),
+                rs.getLong(5),
+                rs.getLong(6),
+                rs.getTimestamp(7).toInstant()
+            ),tenant,runId).stream().findFirst().orElseThrow(Blocked::new);
+    }
     public void save(UUID tenant,UUID run,Run period,List<Saved> slips) {
         db.update("""
             INSERT INTO payroll_runs(id,tenant_id,period_start,period_end,status) VALUES (?,?,?,?,'LOCKED')

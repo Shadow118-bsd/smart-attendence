@@ -29,7 +29,7 @@ public class CafeRevenueController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT')")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT','MANAGER')")
     public ResponseEntity<ApiEnvelope<DailyRevenueDto>> upsertDailyRevenue(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @Valid @RequestBody UpsertRevenueRequest req
@@ -39,7 +39,7 @@ public class CafeRevenueController {
     }
 
     @PostMapping("/{id}/lock")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT')")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT')")
     public ResponseEntity<ApiEnvelope<DailyRevenueDto>> lockRevenue(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID id,
@@ -49,7 +49,7 @@ public class CafeRevenueController {
     }
 
     @PostMapping("/{id}/edit-requests")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT')")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT')")
     public ResponseEntity<ApiEnvelope<RevenueEditRequestDto>> requestEditLocked(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID id,
@@ -60,7 +60,7 @@ public class CafeRevenueController {
     }
 
     @GetMapping("/edit-requests")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT')")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT')")
     public ResponseEntity<ApiEnvelope<List<RevenueEditRequestDto>>> listEditRequests(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @RequestParam(required = false) String status
@@ -69,7 +69,7 @@ public class CafeRevenueController {
     }
 
     @PostMapping("/edit-requests/{requestId}/decision")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN')")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ApiEnvelope<RevenueEditRequestDto>> decideEditRequest(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID requestId,
@@ -79,7 +79,7 @@ public class CafeRevenueController {
     }
 
     @GetMapping("/{id}/history")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT')")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT','MANAGER')")
     public ResponseEntity<ApiEnvelope<List<RevenueChangeLogDto>>> getRevenueHistory(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID id
@@ -88,7 +88,7 @@ public class CafeRevenueController {
     }
 
     @PostMapping("/check-overdue")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT')")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT')")
     public ResponseEntity<ApiEnvelope<OverdueCheckResultDto>> checkOverdue(
             @AuthenticationPrincipal AuthenticatedPrincipal principal
     ) {
@@ -96,7 +96,7 @@ public class CafeRevenueController {
     }
 
     @GetMapping("/summary")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','ACCOUNTANT')")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT','MANAGER')")
     public ResponseEntity<ApiEnvelope<RevenueSummaryDto>> getSummary(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

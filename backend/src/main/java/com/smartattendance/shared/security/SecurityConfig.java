@@ -57,6 +57,15 @@ public class SecurityConfig {
                                 "/api/v1/organizations/onboarding"
                         ).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        // Maker-Checker Payroll HTTP RBAC (ADMIN = IT/Ops không xử lý tài chính/lương)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payroll/runs", "/api/v1/payroll/runs/*/pay")
+                        .hasAnyRole("OWNER", "ACCOUNTANT")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/payroll/policies/*")
+                        .hasAnyRole("OWNER", "ACCOUNTANT")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payroll/runs/preview")
+                        .hasAnyRole("OWNER", "HR", "ACCOUNTANT", "MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payroll/runs", "/api/v1/payroll/reports")
+                        .hasAnyRole("OWNER", "HR", "ACCOUNTANT", "MANAGER")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(eh -> eh

@@ -30,11 +30,18 @@ public class PayrollController {
     @PostMapping("/runs/preview")
     public ApiEnvelope<PayrollRunService.Preview> preview(@RequestBody Run r) { return ok(payroll().preview(r)); }
 
+    @GetMapping("/runs")
+    public ApiEnvelope<List<Ledger.RunHeader>> runs() { return ok(payroll().listRuns()); }
+
     @PostMapping("/runs")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiEnvelope<PayrollRunService.Result> close(@RequestBody Run r,@RequestHeader(value="Idempotency-Key",required=false) String key) {
         UUID id=Commands.key(key);
         return ok(payroll().close(r,id));
+    }
+    @PostMapping("/runs/{id}/pay")
+    public ApiEnvelope<PayrollRunService.Result> markPaid(@PathVariable UUID id) {
+        return ok(payroll().markPaid(id));
     }
     @PutMapping("/policies/{id}")
     public ApiEnvelope<PayrollRunService.Updated> policy(@PathVariable UUID id,@RequestBody Policy p,
