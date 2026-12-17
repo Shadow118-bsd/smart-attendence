@@ -14,9 +14,13 @@ android {
         buildConfigField 'String', 'API_BASE_URL', groovy.json.JsonOutput.toJson(apiUrl)
         versionCode 1
         versionName "2.0.0"
-        testInstrumentationRunner(providers.gradleProperty("checkInUiTest").isPresent()
-                ? "com.smartattendance.mobile.features.attendance.CheckInUiTest"
-                : "androidx.test.runner.AndroidJUnitRunner")
+        if (providers.gradleProperty("inputLayoutTest").isPresent()) {
+            testInstrumentationRunner "com.smartattendance.mobile.InputLayoutTest"
+        } else {
+            testInstrumentationRunner(providers.gradleProperty("checkInUiTest").isPresent()
+                    ? "com.smartattendance.mobile.features.attendance.CheckInUiTest"
+                    : "androidx.test.runner.AndroidJUnitRunner")
+        }
     }
 
     buildTypes {
