@@ -8,8 +8,8 @@ import retrofit2.http.POST;
 import java.util.List;
 
 /**
- * Retrofit contract cho Slice 2 — khớp 100% docs/API_CONTRACTS.md và Backend Stub
- * (com.smartattendance.stub.Slice2StubController).
+ * Retrofit contract cho Slice 2 — khớp 100% docs/API_CONTRACTS.md và Backend thật
+ * (scheduling & attendance).
  */
 public interface Slice2Api {
 

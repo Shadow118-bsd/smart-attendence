@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/background"
@@ -33,7 +34,8 @@
                     android:layout_height="54dp"
                     android:background="@drawable/bg_avatar_teal_solid"
                     android:gravity="center"
-                    android:text="MA"
+                    android:text="NV"
+                    tools:text="MA"
                     android:textColor="@color/white"
                     android:textSize="18sp"
                     android:textStyle="bold" />
@@ -49,7 +51,8 @@
                         android:id="@+id/tvProfileFullName"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Nguyễn Minh Anh"
+                        android:text="--"
+                        tools:text="Nguyễn Minh Anh"
                         android:textColor="@color/text_primary"
                         android:textSize="17sp"
                         android:textStyle="bold" />
@@ -59,7 +62,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="NV8888 • minh.anh@company.vn"
+                        android:text="--"
+                        tools:text="NV8888 • minh.anh@company.vn"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
 
@@ -71,7 +75,8 @@
                         android:background="@drawable/bg_pill_teal"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="• Nhân viên • FPT Tower"
+                        android:text="• Nhân viên"
+                        tools:text="• Nhân viên • FPT Tower"
                         android:textColor="@color/primary"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -100,7 +105,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
-                    android:text="Nơi làm việc: Đã liên kết 3 mạng Wi-Fi • Phạm vi 500m"
+                    android:text="Nơi làm việc: Đang tải thông tin..." tools:text="Nơi làm việc: Đã liên kết 3 mạng Wi-Fi • Phạm vi 500m"
                     android:textColor="@color/primary_dark"
                     android:textSize="12sp"
                     android:textStyle="bold" />

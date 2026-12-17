@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/background">
@@ -45,7 +46,8 @@
                 android:background="@drawable/bg_pill_teal"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="5dp"
-                android:text="• Còn 9.5 phép"
+                android:text="• Quỹ phép năm"
+                tools:text="• Còn 9.5 phép"
                 android:textColor="@color/primary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -151,10 +153,11 @@
                         android:layout_height="44dp"
                         android:layout_marginTop="6dp"
                         android:background="@drawable/bg_shadcn_input"
+                        android:hint="dd/MM/yyyy"
                         android:paddingHorizontal="12dp"
-                        android:text="03/12/2026"
                         android:textColor="@color/text_primary"
-                        android:textSize="13sp" />
+                        android:textSize="13sp"
+                        tools:text="03/12/2026" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -178,10 +181,11 @@
                         android:layout_height="44dp"
                         android:layout_marginTop="6dp"
                         android:background="@drawable/bg_shadcn_input"
+                        android:hint="dd/MM/yyyy"
                         android:paddingHorizontal="12dp"
-                        android:text="04/12/2026"
                         android:textColor="@color/text_primary"
-                        android:textSize="13sp" />
+                        android:textSize="13sp"
+                        tools:text="04/12/2026" />
                 </LinearLayout>
             </LinearLayout>
 

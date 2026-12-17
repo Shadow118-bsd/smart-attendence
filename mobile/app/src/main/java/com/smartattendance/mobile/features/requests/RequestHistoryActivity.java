@@ -163,6 +163,17 @@ public class RequestHistoryActivity extends AppCompatActivity {
             btnCancel.setOnClickListener(v -> cancelRequest(item.id));
             card.addView(btnCancel);
         }
+        if ("CORRECTION".equals(item.requestType) && item.id != null && !item.id.trim().isEmpty()) {
+            card.setOnClickListener(v -> {
+                android.content.Intent i = new android.content.Intent(
+                        this,
+                        com.smartattendance.mobile.features.attendance.AttendanceCorrectionActivity.class);
+                i.putExtra(
+                        com.smartattendance.mobile.features.attendance.AttendanceCorrectionActivity.EXTRA_CORRECTION_ID,
+                        item.id);
+                startActivity(i);
+            });
+        }
         return card;
     }
 

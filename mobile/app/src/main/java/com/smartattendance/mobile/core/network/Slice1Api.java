@@ -9,8 +9,8 @@ import retrofit2.http.Path;
 import java.util.List;
 
 /**
- * Retrofit contract cho Slice 1 — khớp 100% docs/API_CONTRACTS.md và Backend Stub
- * (com.smartattendance.stub.Slice1StubController).
+ * Retrofit contract cho Slice 1 — khớp 100% docs/API_CONTRACTS.md và Backend modules
+ * (identity_tenant & biometrics).
  */
 public interface Slice1Api {
 
@@ -59,6 +59,14 @@ public interface Slice1Api {
         }
     }
 
+    class DeviceResetRequest {
+        public final String reason;
+
+        public DeviceResetRequest(String reason) {
+            this.reason = reason;
+        }
+    }
+
     class UserDto {
         public String id;
         public String employeeCode;
@@ -71,10 +79,13 @@ public interface Slice1Api {
     class BranchDto {
         public String id;
         public String name;
+        public String address;
         public double latitude;
         public double longitude;
         public int geofenceRadiusMeters;
         public List<String> approvedBssids;
+        public String branchType;
+        public String closingTime;
     }
 
     class LoginData {
@@ -113,4 +124,9 @@ public interface Slice1Api {
     @POST("biometrics/enroll")
     Call<ApiEnvelope<FaceEnrollData>> enrollFace(
             @retrofit2.http.Header("Idempotency-Key") String key, @Body FaceEnrollRequest request);
+
+    // Implements: FR-002
+    @POST("devices/reset-request")
+    Call<ApiEnvelope<java.util.Map<String, Object>>> requestDeviceReset(
+            @Body DeviceResetRequest request);
 }

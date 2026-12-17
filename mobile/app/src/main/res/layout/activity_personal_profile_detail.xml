@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/background">
@@ -51,12 +52,12 @@
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Họ và tên" android:textColor="@color/text_secondary" android:textSize="13sp" />
-                <TextView android:id="@+id/tvDetailFullName" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nguyễn Minh Anh" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+                <TextView android:id="@+id/tvDetailFullName" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" tools:text="Nguyễn Minh Anh" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Mã nhân viên" android:textColor="@color/text_secondary" android:textSize="13sp" />
-                <TextView android:id="@+id/tvDetailEmpCode" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="NV8888" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+                <TextView android:id="@+id/tvDetailEmpCode" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" tools:text="NV8888" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
@@ -66,12 +67,12 @@
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Phòng ban" android:textColor="@color/text_secondary" android:textSize="13sp" />
-                <TextView android:id="@+id/tvDetailDept" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Vận hành &amp; Pha chế" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+                <TextView android:id="@+id/tvDetailDept" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" tools:text="Vận hành" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Nơi làm việc" android:textColor="@color/text_secondary" android:textSize="13sp" />
-                <TextView android:id="@+id/tvDetailWorkplace" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="FPT Tower / Quán Cafe Q1" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+                <TextView android:id="@+id/tvDetailWorkplace" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" tools:text="Chi nhánh" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
@@ -98,7 +99,7 @@
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Ngày vào làm" android:textColor="@color/text_secondary" android:textSize="13sp" />
-                <TextView android:id="@+id/tvDetailJoinDate" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="15/03/2025" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
+                <TextView android:id="@+id/tvDetailJoinDate" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" tools:text="15/03/2025" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 

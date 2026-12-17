@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/background">
@@ -87,19 +88,21 @@
                         android:id="@+id/tvDetailRequesterName"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Nguyễn Minh Anh (NV8888)"
+                        android:text="--"
                         android:textColor="@color/text_primary"
                         android:textSize="15sp"
-                        android:textStyle="bold" />
+                        android:textStyle="bold"
+                        tools:text="Nhân viên" />
 
                     <TextView
                         android:id="@+id/tvDetailRequestSubtitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Giải trình vắng mặt • Ca chiều 01/12"
+                        android:text=""
                         android:textColor="@color/primary"
                         android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:textStyle="bold"
+                        tools:text="Đơn yêu cầu" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -116,30 +119,34 @@
                     android:id="@+id/tvDetailSummaryLine"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Khoảng thời gian rời khu vực: 10:15 – 10:42 (27 phút)"
+                    android:text=""
                     android:textColor="@color/danger_dark"
                     android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    tools:text="Tóm tắt đơn yêu cầu" />
 
                 <TextView
                     android:id="@+id/tvDetailReasonLine"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Lý do: Quán hết đá đột xuất nên chạy ra đại lý mua gấp, quên báo ra ngoài tạm."
+                    android:text=""
                     android:textColor="@color/danger_dark"
-                    android:textSize="12sp" />
+                    android:textSize="12sp"
+                    tools:text="Lý do chi tiết" />
             </LinearLayout>
 
-            <!-- Proof Attachment Box -->
+            <!-- Proof Attachment Box (shown only when proof exists) -->
             <TextView
+                android:id="@+id/tvProofSectionLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
                 android:text="Ảnh bằng chứng đính kèm"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/boxProofPreview"
@@ -149,11 +156,13 @@
                 android:background="@drawable/bg_segmented_container"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:padding="22dp">
+                android:padding="22dp"
+                android:visibility="gone">
 
                 <ImageView
                     android:layout_width="28dp"
                     android:layout_height="28dp"
+                    android:contentDescription="Ảnh minh chứng"
                     android:src="@drawable/ic_lucide_image" />
 
                 <TextView
@@ -161,16 +170,17 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="hoa_don_mua_da_0112.jpg (1.2 MB)"
+                    android:text=""
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    tools:text="minh_chung.jpg" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Chạm để phóng to ảnh hóa đơn"
+                    android:text="Chạm để xem thông tin tệp minh chứng"
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
             </LinearLayout>

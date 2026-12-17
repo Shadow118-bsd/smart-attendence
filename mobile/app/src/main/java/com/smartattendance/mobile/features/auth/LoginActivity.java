@@ -74,7 +74,17 @@ public class LoginActivity extends AppCompatActivity {
             public void onError(String errorCode, String message) {
                 runOnUiThread(() -> {
                     setLoading(false);
-                    Toast.makeText(LoginActivity.this, message, Toast.LENGTH_LONG).show();
+                    if ("DEVICE_MISMATCH".equals(errorCode)) {
+                        new androidx.appcompat.app.AlertDialog.Builder(LoginActivity.this)
+                                .setTitle("Thiết bị chưa được liên kết")
+                                .setMessage(
+                                        message
+                                                + "\n\nNếu bạn vừa đổi điện thoại, hãy gửi yêu cầu mở khóa trên thiết bị cũ (Cài đặt & Bảo mật) hoặc liên hệ Quản lý / Chủ quán để duyệt Reset thiết bị.")
+                                .setPositiveButton("Đã hiểu", null)
+                                .show();
+                    } else {
+                        Toast.makeText(LoginActivity.this, message, Toast.LENGTH_LONG).show();
+                    }
                 });
             }
         });

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/background">
@@ -58,7 +59,7 @@
             android:background="@drawable/bg_banner_teal"
             android:lineSpacingExtra="2dp"
             android:padding="12dp"
-            android:text="Cấu hình này đồng bộ tự động tới toàn bộ nhân viên tại chi nhánh (dùng chung với cổng quản trị Web)."
+            android:text="Cấu hình GPS &amp; Wi-Fi BSSID sẽ đồng bộ trực tiếp tới toàn bộ nhân viên tại chi nhánh được chọn."
             android:textColor="@color/primary_dark"
             android:textSize="12sp" />
 
@@ -74,22 +75,30 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Vị trí &amp; Phạm vi chấm công"
+                android:text="Chi nhánh &amp; Phạm vi chấm công"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
+
+            <Spinner
+                android:id="@+id/spBranchSelector"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_shadcn_input" />
 
             <TextView
                 android:id="@+id/tvBranchNameBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:background="@drawable/bg_segmented_container"
                 android:padding="12dp"
-                android:text="Quán Cafe Chi Nhánh Q1"
+                android:text="Đang tải danh sách chi nhánh..."
                 android:textColor="@color/text_primary"
                 android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                tools:text="Chi nhánh Q1" />
 
             <!-- Lat / Lon Boxes -->
             <LinearLayout
@@ -107,8 +116,22 @@
                     android:orientation="vertical"
                     android:padding="10dp">
 
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Vĩ độ" android:textColor="@color/text_secondary" android:textSize="11sp" />
-                    <TextView android:id="@+id/tvBranchLat" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="10.7769" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Vĩ độ"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/tvBranchLat"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="--"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        tools:text="10.7769" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -120,8 +143,22 @@
                     android:orientation="vertical"
                     android:padding="10dp">
 
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kinh độ" android:textColor="@color/text_secondary" android:textSize="11sp" />
-                    <TextView android:id="@+id/tvBranchLon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="106.7009" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Kinh độ"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/tvBranchLon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="--"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        tools:text="106.7009" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -177,19 +214,39 @@
                 android:orientation="horizontal"
                 android:padding="12dp">
 
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                    <TextView android:id="@+id/tvWifiSsidSaved" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Cafe_Q1_Staff_5G" android:textColor="@color/text_primary" android:textSize="13sp" android:textStyle="bold" />
-                    <TextView android:id="@+id/tvWifiBssidSaved" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Đang hoạt động • Bộ phát chính" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvWifiSsidSaved"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Chưa cấu hình Wi-Fi"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvWifiBssidSaved"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Bấm nút bên dưới để lấy BSSID Wi-Fi hiện tại"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <TextView
+                    android:id="@+id/tvWifiSavedPill"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_pill_success"
+                    android:background="@drawable/bg_pill_neutral"
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
-                    android:text="Đã lưu"
-                    android:textColor="@color/success_dark"
+                    android:text="Chưa lưu"
+                    android:textColor="@color/text_body"
                     android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>

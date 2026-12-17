@@ -33,13 +33,14 @@ public class ShiftSwapActivity extends AppCompatActivity {
     public static final String EXTRA_SHIFT_ID = "shift_id";
     public static final String EXTRA_SHIFT_TITLE = "shift_title";
     public static final String EXTRA_BRANCH_NAME = "branch_name";
+    public static final String EXTRA_SHIFT_POSITION = "shift_position";
 
     private ActivityShiftSwapBinding binding;
     private MobileExtendedApi api;
     private final List<MobileExtendedApi.SwapCandidateDto> candidates = new ArrayList<>();
     private String selectedCandidateId;
     private String selectedCandidateName;
-    private String shiftId = "w-4";
+    private String shiftId;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -49,12 +50,21 @@ public class ShiftSwapActivity extends AppCompatActivity {
 
         binding.btnBackSwap.setOnClickListener(v -> finish());
 
-        String sId = getIntent().getStringExtra(EXTRA_SHIFT_ID);
-        if (sId != null && !sId.isEmpty()) shiftId = sId;
+        shiftId = getIntent().getStringExtra(EXTRA_SHIFT_ID);
+        if (shiftId == null || shiftId.trim().isEmpty()) {
+            Toast.makeText(this, "Không tìm thấy ca làm việc cần đổi.", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         String sTitle = getIntent().getStringExtra(EXTRA_SHIFT_TITLE);
         String bName = getIntent().getStringExtra(EXTRA_BRANCH_NAME);
-        if (sTitle != null) binding.tvSwapShiftTitle.setText(sTitle);
-        if (bName != null) binding.tvSwapShiftSub.setText(bName + " • Vị trí: Pha chế");
+        String pos = getIntent().getStringExtra(EXTRA_SHIFT_POSITION);
+        if (sTitle != null && !sTitle.isEmpty()) binding.tvSwapShiftTitle.setText(sTitle);
+        String subText = bName != null && !bName.isEmpty() ? bName : "Chi nhánh làm việc";
+        if (pos != null && !pos.isEmpty()) {
+            subText = subText + " • Vị trí: " + pos;
+        }
+        binding.tvSwapShiftSub.setText(subText);
 
         SecureSessionManager sm = new SecureSessionManager(this);
         api = ApiClient.createExtendedApi(this, sm, ApiClient.DEFAULT_BASE_URL);
@@ -77,7 +87,9 @@ public class ShiftSwapActivity extends AppCompatActivity {
                                     Toast.makeText(ShiftSwapActivity.this, "Đã gửi yêu cầu đổi ca thành công.", Toast.LENGTH_SHORT).show();
                                     finish();
                                 } else {
-                                    Toast.makeText(ShiftSwapActivity.this, "Không thể gửi yêu cầu đổi ca lúc này.", Toast.LENGTH_SHORT).show();
+                                    String errMsg = com.smartattendance.mobile.features.admin.AdminApiErrorParser
+                                            .extractMessage(response, "Không thể gửi yêu cầu đổi ca lúc này.");
+                                    Toast.makeText(ShiftSwapActivity.this, errMsg, Toast.LENGTH_LONG).show();
                                 }
                             });
                         }

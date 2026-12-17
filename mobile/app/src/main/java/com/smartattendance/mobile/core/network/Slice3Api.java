@@ -10,8 +10,8 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Retrofit contract cho Slice 3 — khớp 100% docs/API_CONTRACTS.md và Backend Stub
- * (com.smartattendance.stub.Slice3StubController).
+ * Retrofit contract cho Slice 3 — khớp 100% docs/API_CONTRACTS.md và Backend thật
+ * (attendance, requests_approvals & payroll).
  */
 public interface Slice3Api {
 
@@ -21,6 +21,8 @@ public interface Slice3Api {
         public final String requestedCheckIn;
         public final String requestedCheckOut;
         public final String reason;
+        public final List<String> additionalEvidenceIds;
+        public final String lateSubmissionReason;
 
         public CorrectionRequest(
                 String sessionId,
@@ -30,6 +32,28 @@ public interface Slice3Api {
                 String requestedCheckIn,
                 String requestedCheckOut,
                 String reason) {
+            this(
+                    sessionId,
+                    workShiftId,
+                    kind,
+                    evidenceId,
+                    requestedCheckIn,
+                    requestedCheckOut,
+                    reason,
+                    null,
+                    null);
+        }
+
+        public CorrectionRequest(
+                String sessionId,
+                String workShiftId,
+                String kind,
+                String evidenceId,
+                String requestedCheckIn,
+                String requestedCheckOut,
+                String reason,
+                List<String> additionalEvidenceIds,
+                String lateSubmissionReason) {
             this.sessionId = sessionId;
             this.workShiftId = workShiftId;
             this.kind = kind;
@@ -37,7 +61,61 @@ public interface Slice3Api {
             this.requestedCheckIn = requestedCheckIn;
             this.requestedCheckOut = requestedCheckOut;
             this.reason = reason;
+            this.additionalEvidenceIds = additionalEvidenceIds;
+            this.lateSubmissionReason = lateSubmissionReason;
         }
+    }
+
+    class CorrectionSubmissionDto {
+        public String correctionId;
+        public String status;
+    }
+
+    class CorrectionReviewDto {
+        public String id;
+        public String shift;
+        public String status;
+        public long version;
+        public boolean supplementRequested;
+        public String recordedCheckIn;
+        public String recordedCheckOut;
+        public String proposedCheckIn;
+        public String proposedCheckOut;
+        public String reason;
+        public String lateSubmissionReason;
+        public List<String> evidenceIds;
+        public String notificationVisibleAt;
+        public String submittedAt;
+        public String decisionReason;
+    }
+
+    class CorrectionSupplementRequest {
+        public final long expectedVersion;
+        public final String checkIn;
+        public final String checkOut;
+
+        public CorrectionSupplementRequest(long expectedVersion, String checkIn, String checkOut) {
+            this.expectedVersion = expectedVersion;
+            this.checkIn = checkIn;
+            this.checkOut = checkOut;
+        }
+    }
+
+    class RegisterEvidenceRequest {
+        public final String mediaType;
+        public final String fileName;
+
+        public RegisterEvidenceRequest(String mediaType, String fileName) {
+            this.mediaType = mediaType;
+            this.fileName = fileName;
+        }
+    }
+
+    class EvidenceAttachmentDto {
+        public String id;
+        public String mediaType;
+        public String fileName;
+        public String createdAt;
     }
 
     class SubmitRequest {
@@ -105,9 +183,21 @@ public interface Slice3Api {
         public String status;
     }
 
+    // Implements: FR-005
+    @POST("evidence")
+    Call<ApiEnvelope<EvidenceAttachmentDto>> registerEvidence(
+            @Body RegisterEvidenceRequest request);
+
     @POST("attendance/corrections")
-    Call<ApiEnvelope<HrRequestDto>> submitCorrection(
+    Call<ApiEnvelope<CorrectionSubmissionDto>> submitCorrection(
             @retrofit2.http.Header("Idempotency-Key") String key, @Body CorrectionRequest request);
+
+    @GET("attendance/corrections/{id}")
+    Call<ApiEnvelope<CorrectionReviewDto>> getCorrectionDetail(@Path("id") String id);
+
+    @POST("attendance/corrections/{id}/supplement")
+    Call<ApiEnvelope<Void>> supplementCorrection(
+            @Path("id") String id, @Body CorrectionSupplementRequest request);
 
     @POST("requests")
     Call<ApiEnvelope<HrRequestDto>> submitRequest(@Body SubmitRequest request);

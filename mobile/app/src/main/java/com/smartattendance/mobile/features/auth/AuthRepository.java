@@ -12,7 +12,7 @@ import retrofit2.Response;
 
 /**
  * AuthRepository v2 (Slice 1) — không còn hardcode DEV_OFFLINE_TOKEN trong app. Gọi trực tiếp
- * /api/v1/auth/login (chạy được với Backend profile dev-stub hoặc production).
+ * /api/v1/auth/login (Backend thật identity_tenant).
  */
 public class AuthRepository {
 
@@ -65,19 +65,25 @@ public class AuthRepository {
                                     }
                                     callback.onSuccess(data);
                                 } else if (response.code() == 401) {
-                                    callback.onError(
-                                            "AUTH_FAILED",
-                                            com.smartattendance.mobile.features.admin.AdminApiErrorParser
-                                                    .extractMessage(
-                                                            response,
-                                                            "Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại."));
+                                    com.smartattendance.mobile.features.admin.AdminApiErrorParser
+                                                    .ParsedError
+                                            parsed =
+                                                    com.smartattendance.mobile.features.admin
+                                                            .AdminApiErrorParser.parse(
+                                                                    response,
+                                                                    "AUTH_FAILED",
+                                                                    "Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại.");
+                                    callback.onError(parsed.code, parsed.message);
                                 } else {
-                                    callback.onError(
-                                            "SERVER_ERROR",
-                                            com.smartattendance.mobile.features.admin.AdminApiErrorParser
-                                                    .extractMessage(
-                                                            response,
-                                                            "Hệ thống đang bận. Vui lòng thử lại sau."));
+                                    com.smartattendance.mobile.features.admin.AdminApiErrorParser
+                                                    .ParsedError
+                                            parsed =
+                                                    com.smartattendance.mobile.features.admin
+                                                            .AdminApiErrorParser.parse(
+                                                                    response,
+                                                                    "SERVER_ERROR",
+                                                                    "Hệ thống đang bận. Vui lòng thử lại sau.");
+                                    callback.onError(parsed.code, parsed.message);
                                 }
                             }
 

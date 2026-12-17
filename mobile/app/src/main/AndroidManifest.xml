@@ -15,7 +15,9 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
         android:label="SmartAttendance v2"
+        android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.SmartAttendanceV2"
         android:usesCleartextTraffic="true">

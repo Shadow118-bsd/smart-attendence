@@ -156,16 +156,26 @@ public class AttendanceMonitoringService extends Service {
         });
     }
 
+    // Implements: BR-002, BR-005 — encrypt offline heartbeat payload and bind queue owner.
     private void queueHeartbeatOffline(String eventId, String clientSessionId, String ts, Slice2Api.HeartbeatRequest req) {
+        String owner = sessionManager.queueOwner();
+        if (owner == null || owner.trim().isEmpty()) {
+            return;
+        }
         new Thread(() -> {
             try {
+                String sealedPayload =
+                        owner
+                                + "|"
+                                + com.smartattendance.mobile.core.security.QueueCipher.seal(
+                                        getApplicationContext(), eventId, gson.toJson(req));
                 PendingEventEntity entity = new PendingEventEntity(
-                        eventId, clientSessionId, "HEARTBEAT", gson.toJson(req), ts, "PENDING", 0
+                        eventId, clientSessionId, "HEARTBEAT", sealedPayload, ts, "PENDING", 0
                 );
                 SmartAttendanceDb.getInstance(getApplicationContext()).dao().enqueueEvent(entity);
                 com.smartattendance.mobile.core.sync.SyncWorker.enqueueNow(getApplicationContext());
             } catch (Exception e) {
-                Log.e(TAG, "Error queueing heartbeat: " + e.getMessage());
+                Log.w(TAG, "Unable to enqueue encrypted offline heartbeat");
             }
         }).start();
     }
