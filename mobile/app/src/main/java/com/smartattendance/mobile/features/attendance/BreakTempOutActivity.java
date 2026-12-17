@@ -109,7 +109,10 @@ public class BreakTempOutActivity extends AppCompatActivity {
             if (generation != stateGeneration || isFinishing() || isDestroyed()) return;
             String status = sessionManager.getActiveSessionStatus();
             applySessionStatus(status);
-            boolean out = AttendanceScanMode.TEMP_OUT.allows(status, pending);
+            var branch = sessionManager.resolveBranch(sessionManager.getActiveBranchId());
+            boolean disabledByBranch =
+                    branch != null && branch.maxTempOutCount != null && branch.maxTempOutCount == 0;
+            boolean out = !disabledByBranch && AttendanceScanMode.TEMP_OUT.allows(status, pending);
             boolean in = AttendanceScanMode.TEMP_IN.allows(status, pending);
             binding.btnTempOut.setEnabled(out);
             binding.btnTempOut.setAlpha(out ? 1f : 0.45f);
@@ -122,6 +125,17 @@ public class BreakTempOutActivity extends AppCompatActivity {
                     case "CHECK_OUT" -> R.string.co_waiting;
                     default -> R.string.temp_unavailable;
                 });
+            } else if (branch != null
+                    && !"ON_BREAK".equals(status)
+                    && (branch.maxTempOutCount != null || branch.maxTempOutMinutes != null)) {
+                String c = branch.maxTempOutCount == null
+                        ? "Không giới hạn lần"
+                        : (branch.maxTempOutCount == 0 ? "Chi nhánh không cho ra ngoài" : "Tối đa " + branch.maxTempOutCount + " lần/ca");
+                String m = branch.maxTempOutMinutes == null ? "" : (" • " + branch.maxTempOutMinutes + " phút/lượt");
+                String base = "TEMPORARILY_AWAY".equals(status)
+                        ? "Trạng thái: Đang ra ngoài tạm thời • Bấm 'Báo đã quay lại' khi về"
+                        : "Trạng thái: Đang trong ca làm việc";
+                binding.tvBreakStatus.setText(base + "\n(" + c + m + ")");
             }
         });
     }

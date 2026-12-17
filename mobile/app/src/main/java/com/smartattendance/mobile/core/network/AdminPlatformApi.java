@@ -89,6 +89,18 @@ public interface AdminPlatformApi {
         public List<String> approvedBssids;
         public String branchType;
         public String closingTime;
+        public Integer maxTempOutCount;
+        public Integer maxTempOutMinutes;
+    }
+
+    class BranchTempOutPolicyRequest {
+        public final Integer maxTempOutCount;
+        public final Integer maxTempOutMinutes;
+
+        public BranchTempOutPolicyRequest(Integer maxTempOutCount, Integer maxTempOutMinutes) {
+            this.maxTempOutCount = maxTempOutCount;
+            this.maxTempOutMinutes = maxTempOutMinutes;
+        }
     }
 
     class CreateBranchRequest {
@@ -974,6 +986,10 @@ public interface AdminPlatformApi {
 
     @GET("branches")
     Call<ApiEnvelope<List<AdminBranchDto>>> getBranches();
+
+    @PUT("branches/{branchId}/temp-out-policy")
+    Call<ApiEnvelope<AdminBranchDto>> updateBranchTempOutPolicy(
+            @Path("branchId") String branchId, @Body BranchTempOutPolicyRequest request);
 
     @POST("branches")
     Call<ApiEnvelope<AdminBranchDto>> createBranch(@Body CreateBranchRequest request);

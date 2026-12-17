@@ -153,6 +153,8 @@ erDiagram
     integer geofence_radius_meters "1..5000m (V8)"
     boolean emergency_gps_only_mode
     time closing_time "Giờ đóng cửa CAFE (V9)"
+    integer max_temp_out_count "Số lần TEMP_OUT tối đa/ca (V11)"
+    integer max_temp_out_minutes "Số phút TEMP_OUT tối đa/lượt (V11)"
   }
   BRANCH_WIFI_APS {
     uuid id PK
@@ -706,7 +708,7 @@ sequenceDiagram
 | `POST /api/v1/auth/login, /refresh, /logout, /change-password` | `identity_tenant` | Public / JWT (All) | — | Strict | Chặn EMPLOYEE vào WEB_ADMIN (403 WEB_ADMIN_FORBIDDEN) + Refresh Token Rotation & Reuse Detection |
 | `POST /api/v1/organizations/onboarding & PUT /mode` | `identity_tenant` | Public / OWNER (OWNER) | — | Admin | Chỉ OWNER đổi orgType (OFFICE/CAFE/HYBRID); hỗ trợ seedDemoData cho CAFE |
 | `POST /api/v1/branches/{id}/invites, /auth/join-by-code, /users/{id}/unlink-branch & PUT /users/{id}/pay-rate` | `identity_tenant` | JWT / Public (OWNER, ADMIN, HR, ACCOUNTANT, MANAGER, EMPLOYEE) | — | Strict | Mã mời hạn 60 phút, duyệt gia nhập (gồm HR), khóa cứng 1 chi nhánh (409 ALREADY_LOCKED_TO_BRANCH), hủy liên kết có lý do & cập nhật đơn giá lương (OWNER/HR/ACCOUNTANT) |
-| `PUT /api/v1/branches/{branchId}/location-wifi & POST /devices/{userId}/approve-reset` | `identity_tenant` | JWT + Branch ABAC (OWNER, ADMIN, MANAGER) | ✅ | Standard | MANAGER sửa chi nhánh khác trả 403 BRANCH_ACCESS_DENIED; duyệt reset thiết bị 1:1 giữ nguyên mẫu mặt |
+| `PUT /api/v1/branches/{branchId}/location-wifi, /temp-out-policy & POST /devices/{userId}/approve-reset` | `identity_tenant` | JWT + Branch ABAC (OWNER, ADMIN, MANAGER) | ✅ | Standard | MANAGER sửa chi nhánh khác trả 403 BRANCH_ACCESS_DENIED; quy định số lần & phút TEMP_OUT chỉ OWNER/MANAGER; duyệt reset thiết bị 1:1 giữ nguyên mẫu mặt |
 | `GET /api/v1/biometrics/status & POST /biometrics/enroll` | `biometrics` | JWT + X-Device-Id + EC P-256 (EMPLOYEE, MANAGER, HR, ACCOUNTANT) | ✅ | Strict | SFace 128-d ký EC P-256, mã hóa AES-256-GCM keyring, trạng thái REENROLLMENT_REQUIRED & quyền thay mẫu dùng 1 lần |
 | `POST /api/v1/shifts/roster/bulk, /roster/split & /shifts/{id}/swap-requests` | `scheduling` | JWT + Branch ABAC (OWNER, ADMIN, HR, MANAGER, EMPLOYEE) | ✅ | Standard | 6 mẫu ca, xếp ca gãy 2 khung (split_group_id), chặn chồng giờ (409) & Clopening Guard (480p) |
 | `POST /api/v1/attendance/check-in, /check-out, /temp-out, /temp-in, /break/*, /heartbeat` | `attendance` | JWT + X-Device-Id + EC P-256 (EMPLOYEE, MANAGER, HR, ACCOUNTANT) | ✅ | Peak 08:00 | Idempotent eventId + clientSessionId; giới hạn JSON 64 KiB; hạn đồng bộ 24h; check-out muộn trong hạn tự khớp/đẩy PENDING_REVIEW (TC-010) |
@@ -715,7 +717,7 @@ sequenceDiagram
 | `POST /api/v1/payroll/policies, /preview, /runs, /runs/{id}/pay & GET /policies, /runs, /reports` | `payroll` | JWT + Idempotency-Key (OWNER, HR, ACCOUNTANT, MANAGER, EMPLOYEE) | ✅ | Admin | Maker-Checker: HR/MANAGER chỉ preview, OWNER/ACCOUNTANT chốt LOCKED -> PAID & cấu hình policy (GET /policies lấy policyId/version tránh 409); mã hóa AES-256-GCM |
 | `POST /api/v1/revenues, /{id}/lock, /{id}/edit-requests, /check-overdue & GET /summary` | `cafe_revenue` | JWT + RBAC (OWNER, ACCOUNTANT, MANAGER) | — | Admin | 3 tầng kiểm soát: MANAGER Cafe nhập OPEN -> ACCOUNTANT nhập/chốt LOCKED & xin sửa -> OWNER chỉ xem biểu đồ/Labor Cost % & duyệt sửa khóa; cố sửa bản khóa ghi BLOCKED_EDIT_LOCKED |
 | `GET /api/v1/analytics/work-hours/summary & /employees/{id}` | `attendance` | JWT + Branch ABAC (OWNER, ADMIN, HR, ACCOUNTANT, MANAGER) | ✅ | Standard | Tổng hợp giờ công toàn chuỗi / chi nhánh / từng nhân sự theo Ngày/Tuần qua contracts/ (tuân thủ ArchUnit); MANAGER bị khóa Branch ABAC |
-| `GET /api/v1/manager/live-presence, /audit-logs & /notifications` | `audit_notifications` | JWT + Branch ABAC (OWNER, ADMIN, HR, ACCOUNTANT, MANAGER, EMPLOYEE) | ✅ | Standard | audit_logs bất biến bằng DB trigger; thông báo chống trùng dedupe_key; quên check-out tăng cấp 1 bậc |
+| `GET /api/v1/manager/live-presence, POST /manager/geofence-alerts/{id}/verify, /audit-logs & /notifications` | `audit_notifications` | JWT + Branch ABAC (OWNER, ADMIN, HR, ACCOUNTANT, MANAGER, EMPLOYEE) | ✅ | Standard | audit_logs bất biến bằng DB trigger; thông báo chống trùng dedupe_key; quên check-out tăng cấp 1 bậc; OWNER/MANAGER xác minh trừ giờ cảnh báo vượt vùng qua contracts/ |
 
 ### 5.2. Domain Event Pub/Sub Flow
 ```mermaid

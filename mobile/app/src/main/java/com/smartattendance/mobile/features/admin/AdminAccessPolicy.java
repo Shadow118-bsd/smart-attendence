@@ -72,6 +72,11 @@ public final class AdminAccessPolicy {
         return "OWNER".equals(r) || "ADMIN".equals(r) || "MANAGER".equals(r);
     }
 
+    public static boolean canManageBranchTempOutPolicy(String role) {
+        String r = norm(role);
+        return "OWNER".equals(r) || "MANAGER".equals(r);
+    }
+
     public static boolean canCreateOrEditUsers(String role) {
         String r = norm(role);
         return "OWNER".equals(r) || "ADMIN".equals(r) || "HR".equals(r);

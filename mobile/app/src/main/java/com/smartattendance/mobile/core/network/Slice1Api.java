@@ -86,6 +86,8 @@ public interface Slice1Api {
         public List<String> approvedBssids;
         public String branchType;
         public String closingTime;
+        public Integer maxTempOutCount;
+        public Integer maxTempOutMinutes;
     }
 
     class LoginData {
@@ -113,6 +115,9 @@ public interface Slice1Api {
 
     @POST("auth/refresh")
     Call<ApiEnvelope<RefreshData>> refresh(@Body RefreshRequest request);
+
+    @retrofit2.http.GET("branches")
+    Call<ApiEnvelope<List<BranchDto>>> getAssignedBranches();
 
     @PUT("branches/{branchId}/location-wifi")
     Call<ApiEnvelope<BranchDto>> updateBranchLocationWifi(

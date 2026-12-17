@@ -280,6 +280,41 @@ public class OrganizationBranchService {
         return AuthService.toBranchDto(updated, bssids);
     }
 
+    @Transactional(noRollbackFor = AppException.class)
+    public BranchDto updateBranchTempOutPolicy(
+            AuthenticatedPrincipal principal,
+            UUID branchId,
+            BranchTempOutPolicyRequest req
+    ) {
+        if (!principal.hasAnyRole("OWNER", "MANAGER")) {
+            throw AppException.forbidden("FORBIDDEN", "Chỉ Chủ hệ thống hoặc Quản lý chi nhánh mới có quyền cấu hình quy định ra ngoài.");
+        }
+        if (!IdentityAccessPolicy.canManagerAccessBranch(principal.role(), principal.defaultBranchId(), branchId)) {
+            throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Bạn không có quyền quản lý chi nhánh này.");
+        }
+        Integer maxCount = req.maxTempOutCount();
+        Integer maxMinutes = req.maxTempOutMinutes();
+        if (maxCount != null && (maxCount < 0 || maxCount > 50)) {
+            throw AppException.badRequest("VALIDATION_ERROR", "Số lần ra ngoài tối đa phải từ 0 đến 50 (hoặc để trống nếu không giới hạn).");
+        }
+        if (maxMinutes != null && (maxMinutes < 1 || maxMinutes > 480)) {
+            throw AppException.badRequest("VALIDATION_ERROR", "Số phút ra ngoài tối đa mỗi lượt phải từ 1 đến 480 phút.");
+        }
+        Instant now = Instant.now(clock);
+        store.findBranchById(principal.tenantId(), branchId)
+                .orElseThrow(() -> AppException.notFound("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh."));
+        Branch updated = store.updateBranchTempOutPolicy(principal.tenantId(), branchId, maxCount, maxMinutes, now);
+        List<String> bssids = store.findActiveBssidsByBranch(principal.tenantId(), branchId);
+        auditNotification.recordAudit(
+                principal.tenantId(), principal.userId(), "BRANCH_TEMP_OUT_POLICY_UPDATED", "BRANCH",
+                branchId.toString(), "SUCCESS", Map.of(
+                        "maxTempOutCount", maxCount == null ? "UNLIMITED" : maxCount,
+                        "maxTempOutMinutes", maxMinutes == null ? "UNLIMITED" : maxMinutes
+                )
+        );
+        return AuthService.toBranchDto(updated, bssids);
+    }
+
     private void validateCoordinatesAndRadius(double lat, double lon, int radiusMeters) {
         if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) {
             throw AppException.badRequest("VALIDATION_ERROR", "Tọa độ GPS không hợp lệ.");

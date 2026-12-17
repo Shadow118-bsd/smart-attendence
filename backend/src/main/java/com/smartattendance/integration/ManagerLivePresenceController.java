@@ -1,5 +1,6 @@
 package com.smartattendance.integration;
 
+import com.smartattendance.modules.attendance.contracts.AttendanceCorrectionPort;
 import com.smartattendance.modules.attendance.contracts.AttendanceQueryPort;
 import com.smartattendance.modules.identity_tenant.contracts.BranchSummaryDto;
 import com.smartattendance.modules.identity_tenant.contracts.TenantIdentityPort;
@@ -15,7 +16,11 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -50,6 +55,7 @@ public class ManagerLivePresenceController {
     private final ShiftSchedulePort shiftSchedulePort;
     private final RequestApprovalPort requestApprovalPort;
     private final ObjectProvider<AttendanceQueryPort> attendanceQueryProvider;
+    private final ObjectProvider<AttendanceCorrectionPort> attendanceCorrectionProvider;
     private final Clock clock;
 
     public ManagerLivePresenceController(
@@ -57,12 +63,14 @@ public class ManagerLivePresenceController {
             ShiftSchedulePort shiftSchedulePort,
             RequestApprovalPort requestApprovalPort,
             ObjectProvider<AttendanceQueryPort> attendanceQueryProvider,
+            ObjectProvider<AttendanceCorrectionPort> attendanceCorrectionProvider,
             Clock clock
     ) {
         this.identityPort = identityPort;
         this.shiftSchedulePort = shiftSchedulePort;
         this.requestApprovalPort = requestApprovalPort;
         this.attendanceQueryProvider = attendanceQueryProvider;
+        this.attendanceCorrectionProvider = attendanceCorrectionProvider;
         this.clock = clock;
     }
 
@@ -72,7 +80,18 @@ public class ManagerLivePresenceController {
             String detailLine,
             String status,
             String statusLabel,
-            String branchId
+            String branchId,
+            boolean warning,
+            String alertId,
+            String alertStartedAt,
+            String alertLastOutsideAt,
+            String alertEndedAt,
+            boolean alertVerified
+    ) {}
+
+    public record VerifyGeofenceAlertRequest(
+            Instant startedAt,
+            Instant endedAt
     ) {}
 
     public record LivePresenceSummaryDto(
@@ -136,11 +155,28 @@ public class ManagerLivePresenceController {
                 String status = "SCHEDULED";
                 String statusLabel = "Chưa vào ca";
                 String detailLine = branch.name() + " • Ca " + HH_MM.format(shift.startsAt()) + "-" + HH_MM.format(shift.endsAt());
+                boolean isWarn = false;
+                String alertId = null;
+                String alertStartedAt = null;
+                String alertLastOutsideAt = null;
+                String alertEndedAt = null;
+                boolean alertVerified = false;
+
+                if (p != null) {
+                    if (p.confirmedGeofenceAlert() != null) {
+                        alertId = p.confirmedGeofenceAlert().toString();
+                    }
+                    if (p.alertStartedAt() != null) alertStartedAt = p.alertStartedAt().toString();
+                    if (p.alertLastOutsideAt() != null) alertLastOutsideAt = p.alertLastOutsideAt().toString();
+                    if (p.alertEndedAt() != null) alertEndedAt = p.alertEndedAt().toString();
+                    alertVerified = p.alertVerified();
+                }
 
                 if (p != null && p.sessionStatus() != null) {
                     status = p.sessionStatus();
                     if (p.signalLost() || p.confirmedGeofenceAlert() != null || p.returnOverdue() || "OUT_OF_BOUNDS".equals(status)) {
                         warnings++;
+                        isWarn = true;
                         statusLabel = p.confirmedGeofenceAlert() != null ? "Ngoài phạm vi" : (p.returnOverdue() ? "Quá giờ quay lại" : "Mất tín hiệu");
                     } else if ("ON_BREAK".equals(status)) {
                         onBreak++;
@@ -159,9 +195,11 @@ public class ManagerLivePresenceController {
                         statusLabel = "Chờ giải trình";
                     } else if ("ABSENCE_REVIEW".equals(status)) {
                         warnings++;
+                        isWarn = true;
                         statusLabel = "Cần xác minh vắng mặt";
                     } else if ("ABSENT".equals(status)) {
                         warnings++;
+                        isWarn = true;
                         statusLabel = "Vắng mặt";
                     } else {
                         statusLabel = "Chưa vào ca";
@@ -177,7 +215,13 @@ public class ManagerLivePresenceController {
                         detailLine,
                         status,
                         statusLabel,
-                        branch.id().toString()
+                        branch.id().toString(),
+                        isWarn,
+                        alertId,
+                        alertStartedAt,
+                        alertLastOutsideAt,
+                        alertEndedAt,
+                        alertVerified
                 ));
             }
         }
@@ -188,6 +232,48 @@ public class ManagerLivePresenceController {
 
         return ResponseEntity.ok(ApiEnvelope.ok(
                 new LivePresenceSummaryDto(inShift, onBreak, tempOut, warnings, shiftLabel, items), "live"
+        ));
+    }
+
+    @PostMapping("/manager/geofence-alerts/{alertId}/verify")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    @Transactional
+    public ResponseEntity<ApiEnvelope<Map<String, Object>>> verifyGeofenceAlert(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @PathVariable UUID alertId,
+            @RequestBody VerifyGeofenceAlertRequest req
+    ) {
+        AttendanceCorrectionPort correctionPort = attendanceCorrectionProvider.getIfAvailable();
+        if (correctionPort == null) {
+            throw AppException.badRequest("SERVICE_UNAVAILABLE", "Chức năng đối soát chấm công chưa được bật.");
+        }
+        if (req == null || req.startedAt() == null || req.endedAt() == null || !req.endedAt().isAfter(req.startedAt())) {
+            throw AppException.badRequest("INVALID_DATE_RANGE", "Thời gian kết thúc phải sau thời gian bắt đầu.");
+        }
+        UUID decisionId = UUID.randomUUID();
+        try {
+            correctionPort.applyVerifiedInterval(
+                    principal.tenantId(), decisionId, alertId, principal.userId(), req.startedAt(), req.endedAt()
+            );
+        } catch (RuntimeException ex) {
+            String msg = ex.getMessage() == null ? "" : ex.getMessage();
+            if (msg.contains("CORRECTION_NOT_FOUND")) {
+                throw AppException.notFound("ALERT_NOT_FOUND", "Không tìm thấy cảnh báo vượt vùng đã xác nhận.");
+            }
+            if (msg.contains("FORBIDDEN")) {
+                throw AppException.forbidden("FORBIDDEN", "Bạn không có quyền xác minh cảnh báo này.");
+            }
+            if (msg.contains("INVALID_REQUEST")) {
+                throw AppException.unprocessable(
+                        "VERIFICATION_REQUIRES_CHECKOUT",
+                        "Nhân viên chưa check-out kết thúc ca hoặc khoảng thời gian nằm ngoài ca. Vui lòng xác minh trừ giờ sau khi ca kết thúc."
+                );
+            }
+            throw ex;
+        }
+        return ResponseEntity.ok(ApiEnvelope.ok(
+                Map.of("alertId", alertId.toString(), "decisionId", decisionId.toString(), "verified", true),
+                "live"
         ));
     }
 

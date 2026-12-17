@@ -114,6 +114,23 @@ public interface MobileExtendedApi {
         public String detailLine;
         public String status;
         public String statusLabel;
+        public String branchId;
+        public boolean warning;
+        public String alertId;
+        public String alertStartedAt;
+        public String alertLastOutsideAt;
+        public String alertEndedAt;
+        public boolean alertVerified;
+    }
+
+    class VerifyGeofenceAlertRequest {
+        public final String startedAt;
+        public final String endedAt;
+
+        public VerifyGeofenceAlertRequest(String startedAt, String endedAt) {
+            this.startedAt = startedAt;
+            this.endedAt = endedAt;
+        }
     }
 
     class LivePresenceSummaryDto {
@@ -200,6 +217,11 @@ public interface MobileExtendedApi {
 
     @GET("manager/live-presence")
     Call<ApiEnvelope<LivePresenceSummaryDto>> getLivePresence();
+
+    @retrofit2.http.POST("manager/geofence-alerts/{alertId}/verify")
+    Call<ApiEnvelope<java.util.Map<String, Object>>> verifyGeofenceAlert(
+            @retrofit2.http.Path("alertId") String alertId,
+            @retrofit2.http.Body VerifyGeofenceAlertRequest request);
 
     @GET("payroll/my-timesheet-details")
     Call<ApiEnvelope<TimesheetDetailDto>> getTimesheetDetails();

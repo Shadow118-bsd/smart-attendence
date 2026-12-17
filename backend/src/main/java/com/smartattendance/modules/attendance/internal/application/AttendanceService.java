@@ -166,8 +166,20 @@ public class AttendanceService implements AttendanceQueryPort {
                 }
             }
         }
+        AttendanceContextPort.Branch branchCfg = context().branch(tenant, session.branch()).orElse(null);
         verify(actor, device, Event.CHECK_IN, session.branch(), action);
-        ledger.create(tenant, user, session, shift.policy());
+        AttendanceContextPort.Policy effectivePolicy = shift.policy();
+        if (branchCfg != null && branchCfg.maxTempOutMinutes() != null) {
+            effectivePolicy = new AttendanceContextPort.Policy(
+                    effectivePolicy.heartbeatIntervalMinutes(),
+                    effectivePolicy.lateGraceMinutes(),
+                    effectivePolicy.earlyLeaveGraceMinutes(),
+                    effectivePolicy.maxBreakMinutes(),
+                    branchCfg.maxTempOutMinutes(),
+                    effectivePolicy.requiredWorkMinutes()
+            );
+        }
+        ledger.create(tenant, user, session, effectivePolicy);
         if (session.autoClosedAt() != null) context().enqueueMissingCheckout(tenant,user,session.branch(),shift.id(),session.id());
         return result(session, "ACCEPTED");
     }
@@ -191,6 +203,13 @@ public class AttendanceService implements AttendanceQueryPort {
                     || context().checkoutRequiresReview(tenant, user, session.shift(), session.id()))) {
             verify(actor, device, event, session.branch(), action);
             return result(session, "PENDING_REVIEW");
+        }
+        if (event == Event.TEMP_OUT) {
+            AttendanceContextPort.Branch branchCfg = context().branch(tenant, session.branch()).orElse(null);
+            if (branchCfg != null && branchCfg.maxTempOutCount() != null
+                    && ledger.countTempOutEvents(tenant, session.id()) >= branchCfg.maxTempOutCount()) {
+                throw new AttendanceFailure(TEMP_OUT_LIMIT_EXCEEDED);
+            }
         }
         int nonWorkMinutes = event == Event.CHECK_OUT
                 ? ledger.nonWorkMinutes(tenant, session, action.clientTimestamp()) : 0;

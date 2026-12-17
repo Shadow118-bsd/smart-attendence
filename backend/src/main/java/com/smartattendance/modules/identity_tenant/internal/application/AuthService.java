@@ -271,7 +271,8 @@ public class AuthService {
         String closing = b.closingTime() != null ? HH_MM.format(b.closingTime()) : null;
         return new BranchDto(
                 b.id().toString(), b.name(), b.address(), b.latitude(), b.longitude(),
-                b.geofenceRadiusMeters(), bssids, b.branchType(), closing
+                b.geofenceRadiusMeters(), bssids, b.branchType(), closing,
+                b.maxTempOutCount(), b.maxTempOutMinutes()
         );
     }
 

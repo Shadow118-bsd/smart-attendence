@@ -44,6 +44,12 @@ public class BranchJpaEntity {
     @Column(name = "closing_time")
     private LocalTime closingTime;
 
+    @Column(name = "max_temp_out_count")
+    private Integer maxTempOutCount;
+
+    @Column(name = "max_temp_out_minutes")
+    private Integer maxTempOutMinutes;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -67,6 +73,8 @@ public class BranchJpaEntity {
         this.emergencyGpsOnlyMode = false;
         this.branchType = branchType;
         this.closingTime = closingTime;
+        this.maxTempOutCount = 2;
+        this.maxTempOutMinutes = 15;
         this.createdAt = now;
         this.updatedAt = now;
     }
@@ -81,6 +89,8 @@ public class BranchJpaEntity {
     public boolean isEmergencyGpsOnlyMode() { return emergencyGpsOnlyMode; }
     public String getBranchType() { return branchType; }
     public LocalTime getClosingTime() { return closingTime; }
+    public Integer getMaxTempOutCount() { return maxTempOutCount; }
+    public Integer getMaxTempOutMinutes() { return maxTempOutMinutes; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
@@ -89,6 +99,12 @@ public class BranchJpaEntity {
         this.longitude = longitude;
         if (geofenceRadiusMeters > 0) this.geofenceRadiusMeters = geofenceRadiusMeters;
         if (closingTime != null) this.closingTime = closingTime;
+        this.updatedAt = now;
+    }
+
+    public void updateTempOutPolicy(Integer maxTempOutCount, Integer maxTempOutMinutes, Instant now) {
+        this.maxTempOutCount = maxTempOutCount;
+        this.maxTempOutMinutes = maxTempOutMinutes;
         this.updatedAt = now;
     }
 }

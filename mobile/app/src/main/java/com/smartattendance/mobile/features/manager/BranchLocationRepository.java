@@ -42,7 +42,19 @@ public class BranchLocationRepository {
             @Override
             public void onResponse(@NonNull Call<ApiEnvelope<Slice1Api.BranchDto>> call, @NonNull Response<ApiEnvelope<Slice1Api.BranchDto>> response) {
                 if (response.isSuccessful() && response.body() != null && response.body().success && response.body().data != null) {
-                    callback.onPinned(response.body().data);
+                    Slice1Api.BranchDto updated = response.body().data;
+                    java.util.List<Slice1Api.BranchDto> current = new java.util.ArrayList<>(sessionManager.getAssignedBranches());
+                    boolean replaced = false;
+                    for (int i = 0; i < current.size(); i++) {
+                        if (updated.id != null && updated.id.equals(current.get(i).id)) {
+                            current.set(i, updated);
+                            replaced = true;
+                            break;
+                        }
+                    }
+                    if (!replaced) current.add(updated);
+                    sessionManager.saveAssignedBranches(current);
+                    callback.onPinned(updated);
                 } else {
                     callback.onError("Không thể cập nhật vị trí chi nhánh lúc này. Vui lòng thử lại.");
                 }

@@ -216,7 +216,7 @@ public class TenantIdentityPortAdapter implements TenantIdentityPort {
         return new BranchSummaryDto(
                 b.id(), b.tenantId(), b.name(), b.address(), b.branchType(),
                 b.latitude(), b.longitude(), b.geofenceRadiusMeters(), b.emergencyGpsOnlyMode(),
-                b.closingTime(), bssids
+                b.closingTime(), bssids, b.maxTempOutCount(), b.maxTempOutMinutes()
         );
     }
 }

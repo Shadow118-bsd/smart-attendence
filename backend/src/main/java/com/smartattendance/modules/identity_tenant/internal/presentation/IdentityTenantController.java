@@ -135,6 +135,18 @@ public class IdentityTenantController {
         ));
     }
 
+    @PutMapping("/branches/{branchId}/temp-out-policy")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    public ResponseEntity<ApiEnvelope<BranchDto>> updateBranchTempOutPolicy(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @PathVariable UUID branchId,
+            @Valid @RequestBody BranchTempOutPolicyRequest req
+    ) {
+        return ResponseEntity.ok(ApiEnvelope.ok(
+                orgBranchService.updateBranchTempOutPolicy(principal, branchId, req), "live"
+        ));
+    }
+
     @PostMapping("/branches/{branchId}/invites")
     @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
     public ResponseEntity<ApiEnvelope<BranchInviteDto>> createBranchInvite(

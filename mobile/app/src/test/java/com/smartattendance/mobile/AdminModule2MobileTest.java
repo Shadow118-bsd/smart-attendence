@@ -52,6 +52,13 @@ public class AdminModule2MobileTest {
         assertFalse(AdminAccessPolicy.canManageOrgAndBranches("HR"));
         assertFalse(AdminAccessPolicy.canManageOrgAndBranches("MANAGER"));
 
+        // Branch TEMP_OUT limits: OWNER & MANAGER only (IT/Ops ADMIN excluded)
+        assertTrue(AdminAccessPolicy.canManageBranchTempOutPolicy("OWNER"));
+        assertTrue(AdminAccessPolicy.canManageBranchTempOutPolicy("MANAGER"));
+        assertFalse(AdminAccessPolicy.canManageBranchTempOutPolicy("ADMIN"));
+        assertFalse(AdminAccessPolicy.canManageBranchTempOutPolicy("HR"));
+        assertFalse(AdminAccessPolicy.canManageBranchTempOutPolicy("ACCOUNTANT"));
+
         // HR cannot escalate to OWNER or ADMIN; ADMIN cannot escalate to OWNER
         List<String> hrRoles = AdminAccessPolicy.assignableRolesFor("HR");
         assertTrue(hrRoles.contains("EMPLOYEE"));

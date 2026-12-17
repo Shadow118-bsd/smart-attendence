@@ -20,6 +20,7 @@ public interface AttendanceLedger {
                      String awayWindow, Integer awayMinutes, Integer remainingHoursToAppeal) {}
     Optional<AttendanceSession> session(UUID tenant, UUID user, UUID sessionId, UUID clientSessionId);
     boolean shiftHasSession(UUID tenant, UUID user, UUID shift);
+    int countTempOutEvents(UUID tenant, UUID sessionId);
     Optional<Receipt> receipt(UUID tenant, UUID user, UUID eventId);
     boolean tryAutoCloseLock(UUID tenant);
     List<DueSession> dueSessions(UUID tenant, Instant cutoff);

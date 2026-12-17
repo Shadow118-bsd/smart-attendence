@@ -266,6 +266,21 @@ public class AdminBranchesActivity extends AppCompatActivity {
             wifi.setPadding(0, 6, 0, 0);
             card.addView(wifi);
 
+            String countLabel =
+                    b.maxTempOutCount == null
+                            ? "Không giới hạn"
+                            : (b.maxTempOutCount == 0 ? "Không cho phép" : b.maxTempOutCount + " lần/ca");
+            String minLabel =
+                    b.maxTempOutMinutes == null
+                            ? "Không giới hạn phút"
+                            : (b.maxTempOutMinutes + " phút/lượt");
+            TextView tempOutPolicy = new TextView(this);
+            tempOutPolicy.setText("Ra ngoài tạm thời: " + countLabel + "  •  " + minLabel);
+            tempOutPolicy.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            tempOutPolicy.setTextSize(12f);
+            tempOutPolicy.setPadding(0, 6, 0, 0);
+            card.addView(tempOutPolicy);
+
             if (AdminAccessPolicy.canPinBranchLocation(role)) {
                 TextView btnPin = new TextView(this);
                 btnPin.setText("Cấu hình GPS & Wi-Fi chi nhánh →");
@@ -276,6 +291,17 @@ public class AdminBranchesActivity extends AppCompatActivity {
                 btnPin.setOnClickListener(
                         v -> startActivity(new Intent(this, BranchLocationSetupActivity.class)));
                 card.addView(btnPin);
+            }
+
+            if (AdminAccessPolicy.canManageBranchTempOutPolicy(role)) {
+                TextView btnTempPolicy = new TextView(this);
+                btnTempPolicy.setText("Quy định số lần & phút ra ngoài →");
+                btnTempPolicy.setTextColor(ContextCompat.getColor(this, R.color.primary_dark));
+                btnTempPolicy.setTextSize(12.5f);
+                btnTempPolicy.setTypeface(null, android.graphics.Typeface.BOLD);
+                btnTempPolicy.setPadding(0, 12, 0, 0);
+                btnTempPolicy.setOnClickListener(v -> showTempOutPolicyDialog(b));
+                card.addView(btnTempPolicy);
             }
 
             binding.containerBranchesList.addView(card);
@@ -345,6 +371,87 @@ public class AdminBranchesActivity extends AppCompatActivity {
                                             radius,
                                             type,
                                             bssids));
+                        })
+                .show();
+    }
+
+    private void showTempOutPolicyDialog(AdminPlatformApi.AdminBranchDto branch) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(48, 28, 48, 12);
+
+        EditText edtMaxCount =
+                makeInput("Số lần ra ngoài tối đa/ca (0 = cấm, trống = không giới hạn)", InputType.TYPE_CLASS_NUMBER);
+        if (branch.maxTempOutCount != null) {
+            edtMaxCount.setText(String.valueOf(branch.maxTempOutCount));
+        }
+        EditText edtMaxMinutes =
+                makeInput("Số phút tối đa mỗi lượt (trống = không giới hạn)", InputType.TYPE_CLASS_NUMBER);
+        if (branch.maxTempOutMinutes != null) {
+            edtMaxMinutes.setText(String.valueOf(branch.maxTempOutMinutes));
+        }
+
+        form.addView(edtMaxCount);
+        form.addView(edtMaxMinutes);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Quy định ra ngoài • " + branch.name)
+                .setView(form)
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton(
+                        "Lưu quy định",
+                        (d, w) -> {
+                            String rawCount = edtMaxCount.getText().toString().trim();
+                            String rawMinutes = edtMaxMinutes.getText().toString().trim();
+                            Integer count = rawCount.isEmpty() ? null : parseIntOr(rawCount, -1);
+                            Integer minutes = rawMinutes.isEmpty() ? null : parseIntOr(rawMinutes, -1);
+                            if ((count != null && count < 0) || (minutes != null && minutes < 1)) {
+                                Toast.makeText(this, "Giá trị số lần (>=0) hoặc số phút (>=1) không hợp lệ.", Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                            adminApi.updateBranchTempOutPolicy(
+                                            branch.id,
+                                            new AdminPlatformApi.BranchTempOutPolicyRequest(count, minutes))
+                                    .enqueue(
+                                            new Callback<ApiEnvelope<AdminPlatformApi.AdminBranchDto>>() {
+                                                @Override
+                                                public void onResponse(
+                                                        @NonNull Call<ApiEnvelope<AdminPlatformApi.AdminBranchDto>> call,
+                                                        @NonNull Response<ApiEnvelope<AdminPlatformApi.AdminBranchDto>> res) {
+                                                    runOnUiThread(
+                                                            () -> {
+                                                                if (res.isSuccessful()) {
+                                                                    Toast.makeText(
+                                                                                    AdminBranchesActivity.this,
+                                                                                    "Đã cập nhật quy định ra ngoài chi nhánh.",
+                                                                                    Toast.LENGTH_SHORT)
+                                                                            .show();
+                                                                    loadBranches();
+                                                                } else {
+                                                                    Toast.makeText(
+                                                                                    AdminBranchesActivity.this,
+                                                                                    AdminApiErrorParser.extractMessage(
+                                                                                            res,
+                                                                                            "Không thể cập nhật quy định ra ngoài."),
+                                                                                    Toast.LENGTH_LONG)
+                                                                            .show();
+                                                                }
+                                                            });
+                                                }
+
+                                                @Override
+                                                public void onFailure(
+                                                        @NonNull Call<ApiEnvelope<AdminPlatformApi.AdminBranchDto>> call,
+                                                        @NonNull Throwable t) {
+                                                    runOnUiThread(
+                                                            () ->
+                                                                    Toast.makeText(
+                                                                                    AdminBranchesActivity.this,
+                                                                                    "Lỗi kết nối máy chủ.",
+                                                                                    Toast.LENGTH_SHORT)
+                                                                            .show());
+                                                }
+                                            });
                         })
                 .show();
     }

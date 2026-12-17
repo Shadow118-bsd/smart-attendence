@@ -301,6 +301,14 @@ public class SecureSessionManager {
         return list != null ? list : Collections.emptyList();
     }
 
+    public void saveAssignedBranches(List<Slice1Api.BranchDto> branches) {
+        prefs.edit()
+                .putString(
+                        KEY_ASSIGNED_BRANCHES,
+                        gson.toJson(branches != null ? branches : Collections.emptyList()))
+                .apply();
+    }
+
     public boolean isManagerOrOwner() {
         return canApproveRequests(getUserRole());
     }

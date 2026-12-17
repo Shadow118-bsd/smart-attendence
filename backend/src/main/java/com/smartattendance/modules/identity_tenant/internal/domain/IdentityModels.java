@@ -20,8 +20,19 @@ public final class IdentityModels {
             UUID id, UUID tenantId, String name, String address,
             double latitude, double longitude, int geofenceRadiusMeters,
             boolean emergencyGpsOnlyMode, String branchType, LocalTime closingTime,
+            Integer maxTempOutCount, Integer maxTempOutMinutes,
             Instant createdAt, Instant updatedAt
-    ) {}
+    ) {
+        public Branch(
+                UUID id, UUID tenantId, String name, String address,
+                double latitude, double longitude, int geofenceRadiusMeters,
+                boolean emergencyGpsOnlyMode, String branchType, LocalTime closingTime,
+                Instant createdAt, Instant updatedAt
+        ) {
+            this(id, tenantId, name, address, latitude, longitude, geofenceRadiusMeters,
+                    emergencyGpsOnlyMode, branchType, closingTime, 2, 15, createdAt, updatedAt);
+        }
+    }
 
     public record UserAccount(
             UUID id, UUID tenantId, UUID defaultBranchId, String employeeCode,

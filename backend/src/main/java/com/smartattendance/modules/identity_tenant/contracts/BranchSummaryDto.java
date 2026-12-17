@@ -15,5 +15,7 @@ public record BranchSummaryDto(
         int geofenceRadiusMeters,
         boolean emergencyGpsOnlyMode,
         LocalTime closingTime,
-        List<String> approvedBssids
+        List<String> approvedBssids,
+        Integer maxTempOutCount,
+        Integer maxTempOutMinutes
 ) {}

@@ -41,6 +41,7 @@ class AttendanceErrors {
             case CORRECTION_EVIDENCE_REQUIRED -> "Vui lòng bổ sung ảnh bằng chứng cho đơn giải trình.";
             case CORRECTION_NOT_FOUND -> "Chưa tìm thấy đơn giải trình.";
             case CORRECTION_VERSION_CONFLICT -> "Đơn giải trình đã thay đổi. Vui lòng tải lại.";
+            case TEMP_OUT_LIMIT_EXCEEDED -> "Bạn đã dùng hết số lần ra ngoài tạm thời cho phép trong ca này.";
         };
         return ResponseEntity.status(status).body(ApiEnvelope.fail(failure.code().name(), message, false, Map.of(), "live"));
     }

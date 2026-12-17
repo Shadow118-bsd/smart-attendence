@@ -113,6 +113,15 @@ class IdentityPersistenceAdapter implements IdentityStorePort {
     }
 
     @Override
+    public Branch updateBranchTempOutPolicy(
+            UUID tenantId, UUID branchId, Integer maxTempOutCount, Integer maxTempOutMinutes, Instant now
+    ) {
+        BranchJpaEntity entity = branchRepo.findByTenantIdAndId(tenantId, branchId).orElseThrow();
+        entity.updateTempOutPolicy(maxTempOutCount, maxTempOutMinutes, now);
+        return toBranch(branchRepo.save(entity));
+    }
+
+    @Override
     public List<String> findActiveBssidsByBranch(UUID tenantId, UUID branchId) {
         return wifiApRepo.findByTenantIdAndBranchIdAndActiveTrue(tenantId, branchId).stream()
                 .map(BranchWifiApJpaEntity::getBssid).toList();
@@ -384,6 +393,7 @@ class IdentityPersistenceAdapter implements IdentityStorePort {
     private Branch toBranch(BranchJpaEntity e) {
         return new Branch(e.getId(), e.getTenantId(), e.getName(), e.getAddress(), e.getLatitude(), e.getLongitude(),
                 e.getGeofenceRadiusMeters(), e.isEmergencyGpsOnlyMode(), e.getBranchType(), e.getClosingTime(),
+                e.getMaxTempOutCount(), e.getMaxTempOutMinutes(),
                 e.getCreatedAt(), e.getUpdatedAt());
     }
 

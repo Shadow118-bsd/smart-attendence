@@ -79,7 +79,9 @@ class M2AttendanceContextAdapter implements AttendanceContextPort {
                         b.latitude(),
                         b.longitude(),
                         b.geofenceRadiusMeters(),
-                        new LinkedHashSet<>(b.approvedBssids() != null ? b.approvedBssids() : List.of())
+                        new LinkedHashSet<>(b.approvedBssids() != null ? b.approvedBssids() : List.of()),
+                        b.maxTempOutCount(),
+                        b.maxTempOutMinutes()
                 ));
     }
 

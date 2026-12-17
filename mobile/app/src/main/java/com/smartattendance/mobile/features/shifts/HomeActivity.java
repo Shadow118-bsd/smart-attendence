@@ -79,8 +79,54 @@ public class HomeActivity extends AppCompatActivity {
         if (binding == null) return;
         com.smartattendance.mobile.core.sync.SyncWorker.enqueueNow(this);
         updateAttendanceCtaState();
+        refreshAssignedBranches();
         refreshShifts();
         restoreOpenSession();
+    }
+
+    private void refreshAssignedBranches() {
+        String owner = sessionManager.queueOwner();
+        if (owner == null) return;
+        ApiClient.createSlice1Api(this, sessionManager, ApiClient.DEFAULT_BASE_URL)
+                .getAssignedBranches()
+                .enqueue(
+                        new retrofit2.Callback<
+                                com.smartattendance.mobile.core.network.ApiEnvelope<
+                                        List<Slice1Api.BranchDto>>>() {
+                            @Override
+                            public void onResponse(
+                                    retrofit2.Call<
+                                                    com.smartattendance.mobile.core.network
+                                                                    .ApiEnvelope<
+                                                            List<Slice1Api.BranchDto>>>
+                                            call,
+                                    retrofit2.Response<
+                                                    com.smartattendance.mobile.core.network
+                                                                    .ApiEnvelope<
+                                                            List<Slice1Api.BranchDto>>>
+                                            res) {
+                                if (isFinishing()
+                                        || isDestroyed()
+                                        || !owner.equals(sessionManager.queueOwner())) return;
+                                if (res.isSuccessful()
+                                        && res.body() != null
+                                        && res.body().success
+                                        && res.body().data != null) {
+                                    sessionManager.saveAssignedBranches(res.body().data);
+                                }
+                            }
+
+                            @Override
+                            public void onFailure(
+                                    retrofit2.Call<
+                                                    com.smartattendance.mobile.core.network
+                                                                    .ApiEnvelope<
+                                                            List<Slice1Api.BranchDto>>>
+                                            call,
+                                    Throwable t) {
+                                // Offline: giữ nguyên cache GPS/Wi-Fi hiện có.
+                            }
+                        });
     }
 
     private void restoreOpenSession() {

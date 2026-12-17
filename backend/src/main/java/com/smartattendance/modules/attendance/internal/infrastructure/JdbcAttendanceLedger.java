@@ -57,7 +57,9 @@ final class JdbcAttendanceLedger implements AttendanceLedger {
         UUID[] shifts = roster.stream().map(RosterPair::shiftId).toArray(UUID[]::new);
         return jdbc.query("""
                 SELECT p.user_id,p.shift_id,s.id,s.status,s.fixed_break_start_at,s.fixed_break_end_at,
-                    h.last_heartbeat,a.id AS alert_id,c.decision_id,p.ordinality,
+                    h.last_heartbeat,coalesce(a.id, ga.id) AS alert_id,c.decision_id,p.ordinality,
+                    ga.started_at AS alert_started_at, ga.last_outside_at AS alert_last_outside_at,
+                    ga.ended_at AS alert_ended_at, (vi.decision_id IS NOT NULL) AS alert_verified,
                     s.status='TEMPORARILY_AWAY' AND ?>=o.left_at + make_interval(mins=>s.max_temp_out_minutes) AS overdue,
                     s.heartbeat_enabled AND s.status IN ('PRESENT','OUT_OF_BOUNDS','ON_BREAK')
                     AND NOT (s.status = 'ON_BREAK' AND s.break_policy = 'FLEXIBLE_DURATION')
@@ -80,6 +82,13 @@ final class JdbcAttendanceLedger implements AttendanceLedger {
                     AND a.ended_at IS NULL AND a.signal_count >= 2
                     AND s.status IN ('PRESENT','OUT_OF_BOUNDS')
                     AND (s.fixed_break_start_at IS NULL OR a.last_outside_at >= s.fixed_break_start_at OR ? < s.fixed_break_start_at)
+                LEFT JOIN LATERAL (
+                    SELECT g.id, g.started_at, g.last_outside_at, g.ended_at
+                    FROM attendance_geofence_alerts g
+                    WHERE g.tenant_id = s.tenant_id AND g.session_id = s.id AND g.signal_count >= 2
+                    ORDER BY g.started_at DESC LIMIT 1
+                ) ga ON true
+                LEFT JOIN attendance_verified_intervals vi ON vi.tenant_id = s.tenant_id AND vi.alert_id = ga.id
                 """, (rs, row) -> {
                     String status = rs.getString("status");
                     RosterPair pair = roster.get(rs.getInt("ordinality")-1);
@@ -96,7 +105,10 @@ final class JdbcAttendanceLedger implements AttendanceLedger {
                         else if ("ON_BREAK".equals(status)) status = "PRESENT";
                     }
                     return new Presence(uuid(rs,"user_id"), uuid(rs,"shift_id"), uuid(rs,"id"), status,
-                            instant(rs,"last_heartbeat"), rs.getBoolean("signal_lost"), uuid(rs,"alert_id"),rs.getBoolean("overdue"));
+                            instant(rs,"last_heartbeat"), rs.getBoolean("signal_lost"), uuid(rs,"alert_id"),
+                            rs.getBoolean("overdue"), instant(rs,"alert_started_at"),
+                            instant(rs,"alert_last_outside_at"), instant(rs,"alert_ended_at"),
+                            rs.getBoolean("alert_verified"));
                 }, timestamp(asOf),timestamp(asOf), timestamp(asOf), timestamp(asOf), users, shifts, tenant, branch,tenant,branch,
                 timestamp(asOf));
     }
@@ -154,6 +166,15 @@ final class JdbcAttendanceLedger implements AttendanceLedger {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM attendance_sessions WHERE tenant_id = ? AND user_id = ? AND work_shift_id = ?)
                 """, Boolean.class, tenant, user, shift));
+    }
+
+    @Override
+    public int countTempOutEvents(UUID tenant, UUID sessionId) {
+        Integer count = jdbc.queryForObject("""
+                SELECT count(*) FROM attendance_events
+                WHERE tenant_id = ? AND session_id = ? AND event_type = 'TEMP_OUT'
+                """, Integer.class, tenant, sessionId);
+        return count == null ? 0 : count;
     }
 
     @Override

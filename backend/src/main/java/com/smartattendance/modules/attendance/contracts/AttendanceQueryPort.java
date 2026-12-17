@@ -16,7 +16,15 @@ public interface AttendanceQueryPort {
     }
     record Presence(UUID userId, UUID shiftId, UUID sessionId, String sessionStatus,
                     Instant lastHeartbeatAt, boolean signalLost, UUID confirmedGeofenceAlert,
-                    boolean returnOverdue) {}
+                    boolean returnOverdue, Instant alertStartedAt, Instant alertLastOutsideAt,
+                    Instant alertEndedAt, boolean alertVerified) {
+        public Presence(UUID userId, UUID shiftId, UUID sessionId, String sessionStatus,
+                        Instant lastHeartbeatAt, boolean signalLost, UUID confirmedGeofenceAlert,
+                        boolean returnOverdue) {
+            this(userId, shiftId, sessionId, sessionStatus, lastHeartbeatAt, signalLost,
+                    confirmedGeofenceAlert, returnOverdue, null, null, null, false);
+        }
+    }
 
     record SessionSummary(UUID sessionId, UUID clientSessionId, UUID workShiftId, UUID branchId,
                           String status, String breakPolicy, Instant checkInAt) {}

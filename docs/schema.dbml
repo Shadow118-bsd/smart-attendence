@@ -26,6 +26,8 @@ Table branches {
   geofence_radius_meters integer [not null, note: '1..5000m (V8)']
   emergency_gps_only_mode boolean [not null]
   closing_time time [note: 'Giờ đóng cửa CAFE (V9)']
+  max_temp_out_count integer [note: 'Số lần TEMP_OUT tối đa/ca (V11)']
+  max_temp_out_minutes integer [note: 'Số phút TEMP_OUT tối đa/lượt (V11)']
 
   indexes {
     tenant_id [name: 'idx_branches_tenant']

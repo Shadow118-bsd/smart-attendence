@@ -41,7 +41,12 @@ public interface AttendanceContextPort {
     record Policy(int heartbeatIntervalMinutes, Integer lateGraceMinutes, Integer earlyLeaveGraceMinutes,
                   Integer maxBreakMinutes, Integer maxTempOutMinutes, Integer requiredWorkMinutes) {}
 
-    record Branch(double latitude, double longitude, int radiusMeters, Set<String> activeBssids) {
+    record Branch(double latitude, double longitude, int radiusMeters, Set<String> activeBssids,
+                  Integer maxTempOutCount, Integer maxTempOutMinutes) {
         public Branch { activeBssids=Set.copyOf(activeBssids); }
+
+        public Branch(double latitude, double longitude, int radiusMeters, Set<String> activeBssids) {
+            this(latitude, longitude, radiusMeters, activeBssids, null, null);
+        }
     }
 }

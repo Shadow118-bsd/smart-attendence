@@ -62,6 +62,11 @@ public final class IdentityDtos {
             String closingTime
     ) {}
 
+    public record BranchTempOutPolicyRequest(
+            Integer maxTempOutCount,
+            Integer maxTempOutMinutes
+    ) {}
+
     public record CreateUserRequest(
             @NotBlank @Size(max = 150) String fullName,
             @NotBlank @Email String email,
@@ -128,7 +133,8 @@ public final class IdentityDtos {
 
     public record BranchDto(
             String id, String name, String address, double latitude, double longitude,
-            int geofenceRadiusMeters, List<String> approvedBssids, String branchType, String closingTime
+            int geofenceRadiusMeters, List<String> approvedBssids, String branchType, String closingTime,
+            Integer maxTempOutCount, Integer maxTempOutMinutes
     ) {}
 
     public record LoginData(

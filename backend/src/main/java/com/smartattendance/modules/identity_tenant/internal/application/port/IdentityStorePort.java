@@ -24,6 +24,7 @@ public interface IdentityStorePort {
     List<Branch> findBranchesByTenant(UUID tenantId);
     long countBranchesByTenant(UUID tenantId);
     Branch updateBranchLocation(UUID tenantId, UUID branchId, double lat, double lon, int radiusMeters, LocalTime closingTime, Instant now);
+    Branch updateBranchTempOutPolicy(UUID tenantId, UUID branchId, Integer maxTempOutCount, Integer maxTempOutMinutes, Instant now);
 
     List<String> findActiveBssidsByBranch(UUID tenantId, UUID branchId);
     Map<UUID, List<String>> findActiveBssidsByBranches(UUID tenantId, Collection<UUID> branchIds);
