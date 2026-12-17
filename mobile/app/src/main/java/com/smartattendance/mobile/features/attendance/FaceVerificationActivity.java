@@ -44,6 +44,7 @@ public class FaceVerificationActivity extends AppCompatActivity {
     public static final String MODE_CHECK_IN = "CHECK_IN";
     public static final String MODE_CHECK_OUT = "CHECK_OUT";
     public static final String MODE_ENROLL = "ENROLL";
+    public static final String MODE_TEMP_IN = "TEMP_IN";
     public static final String MODE_TEMP_OUT = "TEMP_OUT";
 
     // Implements: FR-004. Carry the selected shift's policy through the camera flow.
@@ -89,15 +90,16 @@ public class FaceVerificationActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Implements: FR-004. Only explicit shift entry and exit may auto-start a scan.
+        // Implements: FR-004. Only explicit attendance actions may auto-start a scan.
         mode = getIntent().getStringExtra(EXTRA_MODE);
-        if (MODE_CHECK_IN.equals(mode) || MODE_CHECK_OUT.equals(mode)) {
+        if (MODE_CHECK_IN.equals(mode) || MODE_CHECK_OUT.equals(mode)
+                || MODE_TEMP_OUT.equals(mode) || MODE_TEMP_IN.equals(mode)) {
             if (savedInstanceState != null) {
                 // Never replay a one-touch request after activity recreation.
                 finish();
                 return;
             }
-            new AttendanceScanScreen(this, MODE_CHECK_OUT.equals(mode));
+            new AttendanceScanScreen(this, AttendanceScanMode.valueOf(mode));
             return;
         }
         binding = ActivityFaceVerificationBinding.inflate(getLayoutInflater());
@@ -121,12 +123,6 @@ public class FaceVerificationActivity extends AppCompatActivity {
             startActivity(new Intent(this, FaceEnrollmentActivity.class));
             finish();
             return;
-        } else if ("TEMP_IN".equals(mode)) {
-            binding.tvActionTitle.setText("Xác thực quay lại");
-            binding.btnConfirmVerify.setText("Quét khuôn mặt");
-        } else if (MODE_TEMP_OUT.equals(mode)) {
-            binding.tvActionTitle.setText("Xác thực FaceID ra ngoài tạm");
-            binding.btnConfirmVerify.setText("Xác nhận & Báo ra ngoài");
         } else {
             binding.tvActionTitle.setText("Xác thực vào ca (3 yếu tố)");
             binding.btnConfirmVerify.setText("Xác nhận Check-in ngay");
@@ -255,10 +251,8 @@ public class FaceVerificationActivity extends AppCompatActivity {
                                         submitCheckIn(sample);
                                         return;
                                     }
-                                    if (MODE_TEMP_OUT.equals(mode)) submitAction(sample, null);
-                                    else
-                                        locationService.getCurrentLocation(
-                                                loc -> submitAction(sample, loc));
+                                    locationService.getCurrentLocation(
+                                            loc -> submitAction(sample, loc));
                                 });
                     }
                 });

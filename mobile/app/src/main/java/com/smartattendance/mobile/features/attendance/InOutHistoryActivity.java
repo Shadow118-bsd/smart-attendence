@@ -27,8 +27,8 @@ import java.util.Map;
 
 /**
  * Màn hình 07 / In-Out History & Offline Sync (Figma): - Header nút quay lại + pill ngày - Banner
- * cloud-off cảnh báo lượt chấm công lưu tạm - Thẻ log kèm 3 badge xanh (Wi-Fi ✓, GPS ✓, Face ✓) +
- * tên Wi-Fi - Tuân thủ REQ-UX-COPY: không hiển thị enum thô CHECK_IN/CHECK_OUT
+ * cloud-off cảnh báo lượt chấm công lưu tạm - Thẻ log hiển thị các yếu tố xác thực áp dụng
+ * cho thao tác - Tuân thủ REQ-UX-COPY: không hiển thị enum thô CHECK_IN/CHECK_OUT
  */
 public class InOutHistoryActivity extends AppCompatActivity {
     private ActivityInOutHistoryBinding binding;
@@ -79,6 +79,14 @@ public class InOutHistoryActivity extends AppCompatActivity {
                                                 : reason != null && reason.startsWith("Đã quá hạn")
                                                 ? "EXPIRED"
                                                 : "FAILED");
+                            }
+                            for (PendingEventEntity rejected : dao.rejectedEvents()) {
+                                String reason = rejected.payloadJson;
+                                pendingMap.put(
+                                        rejected.eventId,
+                                        com.smartattendance.mobile.core.sync.OfflineSyncPolicy.FACE_MISMATCH.equals(reason)
+                                                ? "MISMATCH"
+                                                : "REJECTED");
                             }
                             runOnUiThread(
                                     () ->
@@ -156,9 +164,10 @@ public class InOutHistoryActivity extends AppCompatActivity {
 
         TextView pillStatus = new TextView(this);
         pillStatus.setText(
-                "PENDING_REVIEW".equals(state) ? "• Đã chuyển quản lý xem xét" : "EXPIRED".equals(state)
-                        ? "• Đã quá hạn đồng bộ"
+                "PENDING_REVIEW".equals(state) ? "• Đã chuyển quản lý xem xét"
+                        : "EXPIRED".equals(state) ? "• Đã quá hạn đồng bộ"
                         : "MISMATCH".equals(state) ? "• Khuôn mặt chưa khớp"
+                        : "REJECTED".equals(state) ? "• Bị từ chối"
                         : "FAILED".equals(state)
                                 ? "• Cần giải trình"
                                 : isWaitingSync ? "• Chờ máy chủ xác nhận" : "• Đã đồng bộ");
@@ -184,7 +193,7 @@ public class InOutHistoryActivity extends AppCompatActivity {
         tvAction.setLayoutParams(
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         String label = humanActionLabel(rec.eventType);
-        tvAction.setText("MISMATCH".equals(state) ? label + " (Bị từ chối)"
+        tvAction.setText(("MISMATCH".equals(state) || "REJECTED".equals(state)) ? label + " (Bị từ chối)"
                 : isWaitingSync && !"PENDING_REVIEW".equals(state) ? label + " (Lưu tạm)" : label);
         tvAction.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         tvAction.setTextSize(15f);
@@ -200,21 +209,26 @@ public class InOutHistoryActivity extends AppCompatActivity {
         midRow.addView(tvTime);
         card.addView(midRow);
 
-        // Row 3: 3-Factor Pills (Wi-Fi ✓ | GPS ✓ | Face ✓) + SSID
+        // Implements: BR-001. TEMP_OUT does not verify Wi-Fi or GPS.
+        boolean showLocationFactors = !AttendanceScanMode.TEMP_OUT.name().equals(rec.eventType);
         LinearLayout factorRow = new LinearLayout(this);
         factorRow.setOrientation(LinearLayout.HORIZONTAL);
         factorRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        factorRow.addView(makeFactorPill("Wi-Fi", rec.wifiPassed));
-        factorRow.addView(makeFactorPill("GPS", rec.gpsPassed));
+        if (showLocationFactors) {
+            factorRow.addView(makeFactorPill("Wi-Fi", rec.wifiPassed));
+            factorRow.addView(makeFactorPill("GPS", rec.gpsPassed));
+        }
         factorRow.addView(makeFactorPill("Face", rec.facePassed && !"MISMATCH".equals(state)));
 
-        TextView tvWifiSsid = new TextView(this);
-        tvWifiSsid.setText(rec.wifiPassed ? "Wi-Fi nơi làm việc" : "Ngoại tuyến");
-        tvWifiSsid.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        tvWifiSsid.setTextSize(11f);
-        tvWifiSsid.setPadding(12, 0, 0, 0);
-        factorRow.addView(tvWifiSsid);
+        if (showLocationFactors) {
+            TextView tvWifiSsid = new TextView(this);
+            tvWifiSsid.setText(rec.wifiPassed ? "Wi-Fi nơi làm việc" : "Ngoại tuyến");
+            tvWifiSsid.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            tvWifiSsid.setTextSize(11f);
+            tvWifiSsid.setPadding(12, 0, 0, 0);
+            factorRow.addView(tvWifiSsid);
+        }
 
         card.addView(factorRow);
         return card;

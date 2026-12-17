@@ -38,6 +38,8 @@ public class SecureSessionManager {
     private static final String KEY_ACTIVE_BRANCH_ID = "active_branch_id";
     private static final String KEY_ACTIVE_CHECK_IN = "active_check_in_at";
     private static final String KEY_HEARTBEAT_ENABLED = "active_heartbeat_enabled";
+    private static final String KEY_ACTIVE_SESSION_STATUS = "active_session_status";
+    private static final String KEY_BREAK_STARTED_AT_MS = "active_break_started_at_ms";
 
     private final SharedPreferences prefs;
     private final Gson gson = new Gson();
@@ -215,11 +217,38 @@ public class SecureSessionManager {
                 .putString(KEY_ACTIVE_CLIENT_SESSION_ID, clientSessionId)
                 .putString(KEY_ACTIVE_BRANCH_ID, branchId)
                 .putBoolean(KEY_HEARTBEAT_ENABLED, heartbeatEnabled)
+                .putString(KEY_ACTIVE_SESSION_STATUS, "PRESENT")
+                .remove(KEY_BREAK_STARTED_AT_MS)
                 .apply();
     }
 
     public void updateServerSessionId(String sessionId) {
         prefs.edit().putString(KEY_ACTIVE_SESSION_ID, sessionId).apply();
+    }
+
+    public void updateActiveSessionStatus(String status) {
+        if (status == null || status.trim().isEmpty()) return;
+        SharedPreferences.Editor ed = prefs.edit().putString(KEY_ACTIVE_SESSION_STATUS, status);
+        if (!"ON_BREAK".equals(status)) {
+            ed.remove(KEY_BREAK_STARTED_AT_MS);
+        }
+        ed.apply();
+    }
+
+    public String getActiveSessionStatus() {
+        return prefs.getString(KEY_ACTIVE_SESSION_STATUS, "PRESENT");
+    }
+
+    public void setBreakStartedAtMs(long startedAtMs) {
+        if (startedAtMs <= 0L) {
+            prefs.edit().remove(KEY_BREAK_STARTED_AT_MS).apply();
+        } else {
+            prefs.edit().putLong(KEY_BREAK_STARTED_AT_MS, startedAtMs).apply();
+        }
+    }
+
+    public long getBreakStartedAtMs() {
+        return prefs.getLong(KEY_BREAK_STARTED_AT_MS, 0L);
     }
 
     public void clearActiveShiftSession() {
@@ -229,6 +258,8 @@ public class SecureSessionManager {
                 .remove(KEY_ACTIVE_CLIENT_SESSION_ID)
                 .remove(KEY_ACTIVE_BRANCH_ID)
                 .remove(KEY_HEARTBEAT_ENABLED)
+                .remove(KEY_ACTIVE_SESSION_STATUS)
+                .remove(KEY_BREAK_STARTED_AT_MS)
                 .apply();
     }
 

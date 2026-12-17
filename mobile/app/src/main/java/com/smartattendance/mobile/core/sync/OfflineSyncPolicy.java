@@ -23,6 +23,21 @@ public class OfflineSyncPolicy {
         return "FAILED";
     }
 
+    // Implements: BR-005 / 2.25 — separate immediate 4xx rejections from dead-letter sync failures.
+    public static String resolveNextStatus(
+            boolean isSuccessful, int httpCode, int nextRetryCount, String errorCode) {
+        String base = resolveNextStatus(isSuccessful, httpCode, nextRetryCount);
+        if (!"FAILED".equals(base)) {
+            return base;
+        }
+        if (httpCode == 400
+                || httpCode == 409
+                || (httpCode == 422 && FACE_MISMATCH.equals(errorCode))) {
+            return "REJECTED";
+        }
+        return "FAILED";
+    }
+
     public static final String FACE_MISMATCH = "FACE_NOT_MATCHED";
 
     static String rejectionReason(int status, String code, String message, String fallback) {

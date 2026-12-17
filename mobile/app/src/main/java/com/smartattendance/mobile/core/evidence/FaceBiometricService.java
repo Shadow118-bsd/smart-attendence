@@ -65,7 +65,7 @@ public final class FaceBiometricService implements AutoCloseable {
 
     // Implements: BR-001. The front preview mirrors the analysis image exactly once.
     enum ScanMode {
-        SESSION_ACTION(false, false), REPLACE(false, true),
+        SESSION_ACTION(false, false), REPLACE(true, true),
         ENROLL(true, true), ATTENDANCE(true, true);
 
         final boolean continuous;
@@ -242,7 +242,7 @@ public final class FaceBiometricService implements AutoCloseable {
                 if (active.continuous) {
                     eyes = EyeHold.classify(left, right);
                 } else {
-                    // Keep the existing eye threshold for session actions and replacements.
+                    // The legacy session-action scan uses the single eye-confidence check.
                     eyes = left != null && right != null && left > 0.6 && right > 0.6
                             ? EyeHold.State.OPEN : EyeHold.State.CLOSED;
                 }

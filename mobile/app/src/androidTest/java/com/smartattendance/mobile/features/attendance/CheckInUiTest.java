@@ -15,11 +15,9 @@ import com.smartattendance.mobile.databinding.ScreenCheckInBinding;
 public final class CheckInUiTest extends Instrumentation {
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
-        checkLegacy = arguments != null && "true".equals(arguments.getString("legacy"));
         start();
     }
 
-    private boolean checkLegacy;
 
     @Override public void onStart() {
         Bundle result = new Bundle();
@@ -79,23 +77,41 @@ public final class CheckInUiTest extends Instrumentation {
             ui.action.performClick();
             require(checkout.isFinishing());
         });
-        if (checkLegacy) {
-            // Opt in only on an isolated emulator with camera and location permissions.
-            for (String mode : new String[]{"TEMP_IN", "TEMP_OUT"}) {
-                waitForIdleSync();
-                Activity other = startActivitySync(new Intent(intent)
-                        .putExtra(FaceVerificationActivity.EXTRA_MODE, mode));
-                waitForIdleSync();
-                runOnMainSync(() -> {
-                    require(other.findViewById(R.id.btnConfirmVerify).isShown());
-                    require(other.findViewById(R.id.btnConfirmVerify).isEnabled());
-                    require(other.findViewById(R.id.overlay) == null);
-                    other.finish();
-                });
-            }
+        for (var mode : new AttendanceScanMode[]{AttendanceScanMode.TEMP_OUT, AttendanceScanMode.TEMP_IN}) {
+            waitForIdleSync();
+            Activity other = startActivitySync(new Intent(intent)
+                    .putExtra(FaceVerificationActivity.EXTRA_MODE, mode.name()));
+            waitForIdleSync();
+            runOnMainSync(() -> {
+                var ui = ScreenCheckInBinding.bind(((android.view.ViewGroup)
+                        other.findViewById(android.R.id.content)).getChildAt(0));
+                boolean out = mode == AttendanceScanMode.TEMP_OUT;
+                require(other.getString(out ? R.string.temp_out_title : R.string.temp_in_title)
+                        .contentEquals(ui.title.getText()));
+                require(other.getString(out ? R.string.temp_reason : R.string.temp_session)
+                        .contentEquals(out ? ui.hint.getText() : ui.instruction.getText()));
+                require(ui.factors.isShown() == !out);
+                require(other.findViewById(R.id.btnConfirmVerify) == null);
+                require(ui.preview.getPreviewStreamState().getValue()
+                        != androidx.camera.view.PreviewView.StreamState.STREAMING);
+                other.finish();
+            });
         }
-        result.putString("stream", "PASS: checkout deduplication, offline/server IDs, review, SFace 4 frames, offline rejection, retry hints, shift required, directions, eye progress, restart, exit"
-                + ", CHECK_OUT requires session" + (checkLegacy ? ", manual TEMP_IN, TEMP_OUT" : ""));
+        Activity enrollment = startActivitySync(new Intent(getTargetContext(), FaceEnrollmentActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        waitForIdleSync();
+        runOnMainSync(() -> {
+            var ui = ScreenCheckInBinding.bind(((android.view.ViewGroup)
+                    enrollment.findViewById(android.R.id.content)).getChildAt(0));
+            require(enrollment.getString(R.string.face_pa4_title).contentEquals(ui.title.getText()));
+            require(ui.enrollmentMessage.isShown());
+            require(!ui.factors.isShown() && !ui.camera.isShown());
+            require(ui.preview.getPreviewStreamState().getValue()
+                    != androidx.camera.view.PreviewView.StreamState.STREAMING);
+            enrollment.finish();
+        });
+        result.putString("stream", "PASS: enrollment PA4 without camera for signed-out users, shared scan UI, TEMP_OUT reason, TEMP_IN session, factors, "
+                + "offline ordering, deduplication, SFace 4 frames, retry, eye progress, exit");
         finish(Activity.RESULT_OK, result);
     }
 
@@ -134,12 +150,30 @@ public final class CheckInUiTest extends Instrumentation {
             }
             require(db.dao().checkoutsSentForReview().size() == 2);
             require(!queue.pending(owner, null, "local"));
+            require(enqueueTemporary(queue, owner, "TEMP_OUT"));
+            require(!enqueueTemporary(queue, owner, "TEMP_OUT"));
+            require(enqueueTemporary(queue, owner, "TEMP_IN"));
+            require(!enqueueTemporary(queue, owner, "TEMP_IN"));
+            require("TEMP_IN".equals(queue.latest(owner, null, "local", false)));
+            require(queue.latest(owner, null, "other", false) == null);
         } catch (Exception failure) {
             throw new AssertionError(failure);
         } finally {
             pool.shutdownNow();
             db.close();
         }
+    }
+
+    private boolean enqueueTemporary(CheckoutQueue queue, String owner, String action) throws Exception {
+        String id = java.util.UUID.randomUUID().toString();
+        String time = "TEMP_OUT".equals(action) ? "2026-12-17T08:01:00Z" : "2026-12-17T08:02:00Z";
+        var record = new com.smartattendance.mobile.core.local.AttendanceRecordEntity(
+                id, "local", "active", action, time, "", "", true, true, true);
+        String payload = owner + "|" + com.smartattendance.mobile.core.security.QueueCipher.seal(
+                getTargetContext(), id, "{}");
+        var event = new com.smartattendance.mobile.core.local.PendingEventEntity(
+                id, "local", action, payload, time, "PENDING", 0);
+        return queue.saveTemporary(owner, null, record, event, () -> "PRESENT");
     }
 
     private boolean enqueueTestCheckout(CheckoutQueue queue, String owner,

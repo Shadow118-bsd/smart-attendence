@@ -169,24 +169,14 @@ public class SyncWorker extends Worker {
                                 break;
                             }
                         case "TEMP_OUT":
-                            {
-                                Slice2Api.SessionActionRequest req =
-                                        gson.fromJson(
-                                                payload, Slice2Api.SessionActionRequest.class);
-                                Response<ApiEnvelope<Slice2Api.SessionStatusData>> res =
-                                        api.tempOut(req).execute();
-                                result = res;
-                                code = res.code();
-                                ok = res.isSuccessful();
-                                break;
-                            }
                         case "TEMP_IN":
                             {
                                 Slice2Api.SessionActionRequest req =
-                                        gson.fromJson(
-                                                payload, Slice2Api.SessionActionRequest.class);
+                                        gson.fromJson(payload, Slice2Api.SessionActionRequest.class);
+                                requestedSession = req.sessionId;
                                 Response<ApiEnvelope<Slice2Api.SessionStatusData>> res =
-                                        api.tempIn(req).execute();
+                                        ("TEMP_OUT".equals(event.eventType) ? api.tempOut(req) : api.tempIn(req))
+                                                .execute();
                                 result = res;
                                 code = res.code();
                                 ok = res.isSuccessful();
@@ -219,12 +209,15 @@ public class SyncWorker extends Worker {
                                     && "live".equals(body.meta.get("mode"));
                     if (!ok) rejection = "Cần kết nối backend sinh trắc thật.";
                 }
+                String errorCode = null;
                 if (result != null && result.errorBody() != null) {
                     try (var body = result.errorBody()) {
                         var error = gson.fromJson(body.charStream(), ApiEnvelope.class);
-                        if (error != null && error.error != null)
+                        if (error != null && error.error != null) {
+                            errorCode = error.error.code;
                             rejection = OfflineSyncPolicy.rejectionReason(code, error.error.code,
                                     error.error.message, rejection);
+                        }
                     } catch (RuntimeException ignored) {
                     }
                 }
@@ -234,8 +227,38 @@ public class SyncWorker extends Worker {
                     ok = CheckoutPolicy.accepts(checkout.outcome, requestedSession, checkout.sessionId);
                     if (!ok) rejection = "Máy chủ chưa xác nhận đúng phiên ra ca.";
                 }
+                if (ok && ("TEMP_OUT".equals(event.eventType) || "TEMP_IN".equals(event.eventType))) {
+                    var receipt = (Slice2Api.SessionStatusData) ((ApiEnvelope<?>) result.body()).data;
+                    ok = CheckoutPolicy.acceptsTemporary(event.eventType, requestedSession,
+                            event.clientSessionId, receipt.sessionId, receipt.clientSessionId,
+                            receipt.outcome, receipt.status);
+                    if (!ok) rejection = "Máy chủ chưa xác nhận đúng lượt ra ngoài hoặc quay lại.";
+                }
+                if (ok && owner.equals(sessionManager.queueOwner()) && result != null && result.body() != null) {
+                    Object bodyData = ((ApiEnvelope<?>) result.body()).data;
+                    String syncedStatus = null;
+                    if (bodyData instanceof Slice2Api.CheckInData) {
+                        var data = (Slice2Api.CheckInData) bodyData;
+                        if (CheckoutPolicy.same(data.sessionId, event.clientSessionId,
+                                sessionManager.getActiveSessionId(), sessionManager.getActiveClientSessionId()))
+                            syncedStatus = data.status;
+                    } else if (bodyData instanceof Slice2Api.SessionStatusData) {
+                        var data = (Slice2Api.SessionStatusData) bodyData;
+                        if (CheckoutPolicy.same(data.sessionId, event.clientSessionId,
+                                sessionManager.getActiveSessionId(), sessionManager.getActiveClientSessionId()))
+                            syncedStatus = data.status;
+                    }
+                    if (syncedStatus != null && !syncedStatus.isEmpty() && !"CHECK_OUT".equals(event.eventType)) {
+                        sessionManager.updateActiveSessionStatus(syncedStatus);
+                        if ("BREAK_START".equals(event.eventType) && sessionManager.getBreakStartedAtMs() <= 0L) {
+                            sessionManager.setBreakStartedAtMs(System.currentTimeMillis());
+                        } else if ("BREAK_END".equals(event.eventType)) {
+                            sessionManager.setBreakStartedAtMs(0L);
+                        }
+                    }
+                }
                 int nextRetry = ok ? event.retryCount : event.retryCount + 1;
-                String nextStatus = OfflineSyncPolicy.resolveNextStatus(ok, code, nextRetry);
+                String nextStatus = OfflineSyncPolicy.resolveNextStatus(ok, code, nextRetry, errorCode);
                 if (ok && checkout != null && "PENDING_REVIEW".equals(checkout.outcome)) {
                     nextStatus = "PENDING_REVIEW";
                 }
@@ -243,7 +266,8 @@ public class SyncWorker extends Worker {
                 event.retryCount = nextRetry;
                 if (!"PENDING".equals(nextStatus)) event.payloadJson = ok ? "" : rejection;
                 boolean rejectedCheckIn =
-                        "FAILED".equals(nextStatus) && "CHECK_IN".equals(event.eventType);
+                        ("FAILED".equals(nextStatus) || "REJECTED".equals(nextStatus))
+                                && "CHECK_IN".equals(event.eventType);
                 // PENDING_REVIEW applies only to an already auto-closed session (TC-010).
                 if (owner.equals(sessionManager.queueOwner())
                         && (rejectedCheckIn || (ok && checkout != null))

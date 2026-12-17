@@ -63,7 +63,7 @@ public class CheckInScanTest {
         assertTrue(enroll.continuous);
         assertEquals(-15f, enroll.yaw(15), 0f);
         var replace = FaceBiometricService.ScanMode.REPLACE;
-        assertFalse(replace.continuous);
+        assertTrue(replace.continuous);
         assertEquals(-15f, replace.yaw(15), 0f);
     }
 }

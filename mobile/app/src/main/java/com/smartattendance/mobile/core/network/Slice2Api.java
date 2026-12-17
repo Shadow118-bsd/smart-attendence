@@ -114,7 +114,7 @@ public interface Slice2Api {
     }
 
     class ActiveSession {
-        public String sessionId, clientSessionId, branchId, checkInAt;
+        public String sessionId, clientSessionId, branchId, status, breakPolicy, checkInAt;
     }
 
     @GET("attendance/active-session")
@@ -129,6 +129,7 @@ public interface Slice2Api {
     }
 
     class SessionStatusData {
+        public String clientSessionId;
         public String outcome;
         public String sessionId;
         public String status;

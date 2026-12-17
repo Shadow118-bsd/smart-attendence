@@ -5,6 +5,15 @@ final class CheckInFlow {
     private enum Phase { IDLE, CHECKING, SCANNING, SUBMITTED }
     private Phase phase = Phase.IDLE;
     private int generation;
+    private final AttendanceScanMode mode;
+
+    CheckInFlow() {
+        this(AttendanceScanMode.CHECK_IN);
+    }
+
+    CheckInFlow(AttendanceScanMode mode) {
+        this.mode = mode;
+    }
 
     boolean canRestart() { return phase == Phase.IDLE; }
 
@@ -19,7 +28,7 @@ final class CheckInFlow {
     boolean submitted() { return phase == Phase.SUBMITTED; }
 
     boolean start(int token, boolean ready, boolean wifi, boolean gps) {
-        if (!checking(token) || !ready || !wifi || !gps) return false;
+        if (!checking(token) || !ready || (mode.needsLocation() && (!wifi || !gps))) return false;
         phase = Phase.SCANNING;
         return true;
     }

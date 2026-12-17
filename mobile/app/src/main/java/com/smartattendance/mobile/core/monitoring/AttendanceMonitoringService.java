@@ -29,7 +29,8 @@ import com.smartattendance.mobile.core.security.SecureSessionManager;
 import com.smartattendance.mobile.core.sync.OfflineSyncPolicy;
 import com.smartattendance.mobile.features.shifts.HomeActivity;
 
-import java.time.OffsetDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -123,7 +124,7 @@ public class AttendanceMonitoringService extends Service {
             }
 
             String eventId = UUID.randomUUID().toString();
-            String ts = OffsetDateTime.now().toString();
+            String ts = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString();
             Slice2Api.HeartbeatRequest req = new Slice2Api.HeartbeatRequest(
                     eventId, sessionId, clientSessionId, ts, insideBranch
             );

@@ -37,7 +37,9 @@ final class AttendanceScanScreen implements DefaultLifecycleObserver {
     private final FaceVerificationActivity host;
     private final ScreenCheckInBinding ui;
     private final CheckInGuidance instructions;
-    private final CheckInFlow flow = new CheckInFlow();
+    private final CheckInFlow flow;
+    private final AttendanceScanMode mode;
+    private final String reason;
     private final SecureSessionManager session;
     private final FaceBiometricService face;
     private final WifiBssidService wifi;
@@ -46,13 +48,16 @@ final class AttendanceScanScreen implements DefaultLifecycleObserver {
     private final String owner;
     private final Slice1Api.BranchDto branch;
     private final WorkShiftEntity shift;
-    private final CheckOutSession checkout;
+    private final CheckOutSession selected;
     private ProcessCameraProvider provider;
     private Preview preview;
     private ImageAnalysis analysis;
     private boolean resumed, pendingStart, wifiPassed, gpsPassed;
 
-    AttendanceScanScreen(FaceVerificationActivity host, boolean checkingOut) {
+    AttendanceScanScreen(FaceVerificationActivity host, AttendanceScanMode mode) {
+        this.mode = mode;
+        flow = new CheckInFlow(mode);
+        reason = host.getIntent().getStringExtra(FaceVerificationActivity.EXTRA_REASON);
         this.host = host;
         ui = ScreenCheckInBinding.inflate(host.getLayoutInflater());
         instructions = new CheckInGuidance(ui);
@@ -63,14 +68,23 @@ final class AttendanceScanScreen implements DefaultLifecycleObserver {
                 .setAppearanceLightStatusBars(false);
         session = new SecureSessionManager(host);
         owner = session.queueOwner();
-        if (checkingOut) {
-            checkout = CheckOutSession.current(session);
+        if (mode != AttendanceScanMode.CHECK_IN) {
+            selected = CheckOutSession.current(session);
             shift = null;
-            branch = session.resolveBranch(checkout.branchId());
-            ui.title.setText(R.string.co_title);
-            ui.label.setText(R.string.co_time);
+            branch = mode.needsLocation() ? session.resolveBranch(selected.branchId()) : null;
+            if (mode == AttendanceScanMode.TEMP_OUT) {
+                ui.title.setText(R.string.temp_out_title);
+                ui.label.setText(R.string.temp_out_time);
+                ui.factors.setVisibility(View.GONE);
+            } else if (mode == AttendanceScanMode.TEMP_IN) {
+                ui.title.setText(R.string.temp_in_title);
+                ui.label.setText(R.string.temp_in_time);
+            } else {
+                ui.title.setText(R.string.co_title);
+                ui.label.setText(R.string.co_time);
+            }
         } else {
-            checkout = null;
+            selected = null;
             shift = host.checkInShift();
             branch = shift == null ? null : session.resolveBranch(shift.branchId);
         }
@@ -93,10 +107,17 @@ final class AttendanceScanScreen implements DefaultLifecycleObserver {
         if (!eligible()) return;
         Runnable begin = () -> {
             if (permitted()) scheduleStart();
+            else if (!mode.needsLocation()) request.launch(new String[]{Manifest.permission.CAMERA});
             else request.launch(new String[]{Manifest.permission.CAMERA,
                 Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION});
         };
-        if (checkout == null) begin.run();
+        if (mode.temporary()) {
+            repository.checkTemporary(pending -> {
+                if (host.isFinishing() || host.isDestroyed()) return;
+                if (mode.allows(session.getActiveSessionStatus(), pending)) begin.run();
+                else error(R.string.temp_session, R.string.temp_unavailable, false);
+            });
+        } else if (selected == null) begin.run();
         else repository.checkCheckout(state -> {
             if (host.isFinishing() || host.isDestroyed()) return;
             if (state == AttendanceRepository.CheckoutState.READY) begin.run();
@@ -108,12 +129,13 @@ final class AttendanceScanScreen implements DefaultLifecycleObserver {
 
     private boolean permitted() {
         return host.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                && host.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-                    == PackageManager.PERMISSION_GRANTED;
+                && (!mode.needsLocation() || host.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED);
     }
 
     private void permissionError() {
-        error(R.string.ci_access, R.string.ci_permission, false);
+        if (mode.needsLocation()) error(R.string.ci_access, R.string.ci_permission, false);
+        else error(R.string.temp_camera, R.string.temp_permission, false);
         ui.action.setText(R.string.ci_settings);
         ui.action.setOnClickListener(v -> {
             pendingStart = true;
@@ -127,10 +149,12 @@ final class AttendanceScanScreen implements DefaultLifecycleObserver {
     }
 
     private boolean eligible(java.time.Instant at) {
-        if (checkout != null) {
-            if (!checkout.matches(CheckOutSession.current(session)))
-                error(R.string.co_session, R.string.ci_session, false);
-            else if (branch == null || !checkout.branchId().equals(branch.id))
+        if (selected != null) {
+            if (!mode.validReason(reason))
+                error(R.string.ci_failed, R.string.temp_reason, false);
+            else if (!selected.matches(CheckOutSession.current(session)))
+                error(mode.temporary() ? R.string.temp_session : R.string.co_session, R.string.ci_session, false);
+            else if (mode.needsLocation() && (branch == null || !selected.branchId().equals(branch.id)))
                 error(R.string.co_branch, R.string.ci_session, false);
             else if (owner == null || !owner.equals(session.queueOwner()))
                 error(R.string.ci_device, R.string.ci_login, false);
@@ -206,7 +230,8 @@ final class AttendanceScanScreen implements DefaultLifecycleObserver {
         ui.action.setOnClickListener(v -> host.finish());
         pill(ui.wifi, R.string.ci_wifi, null);
         pill(ui.gps, R.string.ci_location, null);
-        instructions.guide(host.getString(R.string.ci_setup), host.getString(R.string.ci_check), false);
+        instructions.guide(host.getString(R.string.ci_setup),
+                host.getString(mode.needsLocation() ? R.string.ci_check : R.string.temp_check), false);
         var future = ProcessCameraProvider.getInstance(host);
         future.addListener(() -> {
             if (!visible() || !flow.checking(token)) return;
@@ -221,6 +246,7 @@ final class AttendanceScanScreen implements DefaultLifecycleObserver {
                 error(R.string.ci_camera, R.string.ci_again, true);
             }
         }, ContextCompat.getMainExecutor(host));
+        if (!mode.needsLocation()) return;
         location.getCurrentLocation(loc -> host.runOnUiThread(() -> {
             if (!visible() || !flow.checking(token)) return;
             if (checkFactors(loc)) startIfReady(token);
@@ -276,6 +302,10 @@ final class AttendanceScanScreen implements DefaultLifecycleObserver {
                     }
                     releasePreview();
                     ui.eyes.setVisibility(View.GONE);
+                    if (!mode.needsLocation()) {
+                        if (eligible(sample.capturedAt) && flow.submit(token)) send(token, null, sample);
+                        return;
+                    }
                     instructions.guide(host.getString(R.string.ci_check), "", false);
                     location.getCurrentLocation(loc -> host.runOnUiThread(() -> {
                         if (!visible() || !flow.scanning(token) || !eligible(sample.capturedAt)
@@ -360,23 +390,40 @@ final class AttendanceScanScreen implements DefaultLifecycleObserver {
             private void receipt(int pendingTitle, String pendingMessage) {
                 host.runOnUiThread(() -> {
                     if (host.isFinishing() || host.isDestroyed()) return;
-                    boolean checkingOut = checkout != null;
+                    if (mode.temporary() && (!owner.equals(session.queueOwner())
+                            || !selected.matches(CheckOutSession.current(session)))) {
+                        showRejection(host.getString(R.string.temp_unavailable), false);
+                        return;
+                    }
+                    boolean checkingOut = mode == AttendanceScanMode.CHECK_OUT;
                     ui.symbol.setTextColor(host.getColor(R.color.primary));
-                    if (checkingOut) host.setResult(android.app.Activity.RESULT_OK);
+                    if (selected != null) host.setResult(android.app.Activity.RESULT_OK);
                     ui.spinner.setVisibility(View.GONE);
                     ui.symbol.setText(pendingTitle != 0 ? "◷" : "✓");
                     ui.back.setVisibility(View.VISIBLE);
                     ui.action.setVisibility(View.VISIBLE);
-                    ui.action.setText(R.string.ci_done);
+                    ui.action.setText(mode.temporary() ? R.string.temp_done : R.string.ci_done);
                     ui.action.setOnClickListener(v -> host.finish());
                     if (pendingTitle != 0) {
                         instructions.guide(host.getString(pendingTitle), pendingMessage, false);
                         return;
                     }
-                    ui.title.setText(checkingOut ? R.string.co_receipt : R.string.ci_receipt);
+                    if (!mode.temporary()) ui.title.setText(checkingOut ? R.string.co_receipt : R.string.ci_receipt);
                     ui.ticket.setVisibility(View.VISIBLE);
                     ui.time.setText(DateTimeFormatter.ofPattern("HH:mm")
                             .withZone(ZoneId.systemDefault()).format(sample.capturedAt));
+                    if (mode == AttendanceScanMode.TEMP_OUT) {
+                        ui.details.setText(host.getString(R.string.temp_out_detail, reason));
+                        instructions.guide(host.getString(R.string.temp_out_success),
+                                host.getString(R.string.temp_return_hint), false);
+                        return;
+                    }
+                    if (mode == AttendanceScanMode.TEMP_IN) {
+                        ui.details.setText(branch.name);
+                        instructions.guide(host.getString(R.string.temp_in_success),
+                                host.getString(R.string.temp_in_detail, branch.name), false);
+                        return;
+                    }
                     ui.details.setText(checkingOut ? branch.name
                             : host.getString(R.string.ci_details, shift.title, branch.name));
                     instructions.guide(host.getString(checkingOut ? R.string.co_success : R.string.ci_success),
@@ -384,9 +431,9 @@ final class AttendanceScanScreen implements DefaultLifecycleObserver {
                 });
             }
         };
-        if (checkout != null) {
-            repository.performSessionAction(FaceVerificationActivity.MODE_CHECK_OUT,
-                    host.getIntent().getStringExtra(FaceVerificationActivity.EXTRA_REASON), sample, loc, callback);
+        if (selected != null) {
+            repository.performSessionAction(mode.name(), mode == AttendanceScanMode.TEMP_IN ? null : reason,
+                    sample, loc, selected, owner, callback);
         } else {
             repository.checkIn(shift, loc, sample, null, callback);
         }

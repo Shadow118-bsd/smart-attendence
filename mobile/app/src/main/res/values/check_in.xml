@@ -61,4 +61,22 @@
     <string name="ci_recorded">Đã ghi nhận giờ vào ca của bạn.</string>
     <string name="ci_time">Giờ vào ca</string>
     <string name="ci_details">%1$s\n%2$s</string>
+    <string name="temp_out_title">Xác thực ra ngoài</string>
+    <string name="temp_in_title">Xác thực quay lại</string>
+    <string name="temp_session">Phiên làm việc không còn phù hợp</string>
+    <string name="temp_reason">Vui lòng nhập lý do ra ngoài (tối đa 500 ký tự).</string>
+    <string name="temp_camera">Cần quyền camera</string>
+    <string name="temp_permission">Cho phép dùng camera trong cài đặt ứng dụng.</string>
+    <string name="temp_check">Đang kiểm tra thiết bị và phiên làm việc…</string>
+    <string name="temp_out_time">Giờ ra ngoài</string>
+    <string name="temp_in_time">Giờ quay lại</string>
+    <string name="temp_out_success">Đã ghi nhận ra ngoài tạm thời</string>
+    <string name="temp_in_success">Đã ghi nhận quay lại</string>
+    <string name="temp_out_detail">Lý do: %1$s</string>
+    <string name="temp_return_hint">Khi trở về, hãy chọn “Báo đã quay lại nơi làm việc”.</string>
+    <string name="temp_in_detail">Bạn đã quay lại chi nhánh %1$s.</string>
+    <string name="temp_done">Hoàn tất</string>
+    <string name="temp_out_pending">Đã lưu lượt ra ngoài. Chờ máy chủ xác nhận.</string>
+    <string name="temp_in_pending">Đã lưu lượt quay lại. Chờ máy chủ xác nhận.</string>
+    <string name="temp_unavailable">Chưa xác định được trạng thái phiên. Vui lòng kiểm tra lại.</string>
 </resources>

@@ -207,6 +207,45 @@ class M3PostgresTest {
     }
 
     @Test
+    void temporaryScansBindReasonBranchAndFreshEvidenceToSameSession() throws Exception {
+        enroll(1f, 0f, 200);
+        UUID client = UUID.randomUUID();
+        send("/attendance/check-in", null, action("CHECK_IN", client, branch, now, 1f, 0f), 200);
+        var out = action("TEMP_OUT", client, branch, now.plusSeconds(1), 1f, 0f);
+        out.keySet().removeAll(List.of("branchId", "workShiftId", "location", "wifi"));
+        out.put("reason", "  ");
+        assertCode(send("/attendance/temp-out", null, out, 400), "INVALID_REQUEST");
+        out.put("reason", "Delivery");
+        var departure = data(send("/attendance/temp-out", null, out, 200));
+        assertThat(departure.path("status").asText()).isEqualTo("TEMPORARILY_AWAY");
+        assertThat(departure.path("clientSessionId").asText()).isEqualTo(client.toString());
+        assertThat(data(send("/attendance/temp-out", null, out, 200)).path("idempotentReplay").asBoolean()).isTrue();
+
+        var time = now.plusSeconds(2);
+        String path = "/attendance/temp-in";
+        assertCode(send(path, null, action("TEMP_IN", client, UUID.randomUUID(), time, 1f, 0f), 403),
+                "BRANCH_MISMATCH");
+        var back = action("TEMP_IN", client, branch, time, 1f, 0f);
+        back.keySet().removeAll(List.of("branchId", "workShiftId"));
+        Object wifi = back.put("wifi", Map.of("bssid", "aa:11:22:33:44:66"));
+        assertCode(send(path, null, back, 422), "UNAPPROVED_WIFI_BSSID");
+        back.put("wifi", wifi);
+        Object gps = back.put("location", Map.of("latitude", 10.8, "longitude", 106.7, "isMock", true));
+        assertCode(send(path, null, back, 422), "MOCK_LOCATION_REJECTED");
+        back.put("location", Map.of("latitude", 12.0, "longitude", 106.7, "isMock", false));
+        assertCode(send(path, null, back, 422), "OUTSIDE_GEOFENCE");
+        back.put("location", gps);
+        var used = ((FaceEvidence) out.get("face")).captureId();
+        Object fresh = back.put("face", face("TEMP_IN", (UUID) back.get("eventId"), time, 1f, 0f, used));
+        assertCode(send(path, null, back, 409), "CAPTURE_ALREADY_USED");
+        back.put("face", fresh);
+        var receipt = data(send(path, null, back, 200));
+        assertThat(receipt.path("status").asText()).isEqualTo("PRESENT");
+        assertThat(receipt.path("sessionId")).isEqualTo(departure.path("sessionId"));
+        assertThat(count("attendance_events")).isEqualTo(3);
+    }
+
+    @Test
     void replacementDeviceKeepsProfileAndOldDeviceLosesAccess() throws Exception {
         UUID key = UUID.randomUUID();
         var body = Map.of("face", face("ENROLL", key, now, 1, 0, UUID.randomUUID()));

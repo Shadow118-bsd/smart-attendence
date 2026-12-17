@@ -25,4 +25,27 @@
     <string name="face_enroll_align">Đặt mặt giữa khung và nhìn thẳng. Khi bạn giữ yên, ứng dụng sẽ tự bắt đầu từ bước 1.</string>
     <string name="face_enroll_help">Chọn nền trống, đủ sáng. Giữ máy ngang mắt và chỉ quay đầu nhẹ theo mũi tên.</string>
     <string name="face_enroll_steady">Giữ điện thoại cố định. Làm theo hướng dẫn phía trên.</string>
+    <string name="face_pa4_title">Đăng ký khuôn mặt</string>
+    <string name="face_pa4_replace_title">Đăng ký lại khuôn mặt</string>
+    <string name="face_pa4_prepare">Chuẩn bị quét</string>
+    <string name="face_pa4_approved">Quản lý đã phê duyệt. Mẫu hiện tại chỉ được thay khi lưu mẫu mới thành công.</string>
+    <string name="face_pa4_start">Bắt đầu quét</string>
+    <string name="face_pa4_camera_required">Cần quyền camera</string>
+    <string name="face_pa4_camera_help">Cho phép dùng camera trong cài đặt ứng dụng để quét khuôn mặt.</string>
+    <string name="face_pa4_check_again">Kiểm tra lại</string>
+    <string name="face_pa4_needs_approval">Cần quản lý phê duyệt đăng ký lại</string>
+    <string name="face_pa4_status_error">Chưa xác nhận được hồ sơ</string>
+    <string name="face_pa4_check_connection">Kiểm tra kết nối rồi thử lại.</string>
+    <string name="face_pa4_cancelled">Đã hủy quét</string>
+    <string name="face_pa4_preserved">Hồ sơ hiện tại và quyền đã duyệt được giữ lại.</string>
+    <string name="face_pa4_saving">Đang lưu khuôn mặt…</string>
+    <string name="face_pa4_enrolled">Đăng ký khuôn mặt thành công</string>
+    <string name="face_pa4_replaced">Đăng ký lại khuôn mặt thành công</string>
+    <string name="face_pa4_replaced_detail">Mẫu khuôn mặt mới đã được cập nhật.</string>
+    <string name="face_pa4_save_error_detail">Kiểm tra lại hồ sơ trước khi quét mẫu mới.</string>
+    <string name="face_pa4_save_error">Chưa lưu được khuôn mặt</string>
+    <string name="face_pa4_pending">Chờ máy chủ xác nhận</string>
+    <string name="face_pa4_pending_detail">Mẫu đã được mã hóa và lưu trên thiết bị. Gửi lại khi có kết nối.</string>
+    <string name="face_pa4_retry_send">Gửi lại</string>
+    <string name="face_pa4_retrying">Đang gửi lại mẫu…</string>
 </resources>
