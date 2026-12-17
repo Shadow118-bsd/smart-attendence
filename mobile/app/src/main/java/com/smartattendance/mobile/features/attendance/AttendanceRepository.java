@@ -126,8 +126,13 @@ public class AttendanceRepository {
             FaceBiometricService.FaceAnalysisResult face,
             String tempPhotoPath,
             ActionCallback callback) {
-        String branchId = shift != null ? shift.branchId : null;
-        Slice1Api.BranchDto branch = sessionManager.resolveBranch(branchId);
+        String rejection = CheckInWindow.rejection(appContext, shift, face == null ? null : face.capturedAt);
+        if (rejection != null) {
+            FaceBiometricService.deleteTempPhoto(tempPhotoPath);
+            callback.onError(rejection);
+            return;
+        }
+        Slice1Api.BranchDto branch = sessionManager.resolveBranch(shift.branchId);
         WifiBssidService.WifiSnapshot wifi = wifiService.collectWifiSnapshot();
 
         MultiBranchAttendanceVerifier.VerificationResult verify =
@@ -151,10 +156,9 @@ public class AttendanceRepository {
         String eventId = UUID.randomUUID().toString();
         String clientSessionId = UUID.randomUUID().toString();
         String ts = face.capturedAt.toString();
-        String shiftId = shift != null ? shift.shiftId : "free-shift";
-        boolean heartbeatEnabled = shift == null || shift.heartbeatEnabled;
+        String shiftId = shift.shiftId;
 
-        if (shift == null || !branch.id.equals(shift.branchId)) {
+        if (branch == null || !branch.id.equals(shift.branchId)) {
             callback.onError("Cần chọn ca đã xếp.");
             return;
         }
@@ -174,7 +178,7 @@ public class AttendanceRepository {
         req.wifi = new Slice2Api.Wifi(wifi.bssid);
         req.location = new Slice2Api.Gps(loc.latitude, loc.longitude, loc.isMock);
         saveLocalRecord(eventId, clientSessionId, shiftId, "CHECK_IN", ts, verify);
-        sessionManager.saveActiveShiftSession(null, clientSessionId, branch.id, heartbeatEnabled);
+        sessionManager.saveActiveShiftSession(null, clientSessionId, branch.id, shift.heartbeatEnabled, ts);
 
         submitEvent(eventId, clientSessionId, "CHECK_IN", gson.toJson(req), ts, callback);
     }

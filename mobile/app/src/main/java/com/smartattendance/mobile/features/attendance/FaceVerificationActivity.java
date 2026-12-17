@@ -45,6 +45,33 @@ public class FaceVerificationActivity extends AppCompatActivity {
     public static final String MODE_ENROLL = "ENROLL";
     public static final String MODE_TEMP_OUT = "TEMP_OUT";
 
+    // Implements: FR-004. Carry the selected shift's policy through the camera flow.
+    public static Intent checkInIntent(android.content.Context context, WorkShiftEntity shift) {
+        return new Intent(context, FaceVerificationActivity.class)
+                .putExtra(EXTRA_MODE, MODE_CHECK_IN)
+                .putExtra(EXTRA_SHIFT_ID, shift.shiftId)
+                .putExtra(EXTRA_BRANCH_ID, shift.branchId)
+                .putExtra(EXTRA_SHIFT_TITLE, shift.title)
+                .putExtra("scheduledStartAt", shift.scheduledStartAt)
+                .putExtra("scheduledEndAt", shift.scheduledEndAt)
+                .putExtra("crossesMidnight", shift.crossesMidnight)
+                .putExtra("breakPolicy", shift.breakPolicy)
+                .putExtra("heartbeatEnabled", shift.heartbeatEnabled)
+                .putExtra("shiftStatus", shift.status);
+    }
+
+    WorkShiftEntity checkInShift() {
+        Intent intent = getIntent();
+        String shiftId = intent.getStringExtra(EXTRA_SHIFT_ID);
+        String branchId = intent.getStringExtra(EXTRA_BRANCH_ID);
+        if (android.text.TextUtils.isEmpty(shiftId) || android.text.TextUtils.isEmpty(branchId)
+                || !intent.hasExtra("heartbeatEnabled")) return null;
+        return new WorkShiftEntity(shiftId, branchId, intent.getStringExtra(EXTRA_SHIFT_TITLE),
+                intent.getStringExtra("scheduledStartAt"), intent.getStringExtra("scheduledEndAt"),
+                intent.getBooleanExtra("crossesMidnight", false), intent.getStringExtra("breakPolicy"),
+                intent.getBooleanExtra("heartbeatEnabled", false), intent.getStringExtra("shiftStatus"));
+    }
+
     private ActivityFaceVerificationBinding binding;
     private boolean cameraReady;
 
@@ -77,7 +104,15 @@ public class FaceVerificationActivity extends AppCompatActivity {
         binding.btnBackFace.setOnClickListener(v -> finish());
 
         mode = getIntent().getStringExtra(EXTRA_MODE);
-        if (mode == null) mode = MODE_CHECK_IN;
+        if (mode == null) {
+            String rejection = CheckInWindow.rejection(this, checkInShift(), java.time.Instant.now());
+            if (rejection != null) {
+                Toast.makeText(this, rejection, Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            }
+            mode = MODE_CHECK_IN;
+        }
         String extraTitle = getIntent().getStringExtra(EXTRA_SHIFT_TITLE);
         if (extraTitle != null && !extraTitle.isEmpty()) shiftTitle = extraTitle;
 
@@ -279,21 +314,7 @@ public class FaceVerificationActivity extends AppCompatActivity {
     }
 
     private void submitCheckIn(FaceBiometricService.FaceAnalysisResult faceResult) {
-        String shiftId = getIntent().getStringExtra(EXTRA_SHIFT_ID);
-        String branchId = getIntent().getStringExtra(EXTRA_BRANCH_ID);
-        WorkShiftEntity shift =
-                shiftId != null
-                        ? new WorkShiftEntity(
-                                shiftId,
-                                branchId,
-                                shiftTitle,
-                                "",
-                                "",
-                                false,
-                                "NONE",
-                                true,
-                                "SCHEDULED")
-                        : null;
+        WorkShiftEntity shift = checkInShift();
 
         WifiBssidService.WifiSnapshot wifi = wifiService.collectWifiSnapshot();
         locationService.getCurrentLocation(

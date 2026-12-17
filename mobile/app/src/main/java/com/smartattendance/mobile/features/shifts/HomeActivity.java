@@ -21,6 +21,7 @@ import com.smartattendance.mobile.features.admin.AdminAccessPolicy;
 import com.smartattendance.mobile.features.attendance.AttendanceCorrectionActivity;
 import com.smartattendance.mobile.features.attendance.AttendanceRepository;
 import com.smartattendance.mobile.features.attendance.BreakTempOutActivity;
+import com.smartattendance.mobile.features.attendance.CheckInWindow;
 import com.smartattendance.mobile.features.attendance.FaceVerificationActivity;
 import com.smartattendance.mobile.features.attendance.InOutHistoryActivity;
 import com.smartattendance.mobile.features.manager.ApprovalListActivity;
@@ -30,8 +31,9 @@ import com.smartattendance.mobile.features.notifications.NotificationsActivity;
 import com.smartattendance.mobile.features.payroll.MonthlyTimesheetActivity;
 import com.smartattendance.mobile.features.requests.RequestMenuActivity;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 
@@ -79,7 +81,12 @@ public class HomeActivity extends AppCompatActivity {
     }
 
     private void restoreOpenSession() {
-        if (isCurrentlyCheckedIn()) return;
+        if (isCurrentlyCheckedIn() && CheckInWindow.parse(sessionManager.getActiveCheckInAt()) != null)
+            return;
+        String previousClient = sessionManager.getActiveClientSessionId();
+        String previousSession = sessionManager.getActiveSessionId();
+        String owner = sessionManager.queueOwner();
+        if (owner == null) return;
         ApiClient.createSlice2Api(this, sessionManager, ApiClient.DEFAULT_BASE_URL)
                 .activeSession()
                 .enqueue(
@@ -102,16 +109,21 @@ public class HomeActivity extends AppCompatActivity {
                                             res) {
                                 if (isFinishing()
                                         || isDestroyed()
-                                        || isCurrentlyCheckedIn()
+                                        || !owner.equals(sessionManager.queueOwner())
+                                        || !java.util.Objects.equals(previousClient, sessionManager.getActiveClientSessionId())
+                                        || !java.util.Objects.equals(previousSession, sessionManager.getActiveSessionId())
                                         || !res.isSuccessful()
                                         || res.body() == null) return;
                                 var active = res.body().data;
                                 if (active != null && active.sessionId != null) {
+                                    if (previousClient != null && !previousClient.equals(active.clientSessionId)) return;
+                                    if (previousSession != null && !previousSession.equals(active.sessionId)) return;
                                     sessionManager.saveActiveShiftSession(
                                             active.sessionId,
                                             active.clientSessionId,
                                             active.branchId,
-                                            false);
+                                            isCurrentlyCheckedIn() && sessionManager.isHeartbeatEnabled(),
+                                            active.checkInAt);
                                     updateAttendanceCtaState();
                                 }
                             }
@@ -196,33 +208,14 @@ public class HomeActivity extends AppCompatActivity {
                     if (isCurrentlyCheckedIn()) {
                         performCheckOut();
                     } else {
-                        if (selectedShift != null) {
-                            var opensAt = com.smartattendance.mobile.features.attendance.CheckInWindow
-                                    .opensAt(selectedShift.scheduledStartAt);
-                            if (opensAt != null && java.time.Instant.now().isBefore(opensAt)) {
-                                String time = java.time.format.DateTimeFormatter.ofPattern("HH:mm, dd/MM")
-                                        .withZone(java.time.ZoneId.systemDefault()).format(opensAt);
-                                new androidx.appcompat.app.AlertDialog.Builder(this)
-                                        .setMessage(getString(R.string.ci_opens_at, time))
-                                        .setPositiveButton(android.R.string.ok, null).show();
-                                return;
-                            }
+                        String rejection = CheckInWindow.rejection(this, selectedShift, Instant.now());
+                        if (rejection != null) {
+                            new androidx.appcompat.app.AlertDialog.Builder(this)
+                                    .setMessage(rejection)
+                                    .setPositiveButton(android.R.string.ok, null).show();
+                            return;
                         }
-                        Intent i = new Intent(this, FaceVerificationActivity.class);
-                        i.putExtra(
-                                FaceVerificationActivity.EXTRA_MODE,
-                                FaceVerificationActivity.MODE_CHECK_IN);
-                        if (selectedShift != null) {
-                            i.putExtra(
-                                    FaceVerificationActivity.EXTRA_SHIFT_ID, selectedShift.shiftId);
-                            i.putExtra(
-                                    FaceVerificationActivity.EXTRA_BRANCH_ID,
-                                    selectedShift.branchId);
-                            i.putExtra(
-                                    FaceVerificationActivity.EXTRA_SHIFT_TITLE,
-                                    selectedShift.title);
-                        }
-                        startActivity(i);
+                        startActivity(FaceVerificationActivity.checkInIntent(this, selectedShift));
                     }
                 });
 
@@ -286,12 +279,15 @@ public class HomeActivity extends AppCompatActivity {
             binding.tvShiftStatusPill.setBackgroundResource(R.drawable.bg_pill_success);
             binding.tvShiftStatusPill.setTextColor(
                     ContextCompat.getColor(this, R.color.success_dark));
-            binding.tvCheckInTime.setText(
-                    new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
+            Instant captured = CheckInWindow.parse(sessionManager.getActiveCheckInAt());
+            binding.tvCheckInTime.setText(captured == null ? "--:--"
+                    : DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+                            .withZone(ZoneId.systemDefault()).format(captured));
             binding.btnMainAttendanceAction.setText("Ra ca làm việc (Check-out)");
             binding.btnMainAttendanceAction.setBackgroundTintList(
                     ColorStateList.valueOf(ContextCompat.getColor(this, R.color.warning)));
         } else {
+            binding.tvCheckInTime.setText("--:--");
             binding.tvShiftStatusPill.setText("• Sẵn sàng vào ca");
             binding.tvShiftStatusPill.setBackgroundResource(R.drawable.bg_pill_teal);
             binding.tvShiftStatusPill.setTextColor(ContextCompat.getColor(this, R.color.primary));

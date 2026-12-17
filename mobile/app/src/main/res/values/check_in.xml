@@ -1,5 +1,7 @@
 <resources>
     <string name="ci_opens_at">Bạn có thể vào ca từ %1$s.</string>
+    <string name="ci_invalid_schedule">Giờ ca bị thiếu hoặc không hợp lệ. Hãy kết nối mạng và mở lại trang chủ để cập nhật lịch ca.</string>
+    <string name="ci_shift_ended">Ca đã kết thúc. Hãy chọn ca khác.</string>
     <color name="check_in_surface">#10191B</color>
     <color name="check_in_mint">#99F6E4</color>
     <color name="check_in_alert">#FFCE91</color>

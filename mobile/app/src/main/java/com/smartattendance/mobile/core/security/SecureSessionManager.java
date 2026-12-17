@@ -36,6 +36,7 @@ public class SecureSessionManager {
     private static final String KEY_ACTIVE_SESSION_ID = "active_session_id";
     private static final String KEY_ACTIVE_CLIENT_SESSION_ID = "active_client_session_id";
     private static final String KEY_ACTIVE_BRANCH_ID = "active_branch_id";
+    private static final String KEY_ACTIVE_CHECK_IN = "active_check_in_at";
     private static final String KEY_HEARTBEAT_ENABLED = "active_heartbeat_enabled";
 
     private final SharedPreferences prefs;
@@ -206,8 +207,10 @@ public class SecureSessionManager {
     }
 
     public void saveActiveShiftSession(
-            String sessionId, String clientSessionId, String branchId, boolean heartbeatEnabled) {
+            String sessionId, String clientSessionId, String branchId, boolean heartbeatEnabled,
+            String checkInAt) {
         prefs.edit()
+                .putString(KEY_ACTIVE_CHECK_IN, checkInAt)
                 .putString(KEY_ACTIVE_SESSION_ID, sessionId)
                 .putString(KEY_ACTIVE_CLIENT_SESSION_ID, clientSessionId)
                 .putString(KEY_ACTIVE_BRANCH_ID, branchId)
@@ -221,6 +224,7 @@ public class SecureSessionManager {
 
     public void clearActiveShiftSession() {
         prefs.edit()
+                .remove(KEY_ACTIVE_CHECK_IN)
                 .remove(KEY_ACTIVE_SESSION_ID)
                 .remove(KEY_ACTIVE_CLIENT_SESSION_ID)
                 .remove(KEY_ACTIVE_BRANCH_ID)
@@ -230,6 +234,10 @@ public class SecureSessionManager {
 
     public String getActiveSessionId() {
         return prefs.getString(KEY_ACTIVE_SESSION_ID, null);
+    }
+
+    public String getActiveCheckInAt() {
+        return prefs.getString(KEY_ACTIVE_CHECK_IN, null);
     }
 
     public String getActiveClientSessionId() {

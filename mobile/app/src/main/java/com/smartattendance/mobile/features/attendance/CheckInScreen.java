@@ -1,7 +1,5 @@
 package com.smartattendance.mobile.features.attendance;
 
-import static com.smartattendance.mobile.features.attendance.FaceVerificationActivity.*;
-
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -64,15 +62,8 @@ final class CheckInScreen implements DefaultLifecycleObserver {
                 .setAppearanceLightStatusBars(false);
         session = new SecureSessionManager(host);
         owner = session.queueOwner();
-        Intent intent = host.getIntent();
-        String shiftId = intent.getStringExtra(EXTRA_SHIFT_ID);
-        String branchId = intent.getStringExtra(EXTRA_BRANCH_ID);
-        String title = intent.getStringExtra(EXTRA_SHIFT_TITLE);
-        branch = session.resolveBranch(branchId);
-        shift = TextUtils.isEmpty(shiftId) || TextUtils.isEmpty(branchId) || branch == null
-                || !branchId.equals(branch.id) ? null
-                : new WorkShiftEntity(shiftId, branchId, title == null ? "" : title,
-                        "", "", false, "NONE", true, "SCHEDULED");
+        shift = host.checkInShift();
+        branch = shift == null ? null : session.resolveBranch(shift.branchId);
         face = new FaceBiometricService(host);
         wifi = new WifiBssidService(host);
         location = new LocationAntiSpoofService(host);
@@ -112,13 +103,22 @@ final class CheckInScreen implements DefaultLifecycleObserver {
     }
 
     private boolean eligible() {
-        if (shift == null) error(R.string.ci_no_shift, R.string.ci_select, false);
+        return eligible(java.time.Instant.now());
+    }
+
+    private boolean eligible(java.time.Instant at) {
+        if (shift == null || branch == null || !shift.branchId.equals(branch.id))
+            error(R.string.ci_no_shift, R.string.ci_select, false);
         else if (owner == null || !owner.equals(session.queueOwner()))
             error(R.string.ci_device, R.string.ci_login, false);
         else if (!TextUtils.isEmpty(session.getActiveSessionId())
                 || !TextUtils.isEmpty(session.getActiveClientSessionId()))
             error(R.string.ci_busy, R.string.ci_session, false);
-        else return true;
+        else {
+            String rejection = CheckInWindow.rejection(host, shift, at);
+            if (rejection == null) return true;
+            failure(rejection, false);
+        }
         return false;
     }
 
@@ -248,7 +248,7 @@ final class CheckInScreen implements DefaultLifecycleObserver {
                     ui.eyes.setVisibility(View.GONE);
                     instructions.guide(host.getString(R.string.ci_check), "", false);
                     location.getCurrentLocation(loc -> host.runOnUiThread(() -> {
-                        if (!visible() || !flow.scanning(token) || !eligible()
+                        if (!visible() || !flow.scanning(token) || !eligible(sample.capturedAt)
                                 || !checkFactors(loc) || !flow.submit(token)) return;
                         send(loc, sample);
                     }));

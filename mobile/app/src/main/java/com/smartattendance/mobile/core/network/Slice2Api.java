@@ -114,7 +114,7 @@ public interface Slice2Api {
     }
 
     class ActiveSession {
-        public String sessionId, clientSessionId, branchId;
+        public String sessionId, clientSessionId, branchId, checkInAt;
     }
 
     @GET("attendance/active-session")
