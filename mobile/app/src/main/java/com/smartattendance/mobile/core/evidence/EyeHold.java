@@ -2,13 +2,13 @@ package com.smartattendance.mobile.core.evidence;
 
 import java.util.ArrayDeque;
 
-// Implements: FR-002. Only the final, frontal frames of first enrollment count.
+// Implements: FR-002 / FR-004. Final frontal hold for continuous scans.
 final class EyeHold {
     enum State { OPEN, CLOSED, UNCERTAIN, UNKNOWN }
 
     private static final float OPEN_MIN = 0.75f;
     private static final long HOLD_NS = 700_000_000L;
-    private static final long MAX_GAP_NS = 500_000_000L;
+    static final long MAX_GAP_NS = 500_000_000L;
     private static final long WINDOW_NS = 1_500_000_000L;
     private static final int MIN_OPEN = 4;
 

@@ -30,6 +30,12 @@ final class CheckInFlow {
         return true;
     }
 
+    boolean reject(int token) {
+        if (!submitted() || token != generation) return false;
+        phase = Phase.IDLE;
+        return true;
+    }
+
     void cancel() {
         if (!submitted()) phase = Phase.IDLE;
     }

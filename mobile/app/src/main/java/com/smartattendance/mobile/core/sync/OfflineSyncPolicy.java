@@ -23,6 +23,13 @@ public class OfflineSyncPolicy {
         return "FAILED";
     }
 
+    public static final String FACE_MISMATCH = "FACE_NOT_MATCHED";
+
+    static String rejectionReason(int status, String code, String message, String fallback) {
+        if (status == 422 && FACE_MISMATCH.equals(code)) return FACE_MISMATCH;
+        return message == null || FACE_MISMATCH.equals(message) ? fallback : message;
+    }
+
     public static boolean shouldStopBatchAfterFailure(String eventType, String nextStatus) {
         return "CHECK_IN".equals(eventType) && "PENDING".equals(nextStatus);
     }

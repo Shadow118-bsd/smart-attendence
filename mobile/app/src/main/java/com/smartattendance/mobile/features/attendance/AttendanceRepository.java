@@ -44,13 +44,25 @@ public class AttendanceRepository {
     public interface ActionCallback {
         void onSuccess(String message);
 
+        default void onPendingReview(String message) {
+            onSuccess(message);
+        }
+
         void onSavedOffline(String message);
 
         void onError(String message);
+
+        default void onFaceMismatch() {
+            onError("Khuôn mặt chưa khớp. Hãy thử lại ở nơi đủ sáng.");
+        }
     }
 
     public interface ShiftsCallback {
         void onLoaded(List<WorkShiftEntity> shifts);
+    }
+
+    public androidx.lifecycle.LiveData<Integer> observeQueueChanges() {
+        return dao.observeQueueChanges();
     }
 
     private final Context appContext;
@@ -58,6 +70,7 @@ public class AttendanceRepository {
     private final SecureSessionManager sessionManager;
     private final WifiBssidService wifiService;
     private final SmartAttendanceDao dao;
+    private final CheckoutQueue checkouts;
     private final Gson gson = new Gson();
 
     public AttendanceRepository(
@@ -67,6 +80,28 @@ public class AttendanceRepository {
         this.sessionManager = sessionManager;
         this.wifiService = new WifiBssidService(this.appContext);
         this.dao = SmartAttendanceDb.getInstance(this.appContext).dao();
+        this.checkouts = new CheckoutQueue(this.appContext, SmartAttendanceDb.getInstance(this.appContext));
+    }
+
+    public enum CheckoutState { READY, WAITING, UNAVAILABLE }
+
+    public void checkCheckout(java.util.function.Consumer<CheckoutState> callback) {
+        String owner = sessionManager.queueOwner();
+        var selected = CheckOutSession.current(sessionManager);
+        var main = new android.os.Handler(android.os.Looper.getMainLooper());
+        SmartAttendanceDb.getInstance(appContext).getQueryExecutor().execute(() -> {
+            try {
+                boolean pending = checkouts.pending(owner, selected.serverId(), selected.clientId());
+                main.post(() -> {
+                    if (owner == null || !owner.equals(sessionManager.queueOwner())
+                            || !selected.matches(CheckOutSession.current(sessionManager))) {
+                        callback.accept(CheckoutState.UNAVAILABLE);
+                    } else callback.accept(pending ? CheckoutState.WAITING : CheckoutState.READY);
+                });
+            } catch (Exception unreadable) {
+                main.post(() -> callback.accept(CheckoutState.UNAVAILABLE));
+            }
+        });
     }
 
     public void syncUpcomingShifts(ShiftsCallback callback) {
@@ -177,10 +212,10 @@ public class AttendanceRepository {
         }
         req.wifi = new Slice2Api.Wifi(wifi.bssid);
         req.location = new Slice2Api.Gps(loc.latitude, loc.longitude, loc.isMock);
-        saveLocalRecord(eventId, clientSessionId, shiftId, "CHECK_IN", ts, verify);
+        var record = localRecord(eventId, clientSessionId, shiftId, "CHECK_IN", ts, verify);
         sessionManager.saveActiveShiftSession(null, clientSessionId, branch.id, shift.heartbeatEnabled, ts);
 
-        submitEvent(eventId, clientSessionId, "CHECK_IN", gson.toJson(req), ts, callback);
+        submitEvent(record, gson.toJson(req), null, callback);
     }
 
     public void performSessionAction(String actionType, String reason, ActionCallback callback) {
@@ -207,10 +242,6 @@ public class AttendanceRepository {
                 req.face =
                         com.smartattendance.mobile.core.evidence.SignedFace.sign(
                                 sessionManager, actionType, eventId, face);
-                String scope = sessionManager.pendingKey();
-                String shift = sessionManager.pending(scope + ".session." + clientSessionId);
-                if ("CHECK_OUT".equals(actionType) && shift != null)
-                    sessionManager.savePending(scope + ".shift." + shift + ".out", ts);
             } catch (Exception e) {
                 callback.onError("Cần lượt quét mới trên thiết bị đã liên kết.");
                 return;
@@ -243,8 +274,8 @@ public class AttendanceRepository {
                 req.location = new Slice2Api.Gps(loc.latitude, loc.longitude, loc.isMock);
             }
         }
-        saveLocalRecord(eventId, clientSessionId, "active", actionType, ts, null);
-        submitEvent(eventId, clientSessionId, actionType, gson.toJson(req), ts, callback);
+        var record = localRecord(eventId, clientSessionId, "active", actionType, ts, null);
+        submitEvent(record, gson.toJson(req), sessionId, callback);
     }
 
     private String humanVerifyError(MultiBranchAttendanceVerifier.ErrorType type) {
@@ -267,7 +298,7 @@ public class AttendanceRepository {
         }
     }
 
-    private void saveLocalRecord(
+    private AttendanceRecordEntity localRecord(
             String eventId,
             String clientSessionId,
             String shiftId,
@@ -276,49 +307,55 @@ public class AttendanceRepository {
             MultiBranchAttendanceVerifier.VerificationResult verify) {
         String dateStr = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(new Date());
         String timeStr = new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date());
-        new Thread(
-                        () ->
-                                dao.insertRecord(
-                                        new AttendanceRecordEntity(
-                                                eventId,
-                                                clientSessionId,
-                                                shiftId,
-                                                type,
-                                                ts,
-                                                dateStr,
-                                                timeStr,
-                                                verify == null || verify.facePassed,
-                                                verify == null || verify.gpsPassed,
-                                                verify == null || verify.wifiPassed)))
-                .start();
+        return new AttendanceRecordEntity(eventId, clientSessionId, shiftId, type, ts,
+                dateStr, timeStr, verify == null || verify.facePassed,
+                verify == null || verify.gpsPassed, verify == null || verify.wifiPassed);
     }
 
     private void submitEvent(
-            String eventId,
-            String clientSessionId,
-            String type,
+            AttendanceRecordEntity record,
             String json,
-            String ts,
+            String serverId,
             ActionCallback callback) {
+        String eventId = record.eventId;
+        String clientSessionId = record.clientSessionId;
+        String type = record.eventType;
+        String owner = sessionManager.queueOwner();
         new Thread(
                         () -> {
+                            boolean saved = false;
                             try {
                                 String sealed =
                                         com.smartattendance.mobile.core.security.QueueCipher.seal(
                                                 appContext, eventId, json);
-                                String owner = sessionManager.queueOwner();
-                                if (owner == null) throw new IllegalStateException();
+                                if (owner == null || !owner.equals(sessionManager.queueOwner()))
+                                    throw new IllegalStateException();
                                 sealed = owner + "|" + sealed;
-                                dao.enqueueEvent(
-                                        new PendingEventEntity(
-                                                eventId,
-                                                clientSessionId,
-                                                type,
-                                                sealed,
-                                                ts,
-                                                "PENDING",
-                                                0));
-                                if ("CHECK_IN".equals(type))
+                                var event = new PendingEventEntity(eventId, clientSessionId,
+                                        type, sealed, record.timestamp, "PENDING", 0);
+                                if ("CHECK_OUT".equals(type)) {
+                                    boolean inserted = checkouts.saveOnce(owner, serverId, record, event,
+                                            () -> owner.equals(sessionManager.queueOwner())
+                                                    && com.smartattendance.mobile.core.sync.CheckoutPolicy.same(
+                                                            serverId, clientSessionId,
+                                                            sessionManager.getActiveSessionId(),
+                                                            sessionManager.getActiveClientSessionId()));
+                                    if (!inserted) {
+                                        callback.onError(appContext.getString(
+                                                com.smartattendance.mobile.R.string.co_waiting));
+                                        return;
+                                    }
+                                } else dao.saveAttendanceEvent(record, event);
+                                saved = true;
+                                if ("CHECK_OUT".equals(type) && clientSessionId != null
+                                        && owner.equals(sessionManager.queueOwner())) {
+                                    String scope = sessionManager.pendingKey();
+                                    String shift = sessionManager.pending(scope + ".session." + clientSessionId);
+                                    if (shift != null) sessionManager.savePending(
+                                            scope + ".shift." + shift + ".out", record.timestamp);
+                                }
+                                if ("CHECK_IN".equals(type)
+                                        && clientSessionId.equals(sessionManager.getActiveClientSessionId()))
                                     AttendanceMonitoringService.startIfEnabled(
                                             appContext, sessionManager.isHeartbeatEnabled());
                                 SyncWorker.enqueueNow(appContext);
@@ -328,6 +365,13 @@ public class AttendanceRepository {
                                     callback.onSavedOffline(
                                             "Đã lưu trên điện thoại. Chờ máy chủ xác nhận.");
                             } catch (Exception e) {
+                                if (saved) {
+                                    callback.onSavedOffline("Đã lưu trên điện thoại. Chờ máy chủ xác nhận.");
+                                    return;
+                                }
+                                if ("CHECK_IN".equals(type)
+                                        && clientSessionId.equals(sessionManager.getActiveClientSessionId()))
+                                    sessionManager.clearActiveShiftSession();
                                 callback.onError("Không lưu được sự kiện. Vui lòng thử lại.");
                             }
                         })
@@ -350,7 +394,11 @@ public class AttendanceRepository {
                             if (row == null || "SYNCED".equals(row.status))
                                 callback.onSuccess("Máy chủ đã xác nhận.");
                             else if ("PENDING_REVIEW".equals(row.status))
-                                callback.onSuccess("Máy chủ đã chuyển lượt ra ca cho quản lý xem xét.");
+                                callback.onPendingReview("Máy chủ đã chuyển lượt ra ca cho quản lý xem xét.");
+                            else if ("FAILED".equals(row.status)
+                                    && com.smartattendance.mobile.core.sync.OfflineSyncPolicy
+                                            .FACE_MISMATCH.equals(row.payloadJson))
+                                callback.onFaceMismatch();
                             else
                                 callback.onError(
                                         (row.payloadJson.isEmpty()

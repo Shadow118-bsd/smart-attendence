@@ -10,6 +10,8 @@ final class FaceScanStateMachine {
     static final String OPEN_EYES = "Hãy mở cả hai mắt";
     static final String UNCLEAR_EYES = "Chưa thấy rõ hai mắt";
     private final EyeHold eyeHold = new EyeHold();
+    private boolean collecting;
+    boolean collecting() { return collecting; }
     static final String SLOW_CAMERA = "Camera chưa thu đủ hình ảnh";
     int eyeProgress() { return eyeHold.progress(); }
     private static final long ATTEMPT_MS = 20_000, RESTART_MS = 1_000, HINT_MS = 400;
@@ -97,6 +99,7 @@ final class FaceScanStateMachine {
     }
 
     void missing(long now, boolean multiple) {
+        collecting = false;
         if (multiple) {
             multiple(now, false);
             return;
@@ -105,6 +108,7 @@ final class FaceScanStateMachine {
     }
 
     void multiple(long now, boolean possibleBackground) {
+        collecting = false;
         unavailable(now, continuous && possibleBackground ? BACKGROUND : MULTIPLE, true);
     }
 
@@ -156,6 +160,7 @@ final class FaceScanStateMachine {
     }
 
     void poorFrame(String message) {
+        collecting = false;
         eyeHold.reset();
         pending = null;
         warning = true;
@@ -181,12 +186,13 @@ final class FaceScanStateMachine {
 
     boolean face(long now, Integer id, float yaw, int pose, EyeHold.State eyes,
             String adjustment, long frameNs) {
+        collecting = false;
         if (!ready(now)) return false;
         if (continuous && step == 1) {
             prepare(now, id, yaw, pose, adjustment);
             return false;
         }
-        // Keep attendance and approved replacements on their original single-attempt policy.
+        // Keep temporary actions and approved replacements on their single-attempt policy.
         if (!continuous && (id == null || adjustment != null)) return false;
         if (id == null || (track != null && !track.equals(id))) {
             missing(now, false);
@@ -205,6 +211,7 @@ final class FaceScanStateMachine {
         }
         if (step == 4) {
             if (Math.abs(yaw) < 9) {
+                collecting = eyes == EyeHold.State.OPEN;
                 if (continuous) return confirmEyes(eyes, frameNs);
                 if (eyes == EyeHold.State.OPEN) return true;
             }

@@ -29,10 +29,20 @@ public interface SmartAttendanceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void enqueueEvent(PendingEventEntity event);
 
+    @androidx.room.Transaction
+    default void saveAttendanceEvent(AttendanceRecordEntity record, PendingEventEntity event) {
+        insertRecord(record);
+        enqueueEvent(event);
+    }
+
     @Query(
             "SELECT * FROM pending_events WHERE status IN ('PENDING','SYNCING') ORDER BY"
                     + " julianday(timestamp), rowid")
     List<PendingEventEntity> getPendingEventsFifo();
+
+    @Query("SELECT * FROM pending_events WHERE eventType='CHECK_OUT' AND status IN ('PENDING','SYNCING')"
+            + " AND (substr(payloadJson,1,37)=:prefix OR substr(payloadJson,37,1)!='|')")
+    List<PendingEventEntity> pendingCheckouts(String prefix);
 
     @Query(
             "SELECT COUNT(*) FROM pending_events WHERE clientSessionId=:session AND"
@@ -41,6 +51,9 @@ public interface SmartAttendanceDao {
 
     @Query("SELECT * FROM pending_events WHERE eventId=:eventId")
     androidx.lifecycle.LiveData<PendingEventEntity> observeEvent(String eventId);
+
+    @Query("SELECT COUNT(*) FROM pending_events WHERE status IN ('PENDING','SYNCING')")
+    androidx.lifecycle.LiveData<Integer> observeQueueChanges();
 
     @Query("SELECT eventId FROM pending_events WHERE status='PENDING_REVIEW'")
     List<String> checkoutsSentForReview();

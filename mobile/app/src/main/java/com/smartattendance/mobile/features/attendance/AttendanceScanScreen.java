@@ -32,8 +32,8 @@ import com.smartattendance.mobile.databinding.ScreenCheckInBinding;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
-// Implements: FR-004 / BR-001. Only the explicit Home check-in action starts this screen.
-final class CheckInScreen implements DefaultLifecycleObserver {
+// Implements: FR-004 / BR-001. Shared camera and guidance for entering and leaving a shift.
+final class AttendanceScanScreen implements DefaultLifecycleObserver {
     private final FaceVerificationActivity host;
     private final ScreenCheckInBinding ui;
     private final CheckInGuidance instructions;
@@ -46,12 +46,13 @@ final class CheckInScreen implements DefaultLifecycleObserver {
     private final String owner;
     private final Slice1Api.BranchDto branch;
     private final WorkShiftEntity shift;
+    private final CheckOutSession checkout;
     private ProcessCameraProvider provider;
     private Preview preview;
     private ImageAnalysis analysis;
     private boolean resumed, pendingStart, wifiPassed, gpsPassed;
 
-    CheckInScreen(FaceVerificationActivity host) {
+    AttendanceScanScreen(FaceVerificationActivity host, boolean checkingOut) {
         this.host = host;
         ui = ScreenCheckInBinding.inflate(host.getLayoutInflater());
         instructions = new CheckInGuidance(ui);
@@ -62,8 +63,17 @@ final class CheckInScreen implements DefaultLifecycleObserver {
                 .setAppearanceLightStatusBars(false);
         session = new SecureSessionManager(host);
         owner = session.queueOwner();
-        shift = host.checkInShift();
-        branch = shift == null ? null : session.resolveBranch(shift.branchId);
+        if (checkingOut) {
+            checkout = CheckOutSession.current(session);
+            shift = null;
+            branch = session.resolveBranch(checkout.branchId());
+            ui.title.setText(R.string.co_title);
+            ui.label.setText(R.string.co_time);
+        } else {
+            checkout = null;
+            shift = host.checkInShift();
+            branch = shift == null ? null : session.resolveBranch(shift.branchId);
+        }
         face = new FaceBiometricService(host);
         wifi = new WifiBssidService(host);
         location = new LocationAntiSpoofService(host);
@@ -81,9 +91,19 @@ final class CheckInScreen implements DefaultLifecycleObserver {
                     else permissionError();
                 });
         if (!eligible()) return;
-        if (permitted()) scheduleStart();
-        else request.launch(new String[]{Manifest.permission.CAMERA,
+        Runnable begin = () -> {
+            if (permitted()) scheduleStart();
+            else request.launch(new String[]{Manifest.permission.CAMERA,
                 Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION});
+        };
+        if (checkout == null) begin.run();
+        else repository.checkCheckout(state -> {
+            if (host.isFinishing() || host.isDestroyed()) return;
+            if (state == AttendanceRepository.CheckoutState.READY) begin.run();
+            else if (state == AttendanceRepository.CheckoutState.WAITING)
+                error(R.string.ci_pending, R.string.co_waiting, false);
+            else error(R.string.co_session, R.string.co_check_failed, false);
+        });
     }
 
     private boolean permitted() {
@@ -107,6 +127,16 @@ final class CheckInScreen implements DefaultLifecycleObserver {
     }
 
     private boolean eligible(java.time.Instant at) {
+        if (checkout != null) {
+            if (!checkout.matches(CheckOutSession.current(session)))
+                error(R.string.co_session, R.string.ci_session, false);
+            else if (branch == null || !checkout.branchId().equals(branch.id))
+                error(R.string.co_branch, R.string.ci_session, false);
+            else if (owner == null || !owner.equals(session.queueOwner()))
+                error(R.string.ci_device, R.string.ci_login, false);
+            else return true;
+            return false;
+        }
         if (shift == null || branch == null || !shift.branchId.equals(branch.id))
             error(R.string.ci_no_shift, R.string.ci_select, false);
         else if (owner == null || !owner.equals(session.queueOwner()))
@@ -224,7 +254,7 @@ final class CheckInScreen implements DefaultLifecycleObserver {
 
     private void startIfReady(int token) {
         if (!flow.start(token, analysis != null, wifiPassed, gpsPassed)) return;
-        face.startCheckIn(new FaceBiometricService.Listener() {
+        face.startAttendanceScan(new FaceBiometricService.Listener() {
             @Override public void hint(String text) {
                 progress(0, text, false, false, FaceBiometricService.Guidance.STANDARD, 0);
             }
@@ -250,7 +280,7 @@ final class CheckInScreen implements DefaultLifecycleObserver {
                     location.getCurrentLocation(loc -> host.runOnUiThread(() -> {
                         if (!visible() || !flow.scanning(token) || !eligible(sample.capturedAt)
                                 || !checkFactors(loc) || !flow.submit(token)) return;
-                        send(loc, sample);
+                        send(token, loc, sample);
                     }));
                 });
             }
@@ -279,56 +309,86 @@ final class CheckInScreen implements DefaultLifecycleObserver {
         });
     }
 
-    private void send(LocationAntiSpoofService.LocationSnapshot loc,
+    private final FaceRetry faceRetry = new FaceRetry();
+
+    private void send(int token, LocationAntiSpoofService.LocationSnapshot loc,
             FaceBiometricService.FaceAnalysisResult sample) {
         ui.camera.setVisibility(View.GONE);
         ui.step.setText("");
         ui.action.setVisibility(View.GONE);
         ui.back.setVisibility(View.INVISIBLE);
         ui.result.setVisibility(View.VISIBLE);
+        ui.spinner.setVisibility(View.VISIBLE);
+        ui.symbol.setText("");
         ui.ticket.setVisibility(View.GONE);
         instructions.guide(host.getString(R.string.ci_sending), host.getString(R.string.ci_wait), false);
-        repository.checkIn(shift, loc, sample, null, new AttendanceRepository.ActionCallback() {
+        var callback = new AttendanceRepository.ActionCallback() {
             @Override public void onSuccess(String message) {
-                receipt(false);
+                receipt(0, null);
             }
 
             @Override public void onSavedOffline(String message) {
-                receipt(true);
+                receipt(R.string.ci_pending, host.getString(R.string.ci_saved));
+            }
+
+            @Override public void onPendingReview(String message) {
+                receipt(R.string.co_review, message);
+            }
+
+            @Override public void onFaceMismatch() {
+                host.runOnUiThread(() -> {
+                    if (host.isFinishing() || host.isDestroyed() || !flow.reject(token)) return;
+                    showRejection(faceRetry.message(host), true);
+                });
             }
 
             @Override public void onError(String message) {
                 host.runOnUiThread(() -> {
                     if (host.isFinishing() || host.isDestroyed()) return;
-                    ui.spinner.setVisibility(View.GONE);
-                    ui.back.setVisibility(View.VISIBLE);
-                    ui.symbol.setTextColor(host.getColor(R.color.check_in_alert));
-                    ui.symbol.setText("!");
-                    failure(message, false);
+                    showRejection(message, false);
                 });
             }
 
-            private void receipt(boolean pending) {
+            private void showRejection(String message, boolean retry) {
+                ui.spinner.setVisibility(View.GONE);
+                ui.back.setVisibility(View.VISIBLE);
+                ui.symbol.setTextColor(host.getColor(R.color.check_in_alert));
+                ui.symbol.setText("!");
+                failure(message, retry);
+            }
+
+            private void receipt(int pendingTitle, String pendingMessage) {
                 host.runOnUiThread(() -> {
                     if (host.isFinishing() || host.isDestroyed()) return;
+                    boolean checkingOut = checkout != null;
+                    ui.symbol.setTextColor(host.getColor(R.color.primary));
+                    if (checkingOut) host.setResult(android.app.Activity.RESULT_OK);
                     ui.spinner.setVisibility(View.GONE);
-                    ui.symbol.setText(pending ? "◷" : "✓");
+                    ui.symbol.setText(pendingTitle != 0 ? "◷" : "✓");
                     ui.back.setVisibility(View.VISIBLE);
                     ui.action.setVisibility(View.VISIBLE);
                     ui.action.setText(R.string.ci_done);
                     ui.action.setOnClickListener(v -> host.finish());
-                    if (pending) {
-                        instructions.guide(host.getString(R.string.ci_pending), host.getString(R.string.ci_saved), false);
+                    if (pendingTitle != 0) {
+                        instructions.guide(host.getString(pendingTitle), pendingMessage, false);
                         return;
                     }
-                    ui.title.setText(R.string.ci_receipt);
+                    ui.title.setText(checkingOut ? R.string.co_receipt : R.string.ci_receipt);
                     ui.ticket.setVisibility(View.VISIBLE);
                     ui.time.setText(DateTimeFormatter.ofPattern("HH:mm")
                             .withZone(ZoneId.systemDefault()).format(sample.capturedAt));
-                    ui.details.setText(host.getString(R.string.ci_details, shift.title, branch.name));
-                    instructions.guide(host.getString(R.string.ci_success), host.getString(R.string.ci_recorded), false);
+                    ui.details.setText(checkingOut ? branch.name
+                            : host.getString(R.string.ci_details, shift.title, branch.name));
+                    instructions.guide(host.getString(checkingOut ? R.string.co_success : R.string.ci_success),
+                            host.getString(checkingOut ? R.string.co_recorded : R.string.ci_recorded), false);
                 });
             }
-        });
+        };
+        if (checkout != null) {
+            repository.performSessionAction(FaceVerificationActivity.MODE_CHECK_OUT,
+                    host.getIntent().getStringExtra(FaceVerificationActivity.EXTRA_REASON), sample, loc, callback);
+        } else {
+            repository.checkIn(shift, loc, sample, null, callback);
+        }
     }
 }

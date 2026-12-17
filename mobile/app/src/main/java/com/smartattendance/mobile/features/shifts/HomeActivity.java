@@ -69,15 +69,18 @@ public class HomeActivity extends AppCompatActivity {
         BottomNavHelper.bind(this, binding.getRoot(), BottomNavHelper.TAB_HOME);
         bindUserHeaderAndRbac();
         bindActions();
-        refreshShifts();
-        restoreOpenSession();
+        // SyncWorker updates local session state before publishing the final Room receipt.
+        attendanceRepository.observeQueueChanges().observe(this, ignored -> updateAttendanceCtaState());
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (binding == null) return;
         com.smartattendance.mobile.core.sync.SyncWorker.enqueueNow(this);
         updateAttendanceCtaState();
+        refreshShifts();
+        restoreOpenSession();
     }
 
     private void restoreOpenSession() {
@@ -273,7 +276,11 @@ public class HomeActivity extends AppCompatActivity {
         return (s1 != null && !s1.isEmpty()) || (s2 != null && !s2.isEmpty());
     }
 
+    private int checkoutRequest;
+
     private void updateAttendanceCtaState() {
+        int token = ++checkoutRequest;
+        binding.btnMainAttendanceAction.setEnabled(true);
         if (isCurrentlyCheckedIn()) {
             binding.tvShiftStatusPill.setText("• Đang trong ca");
             binding.tvShiftStatusPill.setBackgroundResource(R.drawable.bg_pill_success);
@@ -284,6 +291,14 @@ public class HomeActivity extends AppCompatActivity {
                     : DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
                             .withZone(ZoneId.systemDefault()).format(captured));
             binding.btnMainAttendanceAction.setText("Ra ca làm việc (Check-out)");
+            attendanceRepository.checkCheckout(state -> {
+                if (token != checkoutRequest || isFinishing() || isDestroyed()) return;
+                if (state == AttendanceRepository.CheckoutState.WAITING) {
+                    binding.tvShiftStatusPill.setText(R.string.ci_pending);
+                    binding.btnMainAttendanceAction.setText(R.string.co_waiting_button);
+                    binding.btnMainAttendanceAction.setEnabled(false);
+                }
+            });
             binding.btnMainAttendanceAction.setBackgroundTintList(
                     ColorStateList.valueOf(ContextCompat.getColor(this, R.color.warning)));
         } else {
@@ -297,18 +312,30 @@ public class HomeActivity extends AppCompatActivity {
         }
     }
 
+    private int rosterRequest;
+
     private void refreshShifts() {
-        attendanceRepository.syncUpcomingShifts(
-                shifts -> runOnUiThread(() -> renderShiftPills(shifts)));
+        int token = ++rosterRequest;
+        String owner = sessionManager.queueOwner();
+        attendanceRepository.syncUpcomingShifts(shifts -> runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed() && token == rosterRequest
+                    && owner != null && owner.equals(sessionManager.queueOwner()))
+                renderShiftPills(shifts);
+        }));
     }
 
     private void renderShiftPills(List<WorkShiftEntity> shifts) {
         binding.shiftSelectorStrip.removeAllViews();
         if (shifts == null || shifts.isEmpty()) {
+            selectedShift = null;
             binding.tvActiveShiftTitle.setText("CHƯA CÓ CA PHÂN CÔNG HÔM NAY");
             return;
         }
-        if (selectedShift == null) selectedShift = shifts.get(0);
+        String selectedId = selectedShift == null ? null : selectedShift.shiftId;
+        selectedShift = shifts.get(0);
+        for (WorkShiftEntity shift : shifts) {
+            if (shift.shiftId.equals(selectedId)) selectedShift = shift;
+        }
         for (WorkShiftEntity shift : shifts) {
             boolean active = selectedShift != null && shift.shiftId.equals(selectedShift.shiftId);
             TextView pill = new TextView(this);
@@ -338,7 +365,7 @@ public class HomeActivity extends AppCompatActivity {
 
     private void performCheckOut() {
         Intent verify = new Intent(this, FaceVerificationActivity.class);
-        verify.putExtra(FaceVerificationActivity.EXTRA_MODE, "CHECK_OUT");
+        verify.putExtra(FaceVerificationActivity.EXTRA_MODE, FaceVerificationActivity.MODE_CHECK_OUT);
         startActivity(verify);
     }
 }

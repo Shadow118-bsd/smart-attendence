@@ -4,9 +4,33 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class CheckInScanTest {
+    @Test public void allModesCollectOnlyDuringFinalFrontalHold() {
+        for (var mode : FaceBiometricService.ScanMode.values()) {
+            var scan = new FaceScanStateMachine(mode.continuous, 0, () -> true);
+            frame(scan, 0, 0);
+            frame(scan, 500, 0);
+            frame(scan, 600, 16);
+            frame(scan, 700, -16);
+            assertFalse(scan.collecting());
+            frame(scan, 800, 0);
+            assertTrue(scan.collecting());
+            frame(scan, 900, 10);
+            assertFalse(scan.collecting());
+            scan.face(1000, 7, 0, 0, EyeHold.State.CLOSED, null, 1000000000L);
+            assertFalse(scan.collecting());
+            frame(scan, 1100, 0);
+            assertTrue(scan.collecting());
+            scan.poorFrame("blur");
+            assertFalse(scan.collecting());
+            frame(scan, 1200, 0);
+            scan.multiple(1300, false);
+            assertFalse(scan.collecting());
+        }
+    }
+
     @Test public void frontPreviewAcceptsOnlyThePromptedSideInEitherOrder() {
         for (int sign : new int[]{1, -1}) {
-            var mode = FaceBiometricService.ScanMode.CHECK_IN;
+            var mode = FaceBiometricService.ScanMode.ATTENDANCE;
             var scan = new FaceScanStateMachine(mode.continuous, 0, () -> sign > 0);
             frame(scan, 0, 0);
             frame(scan, 500, 0);

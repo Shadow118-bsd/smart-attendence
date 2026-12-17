@@ -42,6 +42,7 @@ public class FaceVerificationActivity extends AppCompatActivity {
     public static final String EXTRA_SHIFT_TITLE = "shift_title";
     public static final String EXTRA_REASON = "reason";
     public static final String MODE_CHECK_IN = "CHECK_IN";
+    public static final String MODE_CHECK_OUT = "CHECK_OUT";
     public static final String MODE_ENROLL = "ENROLL";
     public static final String MODE_TEMP_OUT = "TEMP_OUT";
 
@@ -88,14 +89,15 @@ public class FaceVerificationActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Implements: FR-004. Only an explicit check-in intent may auto-start a scan.
-        if (MODE_CHECK_IN.equals(getIntent().getStringExtra(EXTRA_MODE))) {
+        // Implements: FR-004. Only explicit shift entry and exit may auto-start a scan.
+        mode = getIntent().getStringExtra(EXTRA_MODE);
+        if (MODE_CHECK_IN.equals(mode) || MODE_CHECK_OUT.equals(mode)) {
             if (savedInstanceState != null) {
                 // Never replay a one-touch request after activity recreation.
                 finish();
                 return;
             }
-            new CheckInScreen(this);
+            new AttendanceScanScreen(this, MODE_CHECK_OUT.equals(mode));
             return;
         }
         binding = ActivityFaceVerificationBinding.inflate(getLayoutInflater());
@@ -103,7 +105,6 @@ public class FaceVerificationActivity extends AppCompatActivity {
 
         binding.btnBackFace.setOnClickListener(v -> finish());
 
-        mode = getIntent().getStringExtra(EXTRA_MODE);
         if (mode == null) {
             String rejection = CheckInWindow.rejection(this, checkInShift(), java.time.Instant.now());
             if (rejection != null) {
@@ -120,9 +121,8 @@ public class FaceVerificationActivity extends AppCompatActivity {
             startActivity(new Intent(this, FaceEnrollmentActivity.class));
             finish();
             return;
-        } else if ("CHECK_OUT".equals(mode) || "TEMP_IN".equals(mode)) {
-            binding.tvActionTitle.setText(
-                    "CHECK_OUT".equals(mode) ? "Xác thực ra ca" : "Xác thực quay lại");
+        } else if ("TEMP_IN".equals(mode)) {
+            binding.tvActionTitle.setText("Xác thực quay lại");
             binding.btnConfirmVerify.setText("Quét khuôn mặt");
         } else if (MODE_TEMP_OUT.equals(mode)) {
             binding.tvActionTitle.setText("Xác thực FaceID ra ngoài tạm");
@@ -264,6 +264,8 @@ public class FaceVerificationActivity extends AppCompatActivity {
                 });
     }
 
+    private final FaceRetry faceRetry = new FaceRetry();
+
     private void submitAction(
             FaceBiometricService.FaceAnalysisResult sample,
             LocationAntiSpoofService.LocationSnapshot loc) {
@@ -300,6 +302,11 @@ public class FaceVerificationActivity extends AppCompatActivity {
                                     setResult(RESULT_OK);
                                     finish();
                                 });
+                    }
+
+                    @Override
+                    public void onFaceMismatch() {
+                        runOnUiThread(() -> onError(faceRetry.message(FaceVerificationActivity.this)));
                     }
 
                     @Override

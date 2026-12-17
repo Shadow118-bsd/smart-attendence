@@ -66,7 +66,7 @@ public final class FaceBiometricService implements AutoCloseable {
     // Implements: BR-001. The front preview mirrors the analysis image exactly once.
     enum ScanMode {
         SESSION_ACTION(false, false), REPLACE(false, true),
-        ENROLL(true, true), CHECK_IN(true, true);
+        ENROLL(true, true), ATTENDANCE(true, true);
 
         final boolean continuous;
         private final boolean mirrored;
@@ -86,6 +86,7 @@ public final class FaceBiometricService implements AutoCloseable {
         final boolean continuous;
         final ScanMode mode;
         final FaceScanStateMachine scan;
+        final FaceFrameWindow frames = new FaceFrameWindow();
         String lastMessage;
         int lastStep;
         Guidance lastGuidance;
@@ -141,25 +142,31 @@ public final class FaceBiometricService implements AutoCloseable {
     }
 
     public synchronized void start(Listener callback) {
+        cancel();
         session = new Session(callback, ScanMode.SESSION_ACTION);
         session.publish();
     }
 
-    public synchronized void startCheckIn(Listener callback) {
-        session = new Session(callback, ScanMode.CHECK_IN);
+    public synchronized void startAttendanceScan(Listener callback) {
+        cancel();
+        session = new Session(callback, ScanMode.ATTENDANCE);
         session.publish();
     }
 
     public synchronized void startEnrollment(Listener callback, boolean replacement) {
+        cancel();
         session = new Session(callback, replacement ? ScanMode.REPLACE : ScanMode.ENROLL);
         session.publish();
     }
 
     public synchronized void cancel() {
+        Session previous = session;
         session = null;
+        if (previous != null) worker.execute(previous.frames::clear);
     }
 
     private synchronized void finish(Session active, FaceAnalysisResult result) {
+        active.frames.clear();
         if (session != active) return;
         session = null;
         active.callback.complete(result);
@@ -235,28 +242,32 @@ public final class FaceBiometricService implements AutoCloseable {
                 if (active.continuous) {
                     eyes = EyeHold.classify(left, right);
                 } else {
-                    // Preserve single-frame checks for other session actions and replacements.
+                    // Keep the existing eye threshold for session actions and replacements.
                     eyes = left != null && right != null && left > 0.6 && right > 0.6
                             ? EyeHold.State.OPEN : EyeHold.State.CLOSED;
                 }
                 // Camera timestamps measure capture intervals independently of ML Kit latency.
-                if (scan.face(now, f.getTrackingId(), yaw, pose, eyes, adjustment,
-                        proxy.getImageInfo().getTimestamp())) {
+                long ns = proxy.getImageInfo().getTimestamp();
+                boolean passed = scan.face(now, f.getTrackingId(), yaw, pose, eyes, adjustment, ns);
+                if (scan.collecting() && session == active) {
                     try {
                         if (frame == null) {
                             raw = proxy.toBitmap();
                             frame = upright(raw, rotation);
                         }
-                        List<Float> vector = encoder.encode(frame, f);
-                        finish(active, new FaceAnalysisResult(Status.FACE_VERIFIED, "Đã quét",
-                                vector, captured, scan.peakPose()));
-                        return;
+                        active.frames.add(ns, encoder.prepare(frame, f));
+                        if (passed && active.frames.full()) {
+                            List<Float> vector = encoder.encode(active.frames);
+                            finish(active, new FaceAnalysisResult(Status.FACE_VERIFIED, "Đã quét",
+                                    vector, captured, scan.peakPose()));
+                            return;
+                        }
                     } catch (SFaceEncoder.PoorFrame poor) {
-                        if (!active.continuous) throw poor;
                         scan.poorFrame(poor.getMessage());
                     }
                 }
             }
+            if (!scan.collecting()) active.frames.clear();
             if (scan.failed()) throw new IllegalStateException();
             active.publish();
         } catch (Exception e) {

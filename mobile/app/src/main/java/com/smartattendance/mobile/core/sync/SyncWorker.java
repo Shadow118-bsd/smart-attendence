@@ -71,10 +71,12 @@ public class SyncWorker extends Worker {
         boolean hasRetryableFailure = false;
 
         for (PendingEventEntity event : pending) {
+            String owner = sessionManager.queueOwner();
+            if (owner == null) return Result.retry();
             String stored = event.payloadJson;
             int boundary = stored.indexOf('|');
             if (boundary == 36) {
-                if (!stored.substring(0, boundary).equals(sessionManager.queueOwner())) continue;
+                if (!stored.substring(0, boundary).equals(owner)) continue;
                 stored = stored.substring(boundary + 1);
             }
             event.status = "SYNCING";
@@ -84,6 +86,7 @@ public class SyncWorker extends Worker {
                 boolean ok = false;
                 int code = 0;
                 Response<?> result = null;
+                String requestedSession = null;
 
                 if (dao.failedCheckIn(event.clientSessionId) > 0) {
                     event.status = "FAILED";
@@ -133,6 +136,7 @@ public class SyncWorker extends Worker {
                                 Slice2Api.SessionActionRequest req =
                                         gson.fromJson(
                                                 payload, Slice2Api.SessionActionRequest.class);
+                                requestedSession = req.sessionId;
                                 Response<ApiEnvelope<Slice2Api.SessionStatusData>> res =
                                         api.checkOut(req).execute();
                                 result = res;
@@ -218,16 +222,21 @@ public class SyncWorker extends Worker {
                 if (result != null && result.errorBody() != null) {
                     try (var body = result.errorBody()) {
                         var error = gson.fromJson(body.charStream(), ApiEnvelope.class);
-                        if (error != null && error.error != null && error.error.message != null)
-                            rejection = error.error.message;
+                        if (error != null && error.error != null)
+                            rejection = OfflineSyncPolicy.rejectionReason(code, error.error.code,
+                                    error.error.message, rejection);
                     } catch (RuntimeException ignored) {
                     }
                 }
+                Slice2Api.SessionStatusData checkout = null;
+                if (ok && "CHECK_OUT".equals(event.eventType)) {
+                    checkout = (Slice2Api.SessionStatusData) ((ApiEnvelope<?>) result.body()).data;
+                    ok = CheckoutPolicy.accepts(checkout.outcome, requestedSession, checkout.sessionId);
+                    if (!ok) rejection = "Máy chủ chưa xác nhận đúng phiên ra ca.";
+                }
                 int nextRetry = ok ? event.retryCount : event.retryCount + 1;
                 String nextStatus = OfflineSyncPolicy.resolveNextStatus(ok, code, nextRetry);
-                if (ok && "CHECK_OUT".equals(event.eventType)
-                        && ((ApiEnvelope<?>) result.body()).data instanceof Slice2Api.SessionStatusData checkout
-                        && "PENDING_REVIEW".equals(checkout.outcome)) {
+                if (ok && checkout != null && "PENDING_REVIEW".equals(checkout.outcome)) {
                     nextStatus = "PENDING_REVIEW";
                 }
                 event.status = nextStatus;
@@ -235,9 +244,11 @@ public class SyncWorker extends Worker {
                 if (!"PENDING".equals(nextStatus)) event.payloadJson = ok ? "" : rejection;
                 boolean rejectedCheckIn =
                         "FAILED".equals(nextStatus) && "CHECK_IN".equals(event.eventType);
-                if ((rejectedCheckIn || (ok && "CHECK_OUT".equals(event.eventType)))
-                        && event.clientSessionId != null
-                        && event.clientSessionId.equals(
+                // PENDING_REVIEW applies only to an already auto-closed session (TC-010).
+                if (owner.equals(sessionManager.queueOwner())
+                        && (rejectedCheckIn || (ok && checkout != null))
+                        && CheckoutPolicy.same(checkout == null ? null : checkout.sessionId,
+                                event.clientSessionId, sessionManager.getActiveSessionId(),
                                 sessionManager.getActiveClientSessionId())) {
                     sessionManager.clearActiveShiftSession();
                     com.smartattendance.mobile.core.monitoring.AttendanceMonitoringService

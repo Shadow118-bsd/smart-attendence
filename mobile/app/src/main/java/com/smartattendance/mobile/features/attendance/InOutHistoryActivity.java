@@ -74,7 +74,9 @@ public class InOutHistoryActivity extends AppCompatActivity {
                                 // Legacy dead letters may contain the original request.
                                 pendingMap.put(
                                         failed.eventId,
-                                        reason != null && reason.startsWith("Đã quá hạn")
+                                        com.smartattendance.mobile.core.sync.OfflineSyncPolicy.FACE_MISMATCH.equals(reason)
+                                                ? "MISMATCH"
+                                                : reason != null && reason.startsWith("Đã quá hạn")
                                                 ? "EXPIRED"
                                                 : "FAILED");
                             }
@@ -156,6 +158,7 @@ public class InOutHistoryActivity extends AppCompatActivity {
         pillStatus.setText(
                 "PENDING_REVIEW".equals(state) ? "• Đã chuyển quản lý xem xét" : "EXPIRED".equals(state)
                         ? "• Đã quá hạn đồng bộ"
+                        : "MISMATCH".equals(state) ? "• Khuôn mặt chưa khớp"
                         : "FAILED".equals(state)
                                 ? "• Cần giải trình"
                                 : isWaitingSync ? "• Chờ máy chủ xác nhận" : "• Đã đồng bộ");
@@ -181,7 +184,8 @@ public class InOutHistoryActivity extends AppCompatActivity {
         tvAction.setLayoutParams(
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         String label = humanActionLabel(rec.eventType);
-        tvAction.setText(isWaitingSync && !"PENDING_REVIEW".equals(state) ? label + " (Lưu tạm)" : label);
+        tvAction.setText("MISMATCH".equals(state) ? label + " (Bị từ chối)"
+                : isWaitingSync && !"PENDING_REVIEW".equals(state) ? label + " (Lưu tạm)" : label);
         tvAction.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         tvAction.setTextSize(15f);
         tvAction.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -203,7 +207,7 @@ public class InOutHistoryActivity extends AppCompatActivity {
 
         factorRow.addView(makeFactorPill("Wi-Fi", rec.wifiPassed));
         factorRow.addView(makeFactorPill("GPS", rec.gpsPassed));
-        factorRow.addView(makeFactorPill("Face", rec.facePassed));
+        factorRow.addView(makeFactorPill("Face", rec.facePassed && !"MISMATCH".equals(state)));
 
         TextView tvWifiSsid = new TextView(this);
         tvWifiSsid.setText(rec.wifiPassed ? "Wi-Fi nơi làm việc" : "Ngoại tuyến");

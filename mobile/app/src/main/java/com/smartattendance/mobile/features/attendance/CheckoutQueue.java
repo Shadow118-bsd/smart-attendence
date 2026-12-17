@@ -1,0 +1,51 @@
+package com.smartattendance.mobile.features.attendance;
+
+import android.content.Context;
+import com.google.gson.Gson;
+import com.smartattendance.mobile.core.local.AttendanceRecordEntity;
+import com.smartattendance.mobile.core.local.PendingEventEntity;
+import com.smartattendance.mobile.core.local.SmartAttendanceDb;
+import com.smartattendance.mobile.core.security.QueueCipher;
+import com.smartattendance.mobile.core.sync.CheckoutPolicy;
+import java.util.function.BooleanSupplier;
+
+// Implements: FR-004 / TC-005. One local check-out per session, across screens and restarts.
+final class CheckoutQueue {
+    private final Context context;
+    private final SmartAttendanceDb db;
+    private final Gson gson = new Gson();
+
+    CheckoutQueue(Context context, SmartAttendanceDb db) {
+        this.context = context;
+        this.db = db;
+    }
+
+    private static final class Reference { String sessionId; }
+
+    boolean pending(String owner, String server, String client) throws Exception {
+        String prefix = owner + "|";
+        for (var row : db.dao().pendingCheckouts(prefix)) {
+            if (client != null && !client.isEmpty() && row.clientSessionId != null
+                    && !row.clientSessionId.isEmpty()) {
+                if (client.equals(row.clientSessionId)) return true;
+                continue;
+            }
+            // Legacy and server-only sessions have no local ID. Read only the session field.
+            String sealed = row.payloadJson;
+            if (sealed.startsWith(prefix)) sealed = sealed.substring(prefix.length());
+            Reference ref = gson.fromJson(QueueCipher.open(context, row.eventId, sealed), Reference.class);
+            if (CheckoutPolicy.same(ref.sessionId, row.clientSessionId, server, client)) return true;
+        }
+        return false;
+    }
+
+    boolean saveOnce(String owner, String server, AttendanceRecordEntity record,
+            PendingEventEntity event, BooleanSupplier stillActive) {
+        return db.runInTransaction(() -> {
+            if (pending(owner, server, event.clientSessionId)) return false;
+            if (!stillActive.getAsBoolean()) throw new IllegalStateException("Session changed");
+            db.dao().saveAttendanceEvent(record, event);
+            return true;
+        });
+    }
+}

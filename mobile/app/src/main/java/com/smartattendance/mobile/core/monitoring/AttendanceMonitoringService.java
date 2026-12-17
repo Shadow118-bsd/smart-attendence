@@ -110,6 +110,10 @@ public class AttendanceMonitoringService extends Service {
         }
 
         locationService.getCurrentLocation(loc -> {
+            if (!stillMonitoring(sessionId, clientSessionId)) {
+                releaseWakeLock();
+                return;
+            }
             Slice1Api.BranchDto branch = sessionManager.resolveBranch(sessionManager.getActiveBranchId());
             boolean insideBranch = false;
             if (branch != null && !loc.isMock && (loc.latitude != 0.0 || loc.longitude != 0.0)) {
@@ -134,6 +138,7 @@ public class AttendanceMonitoringService extends Service {
                 public void onResponse(@NonNull Call<ApiEnvelope<Slice2Api.SessionStatusData>> call,
                                        @NonNull Response<ApiEnvelope<Slice2Api.SessionStatusData>> response) {
                     releaseWakeLock();
+                    if (!stillMonitoring(sessionId, clientSessionId)) return;
                     if (response.isSuccessful() && response.body() != null && response.body().data != null) {
                         String st = response.body().data.status;
                         if ("OUT_OF_BOUNDS".equals(st)) {
@@ -150,10 +155,17 @@ public class AttendanceMonitoringService extends Service {
                 @Override
                 public void onFailure(@NonNull Call<ApiEnvelope<Slice2Api.SessionStatusData>> call, @NonNull Throwable t) {
                     releaseWakeLock();
+                    if (!stillMonitoring(sessionId, clientSessionId)) return;
                     queueHeartbeatOffline(eventId, clientSessionId, ts, req);
                 }
             });
         });
+    }
+
+    private boolean stillMonitoring(String server, String client) {
+        return sessionManager.isHeartbeatEnabled()
+                && com.smartattendance.mobile.core.sync.CheckoutPolicy.same(server, client,
+                        sessionManager.getActiveSessionId(), sessionManager.getActiveClientSessionId());
     }
 
     private void queueHeartbeatOffline(String eventId, String clientSessionId, String ts, Slice2Api.HeartbeatRequest req) {

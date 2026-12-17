@@ -26,7 +26,7 @@ final class SFaceEncoder implements AutoCloseable {
         PoorFrame(String hint) { super(hint); }
     }
 
-    synchronized List<Float> encode(Bitmap frame, Face face) throws IOException, OrtException {
+    float[] prepare(Bitmap frame, Face face) throws PoorFrame {
         int[] ids = {
             FaceLandmark.RIGHT_EYE,
             FaceLandmark.LEFT_EYE,
@@ -76,6 +76,7 @@ final class SFaceEncoder implements AutoCloseable {
             rgb[size + i] = Color.green(pixels[i]);
             rgb[2 * size + i] = Color.blue(pixels[i]);
         }
+        Arrays.fill(pixels, 0);
         double sum = 0, edges = 0;
         for (int i = 0; i < size; i++) {
             float luminance = (rgb[i] + rgb[size + i] + rgb[2 * size + i]) / 3;
@@ -87,9 +88,32 @@ final class SFaceEncoder implements AutoCloseable {
                                         - (rgb[i - 1] + rgb[size + i - 1] + rgb[2 * size + i - 1])
                                                 / 3);
         }
-        if (sum / size < 30) throw new PoorFrame("Di chuyển đến nơi sáng hơn");
-        if (sum / size > 235) throw new PoorFrame("Tránh ánh sáng chiếu trực tiếp");
-        if (edges / size < 1.5) throw new PoorFrame("Giữ điện thoại ổn định để ảnh rõ hơn");
+        String hint = null;
+        if (sum / size < 30) hint = "Di chuyển đến nơi sáng hơn";
+        else if (sum / size > 235) hint = "Tránh ánh sáng chiếu trực tiếp";
+        else if (edges / size < 1.5) hint = "Giữ điện thoại ổn định để ảnh rõ hơn";
+        if (hint != null) {
+            Arrays.fill(rgb, 0);
+            throw new PoorFrame(hint);
+        }
+        return rgb;
+    }
+
+    synchronized List<Float> encode(FaceFrameWindow frames) throws IOException, OrtException {
+        if (!frames.full()) throw new IllegalArgumentException();
+        float[][] samples = new float[FaceTemplate.COUNT][];
+        try {
+            for (int i = 0; i < samples.length; i++) samples[i] = infer(frames.get(i));
+            List<Float> vector = FaceTemplate.aggregate(samples);
+            if (vector == null) throw new PoorFrame("Giữ yên và nhìn thẳng để quét lại");
+            return vector;
+        } finally {
+            for (float[] sample : samples) if (sample != null) Arrays.fill(sample, 0);
+            frames.clear();
+        }
+    }
+
+    private float[] infer(float[] rgb) throws IOException, OrtException {
         if (session == null) {
             File model = new File(context.getCodeCacheDir(), VERSION + ".onnx");
             if (!model.isFile()) {
@@ -116,12 +140,7 @@ final class SFaceEncoder implements AutoCloseable {
                                         session.getInputNames().iterator().next(), tensor))) {
             float[] values = ((float[][]) result.get(0).getValue())[0];
             if (values.length != 128) throw new IOException("Sai kích thước mẫu");
-            List<Float> vector = new ArrayList<>(128);
-            for (float value : values) {
-                if (!Float.isFinite(value)) throw new IOException("Mẫu không hợp lệ");
-                vector.add(value);
-            }
-            return vector;
+            return values;
         }
     }
 

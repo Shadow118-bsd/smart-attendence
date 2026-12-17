@@ -20,6 +20,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Keep scan instrumentation isolated from active shifts on the demo device.
+            if (providers.gradleProperty("checkInUiTest").isPresent()) {
+                applicationIdSuffix ".scantest"
+            }
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
