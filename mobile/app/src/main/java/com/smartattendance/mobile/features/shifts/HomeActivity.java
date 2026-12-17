@@ -134,6 +134,7 @@ public class HomeActivity extends AppCompatActivity {
             return;
         String previousClient = sessionManager.getActiveClientSessionId();
         String previousSession = sessionManager.getActiveSessionId();
+        String previousStatus = sessionManager.getActiveSessionStatus();
         String owner = sessionManager.queueOwner();
         if (owner == null) return;
         ApiClient.createSlice2Api(this, sessionManager, ApiClient.DEFAULT_BASE_URL)
@@ -161,8 +162,9 @@ public class HomeActivity extends AppCompatActivity {
                                         || !owner.equals(sessionManager.queueOwner())
                                         || !java.util.Objects.equals(previousClient, sessionManager.getActiveClientSessionId())
                                         || !java.util.Objects.equals(previousSession, sessionManager.getActiveSessionId())
+                                        || !java.util.Objects.equals(previousStatus, sessionManager.getActiveSessionStatus())
                                         || !res.isSuccessful()
-                                        || res.body() == null) return;
+                                        || res.body() == null || !res.body().success) return;
                                 var active = res.body().data;
                                 if (active != null && active.sessionId != null) {
                                     if (previousClient != null && !previousClient.equals(active.clientSessionId)) return;
@@ -173,6 +175,7 @@ public class HomeActivity extends AppCompatActivity {
                                             active.branchId,
                                             isCurrentlyCheckedIn() && sessionManager.isHeartbeatEnabled(),
                                             active.checkInAt);
+                                    sessionManager.updateActiveSessionStatus(active.status);
                                     updateAttendanceCtaState();
                                 }
                             }
@@ -268,9 +271,8 @@ public class HomeActivity extends AppCompatActivity {
                     }
                 });
 
-        binding.btnQuickBreak.setOnClickListener(
-                v -> startActivity(new Intent(this, BreakTempOutActivity.class)));
-        binding.btnQuickTempOut.setOnClickListener(
+        // Implements: FR-004, BR-004
+        binding.btnQuickBreakTempOut.setOnClickListener(
                 v -> startActivity(new Intent(this, BreakTempOutActivity.class)));
 
         binding.cardHistory.setOnClickListener(
@@ -322,13 +324,20 @@ public class HomeActivity extends AppCompatActivity {
         return (s1 != null && !s1.isEmpty()) || (s2 != null && !s2.isEmpty());
     }
 
+    // FR-004, BR-004: show the current session state, not the selected roster entry.
+    static String activeShiftLabel(String status) {
+        if ("ON_BREAK".equals(status)) return "• Đang giải lao";
+        if ("TEMPORARILY_AWAY".equals(status)) return "• Đang ra ngoài tạm";
+        return "• Đang trong ca";
+    }
+
     private int checkoutRequest;
 
     private void updateAttendanceCtaState() {
         int token = ++checkoutRequest;
         binding.btnMainAttendanceAction.setEnabled(true);
         if (isCurrentlyCheckedIn()) {
-            binding.tvShiftStatusPill.setText("• Đang trong ca");
+            binding.tvShiftStatusPill.setText(activeShiftLabel(sessionManager.getActiveSessionStatus()));
             binding.tvShiftStatusPill.setBackgroundResource(R.drawable.bg_pill_success);
             binding.tvShiftStatusPill.setTextColor(
                     ContextCompat.getColor(this, R.color.success_dark));
