@@ -13,6 +13,8 @@ interface WorkShiftJpaRepository extends JpaRepository<WorkShiftJpaEntity, UUID>
 
     Optional<WorkShiftJpaEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    List<WorkShiftJpaEntity> findByTenantIdAndSplitGroupId(UUID tenantId, UUID splitGroupId);
+
     @Query("""
             SELECT s FROM WorkShiftJpaEntity s
             WHERE s.tenantId = :tenantId

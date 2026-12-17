@@ -6,6 +6,7 @@ import java.util.Map;
 
 import retrofit2.Call;
 import retrofit2.http.Body;
+import retrofit2.http.DELETE;
 import retrofit2.http.GET;
 import retrofit2.http.Header;
 import retrofit2.http.POST;
@@ -400,6 +401,10 @@ public interface AdminPlatformApi {
         public final String shiftTemplateId;
         public final String scheduledStartAt;
         public final String scheduledEndAt;
+        public final String assignedPosition;
+        public final Boolean allowMultiPositionSameShift;
+        public final Integer maxPositionsPerShift;
+        public final Boolean allowMultiEmployeeSamePosition;
 
         public RosterItemRequest(
                 String userId,
@@ -407,11 +412,47 @@ public interface AdminPlatformApi {
                 String shiftTemplateId,
                 String scheduledStartAt,
                 String scheduledEndAt) {
+            this(userId, branchId, shiftTemplateId, scheduledStartAt, scheduledEndAt, null, null, null, null);
+        }
+
+        public RosterItemRequest(
+                String userId,
+                String branchId,
+                String shiftTemplateId,
+                String scheduledStartAt,
+                String scheduledEndAt,
+                String assignedPosition) {
+            this(
+                    userId,
+                    branchId,
+                    shiftTemplateId,
+                    scheduledStartAt,
+                    scheduledEndAt,
+                    assignedPosition,
+                    null,
+                    null,
+                    null);
+        }
+
+        public RosterItemRequest(
+                String userId,
+                String branchId,
+                String shiftTemplateId,
+                String scheduledStartAt,
+                String scheduledEndAt,
+                String assignedPosition,
+                Boolean allowMultiPositionSameShift,
+                Integer maxPositionsPerShift,
+                Boolean allowMultiEmployeeSamePosition) {
             this.userId = userId;
             this.branchId = branchId;
             this.shiftTemplateId = shiftTemplateId;
             this.scheduledStartAt = scheduledStartAt;
             this.scheduledEndAt = scheduledEndAt;
+            this.assignedPosition = assignedPosition;
+            this.allowMultiPositionSameShift = allowMultiPositionSameShift;
+            this.maxPositionsPerShift = maxPositionsPerShift;
+            this.allowMultiEmployeeSamePosition = allowMultiEmployeeSamePosition;
         }
     }
 
@@ -431,6 +472,7 @@ public interface AdminPlatformApi {
         public final String segment1EndAt;
         public final String segment2StartAt;
         public final String segment2EndAt;
+        public final String assignedPosition;
 
         public AssignSplitShiftRequest(
                 String userId,
@@ -440,6 +482,26 @@ public interface AdminPlatformApi {
                 String segment1EndAt,
                 String segment2StartAt,
                 String segment2EndAt) {
+            this(
+                    userId,
+                    branchId,
+                    shiftTemplateId,
+                    segment1StartAt,
+                    segment1EndAt,
+                    segment2StartAt,
+                    segment2EndAt,
+                    null);
+        }
+
+        public AssignSplitShiftRequest(
+                String userId,
+                String branchId,
+                String shiftTemplateId,
+                String segment1StartAt,
+                String segment1EndAt,
+                String segment2StartAt,
+                String segment2EndAt,
+                String assignedPosition) {
             this.userId = userId;
             this.branchId = branchId;
             this.shiftTemplateId = shiftTemplateId;
@@ -447,6 +509,7 @@ public interface AdminPlatformApi {
             this.segment1EndAt = segment1EndAt;
             this.segment2StartAt = segment2StartAt;
             this.segment2EndAt = segment2EndAt;
+            this.assignedPosition = assignedPosition;
         }
     }
 
@@ -455,6 +518,9 @@ public interface AdminPlatformApi {
         public String branchId;
         public String userId;
         public String employeeName;
+        public String employeeFullName;
+        public String assignedPosition;
+        public String shiftPattern;
         public String title;
         public String scheduledStartAt;
         public String scheduledEndAt;
@@ -961,11 +1027,20 @@ public interface AdminPlatformApi {
     @GET("branches/{branchId}/shifts")
     Call<ApiEnvelope<List<BranchWorkShiftDto>>> getBranchShifts(@Path("branchId") String branchId);
 
+    @GET("branches/{branchId}/shifts")
+    Call<ApiEnvelope<List<BranchWorkShiftDto>>> getBranchShiftsInRange(
+            @Path("branchId") String branchId,
+            @Query("from") String fromIso,
+            @Query("to") String toIso);
+
     @POST("shifts/roster/bulk")
     Call<ApiEnvelope<List<BranchWorkShiftDto>>> bulkAssignRoster(@Body BulkRosterRequest request);
 
     @POST("shifts/roster/split")
     Call<ApiEnvelope<List<BranchWorkShiftDto>>> assignSplitShift(@Body AssignSplitShiftRequest request);
+
+    @DELETE("shifts/{shiftId}")
+    Call<ApiEnvelope<BranchWorkShiftDto>> cancelShift(@Path("shiftId") String shiftId);
 
     @GET("approvals/manual-adjustments")
     Call<ApiEnvelope<List<ManualAdjustmentAuditDto>>> getManualAdjustments(

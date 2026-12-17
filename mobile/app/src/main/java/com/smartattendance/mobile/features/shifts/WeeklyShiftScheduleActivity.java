@@ -44,6 +44,13 @@ public class WeeklyShiftScheduleActivity extends AppCompatActivity {
         setContentView(binding.getRoot());
 
         binding.btnBackWeekly.setOnClickListener(v -> finish());
+        binding.btnOpenBranchWeeklyRoster.setOnClickListener(
+                v ->
+                        startActivity(
+                                new Intent(
+                                        this,
+                                        com.smartattendance.mobile.features.admin
+                                                .BranchWeeklyRosterActivity.class)));
         renderDayStrip();
         loadWeeklyShifts();
     }

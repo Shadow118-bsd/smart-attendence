@@ -176,9 +176,10 @@ public class SchedulingService {
                 throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Bạn không có quyền xếp ca tại chi nhánh này.");
             }
 
-            identityPort.findUserById(principal.tenantId(), item.userId())
+            UserIdentityDto target = identityPort.findUserById(principal.tenantId(), item.userId())
                     .filter(UserIdentityDto::active)
                     .orElseThrow(() -> AppException.notFound("USER_NOT_FOUND", "Không tìm thấy nhân sự đang hoạt động để xếp ca."));
+            enforceShiftAssigneePolicy(principal, item.branchId(), target);
 
             int minRestMinutes = ShiftOverlapPolicy.DEFAULT_MIN_REST_MINUTES;
             if (item.shiftTemplateId() != null) {
@@ -194,11 +195,84 @@ public class SchedulingService {
             );
             existing.addAll(stagedByUser.getOrDefault(item.userId(), List.of()));
 
-            if (ShiftOverlapPolicy.hasOverlap(item.scheduledStartAt(), item.scheduledEndAt(), existing)) {
-                throw AppException.conflict("SHIFT_OVERLAP", "Nhân sự đã có ca làm việc trùng khung giờ này.");
+            String assignedPosition = normalizeAssignedPosition(item.assignedPosition(), target);
+
+            List<WorkShift> sameWindowShifts = new ArrayList<>();
+            List<WorkShift> otherWindowShifts = new ArrayList<>();
+            for (WorkShift s : existing) {
+                if ("CANCELLED".equalsIgnoreCase(s.status())) continue;
+                if (s.scheduledStartAt().equals(item.scheduledStartAt())
+                        && s.scheduledEndAt().equals(item.scheduledEndAt())) {
+                    sameWindowShifts.add(s);
+                } else {
+                    otherWindowShifts.add(s);
+                }
             }
-            if (ShiftOverlapPolicy.violatesClopeningGuard(item.scheduledStartAt(), item.scheduledEndAt(), existing, DEFAULT_ZONE, minRestMinutes)) {
+
+            if (ShiftOverlapPolicy.hasOverlap(item.scheduledStartAt(), item.scheduledEndAt(), otherWindowShifts)) {
+                WorkShift conflict = otherWindowShifts.stream()
+                        .filter(s -> item.scheduledStartAt().isBefore(s.scheduledEndAt())
+                                && item.scheduledEndAt().isAfter(s.scheduledStartAt()))
+                        .findFirst()
+                        .orElse(null);
+                String conflictRange = conflict != null
+                        ? " (" + HH_MM.format(conflict.scheduledStartAt()) + " - " + HH_MM.format(conflict.scheduledEndAt()) + ")"
+                        : "";
+                throw AppException.conflict(
+                        "SHIFT_OVERLAP",
+                        "Nhân sự đã có ca làm việc trùng khung giờ" + conflictRange + "."
+                );
+            }
+
+            if (!sameWindowShifts.isEmpty()) {
+                boolean duplicatePosition = sameWindowShifts.stream().anyMatch(s -> {
+                    String existingPos = s.assignedPosition() != null ? s.assignedPosition().trim() : "";
+                    String candPos = assignedPosition != null ? assignedPosition.trim() : "";
+                    return existingPos.equalsIgnoreCase(candPos);
+                });
+                if (duplicatePosition) {
+                    throw AppException.conflict("SHIFT_OVERLAP", "Nhân sự đã được xếp vào vị trí này trong cùng ca rồi.");
+                }
+                if (!Boolean.TRUE.equals(item.allowMultiPositionSameShift())) {
+                    throw AppException.conflict(
+                            "SHIFT_OVERLAP",
+                            "Nhân sự đã có ca làm việc trùng khung giờ này. Bật '1 nhân viên làm nhiều vị trí 1 ca' để cho phép."
+                    );
+                }
+                int maxPos = item.maxPositionsPerShift() == null
+                        ? 2
+                        : Math.max(2, Math.min(5, item.maxPositionsPerShift()));
+                if (sameWindowShifts.size() >= maxPos) {
+                    throw AppException.conflict(
+                            "SHIFT_OVERLAP",
+                            "Nhân sự đã đạt tối đa " + maxPos + " vị trí trong cùng 1 ca."
+                    );
+                }
+            }
+
+            if (ShiftOverlapPolicy.violatesClopeningGuard(item.scheduledStartAt(), item.scheduledEndAt(), otherWindowShifts, DEFAULT_ZONE, minRestMinutes)) {
                 throw AppException.conflict("CLOPENING_VIOLATION", "Khoảng nghỉ sau ca đêm/ca tối muộn chưa đạt tối thiểu " + (minRestMinutes / 60) + " giờ.");
+            }
+
+            if (Boolean.FALSE.equals(item.allowMultiEmployeeSamePosition())
+                    && assignedPosition != null
+                    && !assignedPosition.isBlank()) {
+                List<WorkShift> branchActive = store.findBranchShiftsInRange(
+                        principal.tenantId(), item.branchId(), item.scheduledStartAt(), item.scheduledEndAt()
+                );
+                boolean occupiedByOther = branchActive.stream()
+                        .filter(s -> !"CANCELLED".equalsIgnoreCase(s.status()))
+                        .filter(s -> !s.userId().equals(item.userId()))
+                        .filter(s -> item.scheduledStartAt().isBefore(s.scheduledEndAt())
+                                && item.scheduledEndAt().isAfter(s.scheduledStartAt()))
+                        .anyMatch(s -> s.assignedPosition() != null
+                                && s.assignedPosition().trim().equalsIgnoreCase(assignedPosition.trim()));
+                if (occupiedByOther) {
+                    throw AppException.conflict(
+                            "POSITION_OCCUPIED",
+                            "Vị trí " + assignedPosition + " trong ca này đã có nhân viên khác đảm nhiệm. Bật 'Nhiều nhân viên 1 vị trí' trong Tùy chỉnh ca để cho phép."
+                    );
+                }
             }
 
             WorkShift saved = store.saveWorkShift(new WorkShift(
@@ -211,7 +285,9 @@ public class SchedulingService {
                     item.scheduledEndAt(),
                     "SCHEDULED",
                     0L,
-                    now
+                    now,
+                    null,
+                    assignedPosition
             ));
             stagedByUser.computeIfAbsent(item.userId(), k -> new ArrayList<>()).add(saved);
             created.add(saved);
@@ -245,9 +321,10 @@ public class SchedulingService {
                 || !identityPort.canAccessBranch(principal.tenantId(), principal.role(), principal.defaultBranchId(), req.branchId())) {
             throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Bạn không có quyền xếp ca tại chi nhánh này.");
         }
-        identityPort.findUserById(principal.tenantId(), req.userId())
+        UserIdentityDto target = identityPort.findUserById(principal.tenantId(), req.userId())
                 .filter(UserIdentityDto::active)
                 .orElseThrow(() -> AppException.notFound("USER_NOT_FOUND", "Không tìm thấy nhân sự đang hoạt động để xếp ca."));
+        enforceShiftAssigneePolicy(principal, req.branchId(), target);
 
         int minRestMinutes = ShiftOverlapPolicy.DEFAULT_MIN_REST_MINUTES;
         if (req.shiftTemplateId() != null) {
@@ -271,15 +348,16 @@ public class SchedulingService {
 
         Instant now = Instant.now(clock);
         UUID splitGroupId = TimeOrderedUuid.create(now);
+        String assignedPosition = normalizeAssignedPosition(req.assignedPosition(), target);
         WorkShift seg1 = store.saveWorkShift(new WorkShift(
                 TimeOrderedUuid.create(now), principal.tenantId(), req.branchId(), req.userId(),
                 req.shiftTemplateId(), req.segment1StartAt(), req.segment1EndAt(),
-                "SCHEDULED", 0L, now, splitGroupId
+                "SCHEDULED", 0L, now, splitGroupId, assignedPosition
         ));
         WorkShift seg2 = store.saveWorkShift(new WorkShift(
                 TimeOrderedUuid.create(now), principal.tenantId(), req.branchId(), req.userId(),
                 req.shiftTemplateId(), req.segment2StartAt(), req.segment2EndAt(),
-                "SCHEDULED", 0L, now, splitGroupId
+                "SCHEDULED", 0L, now, splitGroupId, assignedPosition
         ));
 
         auditNotification.recordAudit(
@@ -290,6 +368,32 @@ public class SchedulingService {
         );
 
         return mapWorkShiftDtos(principal.tenantId(), List.of(seg1, seg2));
+    }
+
+    private void enforceShiftAssigneePolicy(
+            AuthenticatedPrincipal principal,
+            UUID branchId,
+            UserIdentityDto target
+    ) {
+        String targetRole = target.role() == null ? "EMPLOYEE" : target.role().trim().toUpperCase(Locale.ROOT);
+        if ("OWNER".equals(targetRole)) {
+            throw AppException.forbidden(
+                    "FORBIDDEN",
+                    "Không thể xếp ca làm việc cho Chủ hệ thống."
+            );
+        }
+        if ("MANAGER".equalsIgnoreCase(principal.role())) {
+            boolean isSelf = principal.userId().equals(target.id());
+            boolean isBranchEmployee = "EMPLOYEE".equals(targetRole)
+                    && target.defaultBranchId() != null
+                    && target.defaultBranchId().equals(branchId);
+            if (!isSelf && !isBranchEmployee) {
+                throw AppException.forbidden(
+                        "FORBIDDEN",
+                        "Quản lý chi nhánh chỉ được xếp ca cho nhân viên thuộc chi nhánh mình hoặc cho chính bản thân (làm bù ca)."
+                );
+            }
+        }
     }
 
     @Transactional(readOnly = true)
@@ -304,6 +408,28 @@ public class SchedulingService {
                 end
         ).stream().filter(s -> !"CANCELLED".equalsIgnoreCase(s.status())).toList();
         return mapWorkShiftDtos(principal.tenantId(), shifts);
+    }
+
+    @Transactional
+    public WorkShiftDto cancelWorkShift(AuthenticatedPrincipal principal, UUID shiftId) {
+        WorkShift existing = store.findWorkShiftById(principal.tenantId(), shiftId)
+                .orElseThrow(() -> AppException.notFound("SHIFT_NOT_FOUND", "Không tìm thấy ca làm việc để xóa."));
+        if (identityPort.findBranchById(principal.tenantId(), existing.branchId()).isEmpty()
+                || !identityPort.canAccessBranch(principal.tenantId(), principal.role(), principal.defaultBranchId(), existing.branchId())) {
+            throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Bạn không có quyền xóa ca tại chi nhánh này.");
+        }
+        if ("ACTIVE".equalsIgnoreCase(existing.status()) || "COMPLETED".equalsIgnoreCase(existing.status())) {
+            throw AppException.unprocessable("INVALID_SHIFT_STATE", "Không thể xóa ca đã chấm công hoặc đã hoàn thành.");
+        }
+        List<WorkShift> cancelled = store.cancelWorkShiftOrSplitGroup(principal.tenantId(), shiftId);
+        WorkShift first = cancelled.isEmpty() ? existing : cancelled.get(0);
+        auditNotification.recordAudit(
+                principal.tenantId(), principal.userId(), "WORK_SHIFT_CANCELLED", "WORK_SHIFT",
+                first.id().toString(), "SUCCESS",
+                Map.of("branchId", first.branchId().toString(), "userId", first.userId().toString(),
+                        "cancelledCount", cancelled.size())
+        );
+        return mapWorkShiftDtos(principal.tenantId(), List.of(first)).get(0);
     }
 
     /**
@@ -327,7 +453,9 @@ public class SchedulingService {
         Instant now = Instant.now(clock);
         Instant start = from != null ? from : now.minus(1, ChronoUnit.DAYS);
         Instant end = to != null ? to : now.plus(14, ChronoUnit.DAYS);
-        List<WorkShift> shifts = store.findBranchShiftsInRange(principal.tenantId(), branchId, start, end);
+        List<WorkShift> shifts = store.findBranchShiftsInRange(principal.tenantId(), branchId, start, end).stream()
+                .filter(s -> !"CANCELLED".equalsIgnoreCase(s.status()))
+                .toList();
         return mapWorkShiftDtos(principal.tenantId(), shifts);
     }
 
@@ -339,7 +467,9 @@ public class SchedulingService {
         Instant from = baseMonday.atStartOfDay(DEFAULT_ZONE).toInstant();
         Instant to = baseMonday.plusDays(7).atStartOfDay(DEFAULT_ZONE).toInstant();
 
-        List<WorkShift> shifts = store.findUserShiftsInRange(principal.tenantId(), principal.userId(), from, to);
+        List<WorkShift> shifts = store.findUserShiftsInRange(principal.tenantId(), principal.userId(), from, to).stream()
+                .filter(s -> !"CANCELLED".equalsIgnoreCase(s.status()))
+                .toList();
         Map<UUID, ShiftTemplate> templates = loadTemplates(principal.tenantId(), shifts);
         Map<UUID, String> branchNames = identityPort.findBranchesByTenant(principal.tenantId()).stream()
                 .collect(Collectors.toMap(BranchSummaryDto::id, BranchSummaryDto::name, (a, b) -> a));
@@ -473,6 +603,18 @@ public class SchedulingService {
         );
     }
 
+    private static String normalizeAssignedPosition(String requested, UserIdentityDto target) {
+        if (requested != null && !requested.isBlank()) {
+            String trimmed = requested.trim();
+            return trimmed.length() > 64 ? trimmed.substring(0, 64) : trimmed;
+        }
+        if (target != null && target.jobTitle() != null && !target.jobTitle().isBlank()) {
+            String trimmed = target.jobTitle().trim();
+            return trimmed.length() > 64 ? trimmed.substring(0, 64) : trimmed;
+        }
+        return null;
+    }
+
     private List<WorkShiftDto> mapWorkShiftDtos(UUID tenantId, List<WorkShift> shifts) {
         if (shifts.isEmpty()) return List.of();
         Map<UUID, ShiftTemplate> templates = loadTemplates(tenantId, shifts);
@@ -481,12 +623,21 @@ public class SchedulingService {
         return shifts.stream().map(s -> {
             ShiftTemplate tpl = s.shiftTemplateId() == null ? null : templates.get(s.shiftTemplateId());
             UserIdentityDto user = users.get(s.userId());
-            String title = tpl != null ? tpl.name() : "Ca làm việc";
+            String title = tpl != null ? tpl.name() : (s.splitGroupId() != null ? "Ca Gãy" : "Ca làm việc");
+            String effectivePos = (s.assignedPosition() != null && !s.assignedPosition().isBlank())
+                    ? s.assignedPosition()
+                    : (user != null && user.jobTitle() != null ? user.jobTitle() : "");
+            String shiftPattern = tpl != null && tpl.shiftPattern() != null
+                    ? tpl.shiftPattern()
+                    : (s.splitGroupId() != null ? "SPLIT_SHIFT" : "FIXED");
             return new WorkShiftDto(
                     s.id().toString(),
                     s.branchId().toString(),
                     s.userId().toString(),
                     user != null ? user.displayNameWithTitle() : "Nhân sự",
+                    user != null ? user.fullName() : "Nhân sự",
+                    effectivePos,
+                    shiftPattern,
                     title,
                     ISO_OFFSET.format(s.scheduledStartAt()),
                     ISO_OFFSET.format(s.scheduledEndAt()),

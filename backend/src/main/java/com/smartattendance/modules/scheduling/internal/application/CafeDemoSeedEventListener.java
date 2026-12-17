@@ -31,11 +31,11 @@ public class CafeDemoSeedEventListener {
     @EventListener
     public void onCafeDemoSeedRequested(CafeDemoSeedRequestedEvent event) {
         Instant now = Instant.now(clock);
-        saveCafeTemplate(event, "Ca Sáng", "ROTATING", LocalTime.of(6, 30), LocalTime.of(14, 30), false, now);
-        saveCafeTemplate(event, "Ca Chiều", "ROTATING", LocalTime.of(14, 0), LocalTime.of(22, 0), false, now);
-        saveCafeTemplate(event, "Ca Tối", "ROTATING", LocalTime.of(18, 0), LocalTime.of(23, 0), false, now);
+        saveCafeTemplate(event, "Ca Sáng", "ROTATING", LocalTime.of(6, 0), LocalTime.of(11, 30), false, now);
+        saveCafeTemplate(event, "Ca Chiều", "ROTATING", LocalTime.of(11, 30), LocalTime.of(17, 0), false, now);
+        saveCafeTemplate(event, "Ca Tối", "ROTATING", LocalTime.of(17, 0), LocalTime.of(22, 0), false, now);
         saveCafeTemplate(event, "Ca Đêm (+30%)", "ROTATING", LocalTime.of(22, 0), LocalTime.of(6, 0), true, now);
-        saveCafeTemplate(event, "Ca Gãy (2 khung giờ)", "SPLIT_SHIFT", LocalTime.of(7, 0), LocalTime.of(11, 0), false, now);
+        saveCafeTemplate(event, "Ca Gãy (Tùy chọn)", "SPLIT_SHIFT", LocalTime.of(9, 0), LocalTime.of(13, 0), false, now);
     }
 
     private void saveCafeTemplate(
