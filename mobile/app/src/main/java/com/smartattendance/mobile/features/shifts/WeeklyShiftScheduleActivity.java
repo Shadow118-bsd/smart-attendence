@@ -32,10 +32,11 @@ import retrofit2.Response;
 public class WeeklyShiftScheduleActivity extends AppCompatActivity {
     private ActivityWeeklyShiftScheduleBinding binding;
     private final List<MobileExtendedApi.WeeklyShiftItemDto> allShifts = new ArrayList<>();
-    private int selectedDayIndex = 1; // T3 (02)
+    private final java.time.LocalDate weekReferenceDate = java.time.LocalDate.now();
+    private final String[] weekDateNumbers = WeeklyCalendarHelper.weekDateNumbers(weekReferenceDate);
+    private int selectedDayIndex = WeeklyCalendarHelper.dayIndexOfWeek(weekReferenceDate);
 
-    private static final String[] DAYS = {"T2", "T3", "T4", "T5", "T6", "T7", "CN"};
-    private static final String[] DATES = {"01", "02", "03", "04", "05", "06", "07"};
+    private static final String[] DAYS = WeeklyCalendarHelper.DAY_LABELS;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -44,6 +45,13 @@ public class WeeklyShiftScheduleActivity extends AppCompatActivity {
         setContentView(binding.getRoot());
 
         binding.btnBackWeekly.setOnClickListener(v -> finish());
+        binding.btnOpenBranchWeeklyRoster.setOnClickListener(
+                v ->
+                        startActivity(
+                                new Intent(
+                                        this,
+                                        com.smartattendance.mobile.features.admin
+                                                .BranchWeeklyRosterActivity.class)));
         renderDayStrip();
         loadWeeklyShifts();
     }
@@ -68,7 +76,7 @@ public class WeeklyShiftScheduleActivity extends AppCompatActivity {
             tvDay.setTextColor(ContextCompat.getColor(this, active ? R.color.primary_border : R.color.text_secondary));
 
             TextView tvDate = new TextView(this);
-            tvDate.setText(DATES[i]);
+            tvDate.setText(weekDateNumbers[i]);
             tvDate.setTextSize(14f);
             tvDate.setTypeface(null, android.graphics.Typeface.BOLD);
             tvDate.setTextColor(ContextCompat.getColor(this, active ? R.color.white : R.color.text_primary));
@@ -191,8 +199,13 @@ public class WeeklyShiftScheduleActivity extends AppCompatActivity {
             btnSwap.setOnClickListener(v -> {
                 Intent i = new Intent(this, ShiftSwapActivity.class);
                 i.putExtra(ShiftSwapActivity.EXTRA_SHIFT_ID, s.id);
-                i.putExtra(ShiftSwapActivity.EXTRA_SHIFT_TITLE, s.title + " • " + s.dayLabel + ", " + s.dateNumber + "/12 (" + s.timeRange + ")");
+                String dayMonth = WeeklyCalendarHelper.formatDayMonth(weekReferenceDate, s.dayIndex);
+                String dayPrefix = (s.dayLabel != null && !s.dayLabel.isEmpty()) ? s.dayLabel + ", " : "";
+                i.putExtra(ShiftSwapActivity.EXTRA_SHIFT_TITLE, s.title + " • " + dayPrefix + dayMonth + " (" + s.timeRange + ")");
                 i.putExtra(ShiftSwapActivity.EXTRA_BRANCH_NAME, s.branchName);
+                if (s.assignedPosition != null && !s.assignedPosition.isEmpty()) {
+                    i.putExtra(ShiftSwapActivity.EXTRA_SHIFT_POSITION, s.assignedPosition);
+                }
                 startActivity(i);
             });
             card.addView(btnSwap);

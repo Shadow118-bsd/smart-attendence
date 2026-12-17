@@ -126,11 +126,15 @@ public class AdminHubActivity extends AppCompatActivity {
             binding.cardAdminRevenue.setVisibility(canRevenue ? View.VISIBLE : View.GONE);
             if (canRevenue) {
                 binding.tvCardRevenueTitle.setText(
-                        canLabor ? "Chi tiết Doanh thu & Labor Cost" : "Sổ Doanh thu chi nhánh Cafe");
+                        canLabor ? "Chi tiết Doanh thu & Labor Cost" : "Doanh thu chi nhánh (Chỉ xem)");
                 binding.tvCardRevenueSub.setText(
                         canLabor
                                 ? "Biểu đồ ngày/tuần/quý, duyệt sửa & đối soát công"
-                                : "Biểu đồ & ghi nhận doanh thu chi nhánh phụ trách");
+                                : "Xem biểu đồ doanh thu chi nhánh phụ trách (không nhập)");
+            }
+            if ("MANAGER".equalsIgnoreCase(role)) {
+                binding.tvCardPayrollTitle.setText("Giờ công & Hệ số lương NV");
+                binding.tvCardPayrollSub.setText("Xem đơn giá, hệ số lương & kiểm tra công chi nhánh");
             }
             binding.cardAdminApprovals.setVisibility(
                     AdminAccessPolicy.canApproveRequests(role) ? View.VISIBLE : View.GONE);
@@ -218,6 +222,8 @@ public class AdminHubActivity extends AppCompatActivity {
                 v -> startActivity(new Intent(this, AdminUsersActivity.class)));
         binding.cardAccUtilAudit.setOnClickListener(
                 v -> startActivity(new Intent(this, AdminAuditLogsActivity.class)));
+        binding.cardAccWeeklyRoster.setOnClickListener(
+                v -> startActivity(new Intent(this, BranchWeeklyRosterActivity.class)));
         binding.cardAdminWorkHours.setOnClickListener(
                 v -> startActivity(new Intent(this, AdminWorkHoursActivity.class)));
         binding.cardAdminRevenue.setOnClickListener(
@@ -228,7 +234,13 @@ public class AdminHubActivity extends AppCompatActivity {
         binding.cardAdminUsers.setOnClickListener(
                 v -> startActivity(new Intent(this, AdminUsersActivity.class)));
         binding.cardAdminRoster.setOnClickListener(
-                v -> startActivity(new Intent(this, AdminRosterActivity.class)));
+                v -> {
+                    Intent intent = new Intent(this, BranchWeeklyRosterActivity.class);
+                    if (selectedBranchId != null) {
+                        intent.putExtra(BranchWeeklyRosterActivity.EXTRA_BRANCH_ID, selectedBranchId);
+                    }
+                    startActivity(intent);
+                });
         binding.cardAdminPayroll.setOnClickListener(
                 v -> startActivity(new Intent(this, AdminPayrollActivity.class)));
         binding.cardAdminAudit.setOnClickListener(

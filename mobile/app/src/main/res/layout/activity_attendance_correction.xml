@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/background">
@@ -29,11 +30,12 @@
                 app:tint="@color/text_primary" />
 
             <TextView
+                android:id="@+id/tvCorrectionHeaderTitle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:text="Giải trình vi phạm"
+                android:text="Giải trình / Bổ sung công"
                 android:textColor="@color/text_primary"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -45,20 +47,32 @@
                 android:background="@drawable/bg_pill_warning"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="5dp"
-                android:text="• Còn 46h nộp"
                 android:textColor="@color/warning_dark"
                 android:textSize="11sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:visibility="gone"
+                tools:text="• Còn 46h nộp"
+                tools:visibility="visible" />
         </LinearLayout>
 
-        <!-- Red Violation Alert Summary Card -->
+        <!-- Violation Alert Summary Card (only shown when real violations exist) -->
         <LinearLayout
+            android:id="@+id/cardViolationSummary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:background="@drawable/bg_banner_danger"
             android:orientation="vertical"
-            android:padding="14dp">
+            android:padding="14dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <Spinner
+                android:id="@+id/spViolation"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginBottom="8dp"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -69,6 +83,7 @@
                 <ImageView
                     android:layout_width="18dp"
                     android:layout_height="18dp"
+                    android:contentDescription="Cảnh báo"
                     android:src="@drawable/ic_lucide_alert_triangle" />
 
                 <TextView
@@ -77,10 +92,10 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:text="Cảnh báo vắng mặt"
                     android:textColor="@color/danger_dark"
                     android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    tools:text="Cảnh báo vi phạm" />
 
                 <TextView
                     android:id="@+id/tvViolationCode"
@@ -89,10 +104,10 @@
                     android:background="@drawable/bg_segmented_active"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="3dp"
-                    android:text="#VIO-4092"
                     android:textColor="@color/danger_dark"
                     android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    tools:text="MISSING_CHECKOUT" />
             </LinearLayout>
 
             <TextView
@@ -101,8 +116,37 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:lineSpacingExtra="2dp"
-                android:text="Ca chiều (01/12/2026) • Rời khu vực làm việc từ 10:15 – 10:42 (27 phút) khi chưa báo ra ngoài tạm."
                 android:textColor="@color/danger_dark"
+                android:textSize="12sp"
+                tools:text="Chi tiết cảnh báo từ máy chủ" />
+        </LinearLayout>
+
+        <!-- Existing Correction Review / Supplement Banner (GET /attendance/corrections/{id}) -->
+        <LinearLayout
+            android:id="@+id/cardReviewBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_banner_teal"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvReviewStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/primary_dark"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvReviewDetails"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingExtra="2dp"
+                android:textColor="@color/primary_dark"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -115,13 +159,61 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <Spinner android:id="@+id/shift" android:layout_width="match_parent" android:layout_height="48dp" />
-            <Spinner android:id="@+id/kind" android:layout_width="match_parent" android:layout_height="48dp" />
-            <EditText android:id="@+id/checkIn" android:hint="Giờ vào đề nghị (yyyy-MM-dd HH:mm)" android:inputType="datetime" android:layout_width="match_parent" android:layout_height="wrap_content" />
-            <EditText android:id="@+id/checkOut" android:hint="Giờ ra đề nghị (yyyy-MM-dd HH:mm)" android:inputType="datetime" android:layout_width="match_parent" android:layout_height="wrap_content" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:text="Ca làm việc cần giải trình"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Spinner
+                android:id="@+id/shift"
+                android:layout_width="match_parent"
+                android:layout_height="48dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Loại giải trình"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Spinner
+                android:id="@+id/kind"
+                android:layout_width="match_parent"
+                android:layout_height="48dp" />
+
+            <EditText
+                android:id="@+id/checkIn"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_shadcn_input"
+                android:hint="Giờ vào đề nghị (yyyy-MM-dd HH:mm)"
+                android:inputType="datetime"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <EditText
+                android:id="@+id/checkOut"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_shadcn_input"
+                android:hint="Giờ ra đề nghị (yyyy-MM-dd HH:mm)"
+                android:inputType="datetime"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
                 android:text="Lý do giải trình với HR / Quản lý"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp"
@@ -130,25 +222,109 @@
             <EditText
                 android:id="@+id/edtReason"
                 android:layout_width="match_parent"
-                android:layout_height="100dp"
-                android:layout_marginTop="8dp"
+                android:layout_height="96dp"
+                android:layout_marginTop="6dp"
                 android:background="@drawable/bg_shadcn_input"
                 android:gravity="top|start"
-                android:hint="Trình bày lý do rời khu vực hoặc quên chấm công (vd: chạy ra đại lý mua nguyên liệu gấp...)"
+                android:hint="Trình bày lý do rời khu vực hoặc quên chấm công..."
                 android:padding="12dp"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
-            <TextView
-                android:layout_width="wrap_content"
+            <!-- Late Submission Reason (>48h after notice) -->
+            <LinearLayout
+                android:id="@+id/boxLateSubmission"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Lý do nộp muộn (quá hạn 48 giờ)"
+                    android:textColor="@color/danger_dark"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/edtLateSubmissionReason"
+                    android:layout_width="match_parent"
+                    android:layout_height="76dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_shadcn_input"
+                    android:gravity="top|start"
+                    android:hint="Giải thích lý do nộp giải trình sau 48 giờ..."
+                    android:padding="12dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Evidence Upload Section (POST /api/v1/evidence) -->
+            <LinearLayout
+                android:id="@+id/boxEvidenceSection"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:text="Ảnh chứng minh (Tùy chọn)"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
 
-            <EditText android:id="@+id/evidenceId" android:hint="Mã ảnh minh chứng đã tải lên" android:singleLine="true" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Ảnh minh chứng đính kèm"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPickPrimaryEvidence"
+                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:text="+ Ảnh chính"
+                        android:textAllCaps="false"
+                        android:textColor="@color/primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="10dp"
+                        app:strokeColor="@color/primary_border" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPickExtraEvidence"
+                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:text="+ Tệp bổ trợ"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="10dp"
+                        app:strokeColor="@color/border_gray" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvEvidenceSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_segmented_container"
+                    android:padding="10dp"
+                    android:text="Chưa đính kèm tệp minh chứng nào."
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
 
             <TextView
                 android:layout_width="match_parent"
@@ -157,7 +333,7 @@
                 android:background="@drawable/bg_segmented_container"
                 android:lineSpacingExtra="2dp"
                 android:padding="12dp"
-                android:text="Khi Quản lý/HR phê duyệt, cảnh báo vắng mặt sẽ được gỡ bỏ và giữ nguyên đầy đủ giờ công của bạn."
+                android:text="Khi Quản lý/HR phê duyệt, bảng công sẽ được cập nhật theo đúng giờ đã xác minh."
                 android:textColor="@color/text_body"
                 android:textSize="12sp" />
 

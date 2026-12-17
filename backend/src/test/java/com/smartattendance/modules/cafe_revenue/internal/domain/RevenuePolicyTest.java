@@ -66,7 +66,7 @@ class RevenuePolicyTest {
         assertThat(RevenuePolicy.canInputRevenue("MANAGER")).isFalse();
 
         assertThat(RevenuePolicy.canSubmitOpenRevenue("ACCOUNTANT")).isTrue();
-        assertThat(RevenuePolicy.canSubmitOpenRevenue("MANAGER")).isTrue();
+        assertThat(RevenuePolicy.canSubmitOpenRevenue("MANAGER")).isFalse();
         assertThat(RevenuePolicy.canSubmitOpenRevenue("OWNER")).isFalse();
         assertThat(RevenuePolicy.canSubmitOpenRevenue("ADMIN")).isFalse();
         assertThat(RevenuePolicy.canSubmitOpenRevenue("HR")).isFalse();

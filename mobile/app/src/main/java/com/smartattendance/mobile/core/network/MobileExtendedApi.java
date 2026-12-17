@@ -64,12 +64,13 @@ public interface MobileExtendedApi {
 
     class ViolationDto {
         public String id;
+        public String workShiftId;
         public String code;
         public String title;
         public String shiftDateLabel;
         public String awayWindow;
-        public int awayMinutes;
-        public int remainingHoursToAppeal;
+        public Integer awayMinutes;
+        public Integer remainingHoursToAppeal;
     }
 
     class WeeklyShiftItemDto {
@@ -80,6 +81,7 @@ public interface MobileExtendedApi {
         public String title;
         public String timeRange;
         public String branchName;
+        public String assignedPosition;
         public String status;
         public String statusLabel;
         public String note;

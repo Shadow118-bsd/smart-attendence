@@ -15,7 +15,9 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
         android:label="SmartAttendance v2"
+        android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.SmartAttendanceV2"
         android:usesCleartextTraffic="true">
@@ -55,7 +57,7 @@
         <activity android:name=".features.admin.AdminHubActivity" android:exported="false" />
         <activity android:name=".features.admin.AdminBranchesActivity" android:exported="false" />
         <activity android:name=".features.admin.AdminUsersActivity" android:exported="false" />
-        <activity android:name=".features.admin.AdminRosterActivity" android:exported="false" />
+        <activity android:name=".features.admin.BranchWeeklyRosterActivity" android:exported="false" />
         <activity android:name=".features.admin.AdminPayrollActivity" android:exported="false" />
         <activity android:name=".features.admin.AdminRevenueActivity" android:exported="false" />
         <activity android:name=".features.admin.AdminWorkHoursActivity" android:exported="false" />

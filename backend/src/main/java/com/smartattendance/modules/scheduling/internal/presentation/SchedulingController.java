@@ -30,7 +30,7 @@ public class SchedulingController {
     }
 
     @GetMapping("/shifts/templates")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiEnvelope<List<ShiftTemplateDto>>> listTemplates(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @RequestParam(required = false) UUID branchId
@@ -70,6 +70,17 @@ public class SchedulingController {
                 .body(ApiEnvelope.ok(schedulingService.assignSplitShift(principal, req), "live"));
     }
 
+    @DeleteMapping("/shifts/{shiftId}")
+    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','MANAGER')")
+    public ResponseEntity<ApiEnvelope<WorkShiftDto>> cancelShift(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal,
+            @PathVariable UUID shiftId
+    ) {
+        return ResponseEntity.ok(ApiEnvelope.ok(
+                schedulingService.cancelWorkShift(principal, shiftId), "live"
+        ));
+    }
+
     @GetMapping("/shifts/my-upcoming")
     public ResponseEntity<ApiEnvelope<List<WorkShiftDto>>> getMyUpcoming(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
@@ -82,7 +93,7 @@ public class SchedulingController {
     }
 
     @GetMapping("/branches/{branchId}/shifts")
-    @PreAuthorize("hasAnyRole('OWNER','ADMIN','HR','ACCOUNTANT','MANAGER')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiEnvelope<List<WorkShiftDto>>> getBranchShifts(
             @AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable UUID branchId,

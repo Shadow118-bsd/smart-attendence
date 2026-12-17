@@ -89,11 +89,14 @@ public class AdminRevenueActivity extends AppCompatActivity {
             binding.tvRevenueSubtitle.setText("Biểu đồ ngày / tuần / quý • Labor Cost % • Duyệt sửa");
             binding.containerRevLaborCost.setVisibility(View.VISIBLE);
         } else {
-            binding.tvRevenueTitle.setText("Chi tiết Doanh thu");
+            binding.tvRevenueTitle.setText(
+                    AdminAccessPolicy.canInputRevenue(actorRole)
+                            ? "Chi tiết Doanh thu"
+                            : "Doanh thu chi nhánh (Chỉ xem)");
             binding.tvRevenueSubtitle.setText(
                     AdminAccessPolicy.canInputRevenue(actorRole)
                             ? "Biểu đồ ngày / tuần / quý • Nhập & chốt khóa sổ doanh thu"
-                            : "Biểu đồ ngày / tuần / quý • Nhập doanh thu chi nhánh Cafe");
+                            : "Biểu đồ ngày / tuần / quý • Chỉ xem doanh thu chi nhánh phụ trách");
             binding.containerRevLaborCost.setVisibility(View.GONE);
         }
         binding.btnAddRevenue.setVisibility(canInputRevenue ? View.VISIBLE : View.GONE);
@@ -290,6 +293,11 @@ public class AdminRevenueActivity extends AppCompatActivity {
                                             if (res.isSuccessful() && res.body() != null && res.body().data != null) {
                                                 branches.clear();
                                                 branches.addAll(res.body().data);
+                                                if (!AdminAccessPolicy.canSwitchAllBranches(actorRole)
+                                                        && selectedBranchId == null
+                                                        && !branches.isEmpty()) {
+                                                    selectedBranchId = branches.get(0).id;
+                                                }
                                                 renderBranchStrip();
                                             }
                                             loadAllRevenuePanels();
@@ -307,7 +315,9 @@ public class AdminRevenueActivity extends AppCompatActivity {
 
     private void renderBranchStrip() {
         binding.revenueBranchStrip.removeAllViews();
-        binding.revenueBranchStrip.addView(makeChip("Tất cả chi nhánh", selectedBranchId == null, null));
+        if (AdminAccessPolicy.canSwitchAllBranches(actorRole)) {
+            binding.revenueBranchStrip.addView(makeChip("Tất cả chi nhánh", selectedBranchId == null, null));
+        }
         for (AdminPlatformApi.AdminBranchDto b : branches) {
             boolean active = b.id != null && b.id.equals(selectedBranchId);
             binding.revenueBranchStrip.addView(makeChip(b.name, active, b.id));

@@ -32,6 +32,9 @@ class WorkShiftJpaEntity {
     @Column(name = "split_group_id")
     private UUID splitGroupId;
 
+    @Column(name = "assigned_position", length = 64)
+    private String assignedPosition;
+
     @Column(name = "scheduled_start_at", nullable = false)
     private Instant scheduledStartAt;
 
@@ -52,7 +55,8 @@ class WorkShiftJpaEntity {
 
     WorkShiftJpaEntity(
             UUID id, UUID tenantId, UUID branchId, UUID userId, UUID shiftTemplateId,
-            UUID splitGroupId, Instant scheduledStartAt, Instant scheduledEndAt, String status, Instant createdAt
+            UUID splitGroupId, String assignedPosition,
+            Instant scheduledStartAt, Instant scheduledEndAt, String status, Instant createdAt
     ) {
         this.id = id;
         this.tenantId = tenantId;
@@ -60,6 +64,7 @@ class WorkShiftJpaEntity {
         this.userId = userId;
         this.shiftTemplateId = shiftTemplateId;
         this.splitGroupId = splitGroupId;
+        this.assignedPosition = assignedPosition;
         this.scheduledStartAt = scheduledStartAt;
         this.scheduledEndAt = scheduledEndAt;
         this.status = status;
@@ -72,6 +77,7 @@ class WorkShiftJpaEntity {
     UUID getUserId() { return userId; }
     UUID getShiftTemplateId() { return shiftTemplateId; }
     UUID getSplitGroupId() { return splitGroupId; }
+    String getAssignedPosition() { return assignedPosition; }
     Instant getScheduledStartAt() { return scheduledStartAt; }
     Instant getScheduledEndAt() { return scheduledEndAt; }
     String getStatus() { return status; }

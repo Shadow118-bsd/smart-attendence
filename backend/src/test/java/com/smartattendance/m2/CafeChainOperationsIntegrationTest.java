@@ -26,6 +26,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -322,26 +323,46 @@ class CafeChainOperationsIntegrationTest {
         JsonNode users = getJson("/api/v1/users", ownerToken, 200);
         String accEmail = null;
         String accId = null;
+        String mgrEmail = null;
         String baristaId = null;
         for (JsonNode u : users.at("/data")) {
             if ("ACCOUNTANT".equals(u.path("role").asText())) {
                 accEmail = u.path("email").asText();
                 accId = u.path("id").asText();
+            } else if ("MANAGER".equals(u.path("role").asText()) && mgrEmail == null) {
+                mgrEmail = u.path("email").asText();
             } else if ("EMPLOYEE".equals(u.path("role").asText()) && baristaId == null) {
                 baristaId = u.path("id").asText();
             }
         }
         String accToken = loginToken(accEmail, "123456");
+        String mgrToken = loginToken(mgrEmail, "123456");
+
+        JsonNode allBranches = getJson("/api/v1/branches", ownerToken, 200);
+        String branch2Id = null;
+        for (JsonNode b : allBranches.at("/data")) {
+            if (!branch1Id.equals(b.path("id").asText())) {
+                branch2Id = b.path("id").asText();
+                break;
+            }
+        }
 
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
 
-        // 0. Owner MUST NOT be allowed to input revenue (403 FORBIDDEN)
+        // 0. Owner & Manager MUST NOT be allowed to input revenue (403 FORBIDDEN)
         postJson("/api/v1/revenues", ownerToken, Map.of(
                 "branchId", branch1Id,
                 "revenueDate", today.toString(),
                 "totalRevenue", 12500000,
                 "orderCount", 210,
                 "note", "Owner không được phép nhập doanh thu"
+        ), 403);
+        postJson("/api/v1/revenues", mgrToken, Map.of(
+                "branchId", branch1Id,
+                "revenueDate", today.toString(),
+                "totalRevenue", 12500000,
+                "orderCount", 210,
+                "note", "Manager không được phép nhập doanh thu"
         ), 403);
 
         // 1. Accountant enters OPEN daily revenue & updates it freely
@@ -592,6 +613,203 @@ class CafeChainOperationsIntegrationTest {
         assertThat(whEmp.at("/data/totalOtMinutes").asInt()).isEqualTo(30);
         assertThat(whEmp.at("/data/dailySeries").size()).isEqualTo(1);
         assertThat(whEmp.at("/data/sessions").size()).isEqualTo(1);
+
+        // 11. Manager RBAC & Branch ABAC isolation:
+        //     - Manager CANNOT view another branch's revenue (403)
+        //     - Manager CAN view read-only revenue of own branch ONLY (laborCost HIDDEN)
+        //     - Manager CANNOT view Accountant's work hours (403) or see Accountant in branch work-hours/policies
+        if (branch2Id != null) {
+            getJson("/api/v1/revenues/summary?from=" + today.minusDays(7) + "&to=" + today + "&branchId=" + branch2Id, mgrToken, 403);
+        }
+        JsonNode mgrRevOwn = getJson("/api/v1/revenues/summary?from=" + today.minusDays(7) + "&to=" + today, mgrToken, 200);
+        assertThat(mgrRevOwn.at("/data/branches").size()).isEqualTo(1);
+        assertThat(mgrRevOwn.at("/data/branches/0/branchId").asText()).isEqualTo(branch1Id);
+        assertThat(mgrRevOwn.at("/data/laborCostStatus").asText()).isEqualTo("HIDDEN");
+
+        getJson("/api/v1/analytics/work-hours/employees/" + accId + "?from=" + today.minusDays(7) + "&to=" + today, mgrToken, 403);
+        JsonNode mgrWh = getJson("/api/v1/analytics/work-hours/summary?from=" + today.minusDays(7) + "&to=" + today, mgrToken, 200);
+        assertThat(mgrWh.at("/data/branches").size()).isEqualTo(1);
+        for (JsonNode empRow : mgrWh.at("/data/employees")) {
+            assertThat(empRow.path("role").asText()).isEqualTo("EMPLOYEE");
+            assertThat(empRow.path("employeeId").asText()).isNotEqualTo(accId);
+        }
+        JsonNode mgrPolicies = getJson("/api/v1/payroll/policies?from=" + periodStart + "&to=" + periodEnd, mgrToken, 200);
+        for (JsonNode pol : mgrPolicies.at("/data")) {
+            assertThat(pol.path("employeeId").asText()).isNotEqualTo(accId);
+        }
+
+        // 12. Manager shift assignment RBAC:
+        //     - Manager CANNOT assign shift to OWNER or ACCOUNTANT (403 FORBIDDEN)
+        //     - Manager CAN assign shift to themselves (covering shift) and branch EMPLOYEE (201 CREATED)
+        String mgrId = null;
+        for (JsonNode u : users.at("/data")) {
+            if ("MANAGER".equals(u.path("role").asText())) {
+                mgrId = u.path("id").asText();
+                break;
+            }
+        }
+        Instant testShiftStart = ZonedDateTime.of(today.plusDays(3), java.time.LocalTime.of(8, 0), vn).toInstant();
+        Instant testShiftEnd = ZonedDateTime.of(today.plusDays(3), java.time.LocalTime.of(12, 0), vn).toInstant();
+
+        postJson("/api/v1/shifts/roster/bulk", mgrToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", ownerId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", testShiftStart.toString(),
+                        "scheduledEndAt", testShiftEnd.toString()
+                ))
+        ), 403);
+        postJson("/api/v1/shifts/roster/bulk", mgrToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", accId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", testShiftStart.toString(),
+                        "scheduledEndAt", testShiftEnd.toString()
+                ))
+        ), 403);
+        postJson("/api/v1/shifts/roster/bulk", mgrToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", mgrId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", testShiftStart.toString(),
+                        "scheduledEndAt", testShiftEnd.toString()
+                ))
+        ), 201);
+        JsonNode baristaAssigned = postJson("/api/v1/shifts/roster/bulk", mgrToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", baristaId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", testShiftStart.toString(),
+                        "scheduledEndAt", testShiftEnd.toString(),
+                        "assignedPosition", "Thu ngân"
+                ))
+        ), 201);
+        assertThat(baristaAssigned.at("/data/0/assignedPosition").asText()).isEqualTo("Thu ngân");
+
+        // 13. Weekly branch shift view is readable by ALL roles (including EMPLOYEE for own branch, 403 for other branch)
+        String baristaEmail = null;
+        for (JsonNode u : users.at("/data")) {
+            if (baristaId.equals(u.path("id").asText())) {
+                baristaEmail = u.path("email").asText();
+                break;
+            }
+        }
+        String baristaToken = loginToken(baristaEmail, "123456");
+        JsonNode empBranchShifts = getJson("/api/v1/branches/" + branch1Id + "/shifts", baristaToken, 200);
+        assertThat(empBranchShifts.at("/data").size()).isGreaterThanOrEqualTo(1);
+        if (branch2Id != null) {
+            getJson("/api/v1/branches/" + branch2Id + "/shifts", baristaToken, 403);
+        }
+
+        // 14. Multi-position same shift setting + strict partial-overlap rejection (e.g. 06:30-14:30 vs 09:00-15:00)
+        Instant shift1Start = ZonedDateTime.of(today.plusDays(4), java.time.LocalTime.of(6, 30), vn).toInstant();
+        Instant shift1End = ZonedDateTime.of(today.plusDays(4), java.time.LocalTime.of(14, 30), vn).toInstant();
+        Instant splitOverlapStart = ZonedDateTime.of(today.plusDays(4), java.time.LocalTime.of(9, 0), vn).toInstant();
+        Instant splitOverlapEnd = ZonedDateTime.of(today.plusDays(4), java.time.LocalTime.of(15, 0), vn).toInstant();
+
+        // Assign position 1 (Barista) in 06:30-14:30
+        postJson("/api/v1/shifts/roster/bulk", mgrToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", baristaId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", shift1Start.toString(),
+                        "scheduledEndAt", shift1End.toString(),
+                        "assignedPosition", "Barista"
+                ))
+        ), 201);
+
+        // Same shift 2nd position WITHOUT allowMultiPositionSameShift -> 409 SHIFT_OVERLAP
+        postJson("/api/v1/shifts/roster/bulk", mgrToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", baristaId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", shift1Start.toString(),
+                        "scheduledEndAt", shift1End.toString(),
+                        "assignedPosition", "Thu ngân",
+                        "allowMultiPositionSameShift", false
+                ))
+        ), 409);
+
+        // Same shift 2nd position WITH allowMultiPositionSameShift=true, maxPositionsPerShift=2 -> 201 CREATED
+        postJson("/api/v1/shifts/roster/bulk", mgrToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", baristaId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", shift1Start.toString(),
+                        "scheduledEndAt", shift1End.toString(),
+                        "assignedPosition", "Thu ngân",
+                        "allowMultiPositionSameShift", true,
+                        "maxPositionsPerShift", 2
+                ))
+        ), 201);
+
+        // Same shift 3rd position when maxPositionsPerShift=2 -> 409 SHIFT_OVERLAP
+        postJson("/api/v1/shifts/roster/bulk", mgrToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", baristaId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", shift1Start.toString(),
+                        "scheduledEndAt", shift1End.toString(),
+                        "assignedPosition", "Phục vụ",
+                        "allowMultiPositionSameShift", true,
+                        "maxPositionsPerShift", 2
+                ))
+        ), 409);
+
+        // Partial time overlap (06:30-14:30 vs CA GÃY 09:00-15:00) ALWAYS -> 409 SHIFT_OVERLAP even with allowMultiPositionSameShift=true
+        postJson("/api/v1/shifts/roster/bulk", mgrToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", baristaId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", splitOverlapStart.toString(),
+                        "scheduledEndAt", splitOverlapEnd.toString(),
+                        "assignedPosition", "Phục vụ",
+                        "allowMultiPositionSameShift", true,
+                        "maxPositionsPerShift", 3
+                ))
+        ), 409);
+
+        // 15. Multi-employee per position toggle + DELETE /api/v1/shifts/{shiftId}
+        //     Manager tries to add themselves into Barista 06:30-14:30 (already held by baristaId):
+        //     - allowMultiEmployeeSamePosition=false -> 409 POSITION_OCCUPIED
+        postJson("/api/v1/shifts/roster/bulk", mgrToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", mgrId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", shift1Start.toString(),
+                        "scheduledEndAt", shift1End.toString(),
+                        "assignedPosition", "Barista",
+                        "allowMultiEmployeeSamePosition", false
+                ))
+        ), 409);
+        //     - allowMultiEmployeeSamePosition=true -> 201 CREATED
+        JsonNode secondEmpShift = postJson("/api/v1/shifts/roster/bulk", mgrToken, Map.of(
+                "items", java.util.List.of(Map.of(
+                        "userId", mgrId,
+                        "branchId", branch1Id,
+                        "scheduledStartAt", shift1Start.toString(),
+                        "scheduledEndAt", shift1End.toString(),
+                        "assignedPosition", "Barista",
+                        "allowMultiEmployeeSamePosition", true
+                ))
+        ), 201);
+        String createdShiftToDelete = secondEmpShift.at("/data/0/id").asText();
+
+        // EMPLOYEE cannot delete a shift (403 FORBIDDEN)
+        mockMvc.perform(delete("/api/v1/shifts/" + createdShiftToDelete)
+                        .header("Authorization", "Bearer " + baristaToken))
+                .andExpect(status().isForbidden());
+
+        // MANAGER can delete shift in own branch (200 OK -> CANCELLED and omitted from branch shifts)
+        mockMvc.perform(delete("/api/v1/shifts/" + createdShiftToDelete)
+                        .header("Authorization", "Bearer " + mgrToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+
+        JsonNode afterDelete = getJson("/api/v1/branches/" + branch1Id + "/shifts", mgrToken, 200);
+        for (JsonNode s : afterDelete.at("/data")) {
+            assertThat(s.path("id").asText()).isNotEqualTo(createdShiftToDelete);
+        }
     }
 
     private String loginToken(String email, String password) throws Exception {

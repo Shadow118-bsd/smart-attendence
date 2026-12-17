@@ -179,7 +179,7 @@ public class SecureSessionManager {
     }
 
     public String getUserCode() {
-        return prefs.getString(KEY_USER_CODE, "NV8888");
+        return prefs.getString(KEY_USER_CODE, "--");
     }
 
     public String getUserEmail() {

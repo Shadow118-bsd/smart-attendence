@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet"
@@ -76,7 +77,7 @@
             android:orientation="horizontal"
             android:paddingVertical="4dp">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Nhân viên" android:textColor="@color/text_secondary" android:textSize="12sp" />
-            <TextView android:id="@+id/tvTicketEmployee" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nguyễn Minh Anh (NV8888)" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tvTicketEmployee" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" tools:text="Nhân viên" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
@@ -85,7 +86,7 @@
             android:orientation="horizontal"
             android:paddingVertical="4dp">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Ca làm việc" android:textColor="@color/text_secondary" android:textSize="12sp" />
-            <TextView android:id="@+id/tvTicketShift" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ca chiều (13:00 – 17:00)" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tvTicketShift" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" tools:text="Ca làm việc" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
@@ -94,7 +95,7 @@
             android:orientation="horizontal"
             android:paddingVertical="4dp">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Thời gian" android:textColor="@color/text_secondary" android:textSize="12sp" />
-            <TextView android:id="@+id/tvTicketTime" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="01/12/2026 • 13:00:12" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tvTicketTime" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" tools:text="13:00:12" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
@@ -103,7 +104,7 @@
             android:orientation="horizontal"
             android:paddingVertical="4dp">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Mạng Wi-Fi" android:textColor="@color/text_secondary" android:textSize="12sp" />
-            <TextView android:id="@+id/tvTicketWifi" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Cafe_5G (Hợp lệ)" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tvTicketWifi" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" tools:text="Wi-Fi hợp lệ" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
@@ -121,7 +122,7 @@
             android:orientation="horizontal"
             android:paddingVertical="4dp">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Mã phiên" android:textColor="@color/text_secondary" android:textSize="12sp" />
-            <TextView android:id="@+id/tvTicketSessionCode" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="#SESS-20261201-984" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/tvTicketSessionCode" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" tools:text="#SESS-20261201-984" android:textColor="@color/text_primary" android:textSize="12sp" android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 

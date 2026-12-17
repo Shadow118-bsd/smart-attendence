@@ -69,9 +69,17 @@ public class PayrollReportController {
             throw AppException.badRequest("INVALID_DATE_RANGE", "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.");
         }
 
+        String actorRole = principal.role() == null ? "EMPLOYEE" : principal.role().trim().toUpperCase(Locale.ROOT);
+        boolean isManager = "MANAGER".equals(actorRole);
+        UUID mgrBranch = principal.defaultBranchId();
+        if (isManager && branchId != null && (mgrBranch == null || !mgrBranch.equals(branchId))) {
+            throw AppException.forbidden("BRANCH_ACCESS_DENIED", "Quản lý chi nhánh chỉ được xem bảng lương nhân viên thuộc chi nhánh phụ trách.");
+        }
+        UUID effectiveBranch = isManager ? mgrBranch : branchId;
+
         List<PayrollQueryPort.Report> reports;
         try {
-            reports = payrollQuery.report(from, to, branchId);
+            reports = payrollQuery.report(from, to, effectiveBranch);
         } catch (SecurityException ex) {
             throw AppException.forbidden("PAYROLL_FORBIDDEN", "Bạn không có quyền xem bảng lương ở phạm vi này.");
         }
@@ -83,7 +91,17 @@ public class PayrollReportController {
         Map<UUID, String> branchNames = identityPort.findBranchesByTenant(principal.tenantId()).stream()
                 .collect(Collectors.toMap(BranchSummaryDto::id, BranchSummaryDto::name, (a, b) -> a));
 
-        List<PayrollReportRowDto> rows = reports.stream().map(r -> {
+        // MANAGER chỉ được xem bảng công/lương của nhân viên (EMPLOYEE) thuộc chi nhánh mình, tuyệt đối không thấy Kế toán/HR/Owner/Admin
+        List<PayrollReportRowDto> rows = reports.stream()
+                .filter(r -> {
+                    if (!isManager) return true;
+                    UserIdentityDto u = users.get(r.employeeId());
+                    return u != null
+                            && "EMPLOYEE".equalsIgnoreCase(u.role())
+                            && mgrBranch != null
+                            && mgrBranch.equals(u.defaultBranchId());
+                })
+                .map(r -> {
             UserIdentityDto u = users.get(r.employeeId());
             PayrollQueryPort.Slip slip = r.completeSlip();
             int regMin = slip != null ? slip.regularMinutes()
@@ -141,7 +159,7 @@ public class PayrollReportController {
                 return ApiEnvelope.ok(List.of(), "live");
             }
             allowedUserIds = identityPort.findActiveUsersByTenant(principal.tenantId()).stream()
-                    .filter(u -> mgrBranch.equals(u.defaultBranchId()))
+                    .filter(u -> mgrBranch.equals(u.defaultBranchId()) && "EMPLOYEE".equalsIgnoreCase(u.role()))
                     .map(UserIdentityDto::id)
                     .collect(Collectors.toSet());
         }

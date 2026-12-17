@@ -1,7 +1,7 @@
 # MEMBER 1 — DETAILED CODE & PROGRESS TRACKING (SmartAttendance v2)
 
 > **Owner:** Member 1 (Android Native Java 17 — `mobile/`)  
-> **Status:** Complete (Synced with Figma Core UI + REQ-UX-COPY) · **Last Updated:** 2026-12-03  
+> **Status:** Complete (Synced with Live Backend M2 & M3, `dev-stub` Removed) · **Last Updated:** 2026-12-17  
 > **Figma UI:** [SmartAttendance — Mobile UI (Phase 1 Core)](https://www.figma.com/design/ZJSXuEmh52Jt6QjyICg0GP/SmartAttendance-%E2%80%94-Mobile-UI--Phase-1-Core-?node-id=5-52&t=OYPe4NZ049jpIbD5-0)  
 > **Tham chiếu chuẩn:** [AGENTS.md](../AGENTS.md) | [TEAM_MODULE_SPLIT.md](./TEAM_MODULE_SPLIT.md) | [API_CONTRACTS.md](./API_CONTRACTS.md) | [BUSINESS_MODULES.md](./BUSINESS_MODULES.md)
 
@@ -24,23 +24,24 @@ Member 1 sở hữu toàn bộ thư mục `mobile/` (Android Studio, Java 17, Cl
 | **`core/evidence/`** | `LocationAntiSpoofService` (Fake GPS 4 tầng + Teleportation), `WifiBssidService`, `FaceBiometricService` (MLKit Pose `<= 30°`, Eye Liveness, `FACE_POSE_INVALID`, Zero-Trash) | **Port & nâng cấp từ v1** | ✅ Done | `assembleDebug` xanh |
 | **`core/local/`** | Room DB `SmartAttendanceDb`: `WorkShiftEntity` (lịch ca offline), `AttendanceRecordEntity`, `PendingEventEntity` (có `clientSessionId`, `status`, `retryCount`, `countFailedDeadLetterEvents`) | Nâng cấp từ v1 (+ `work_shifts`) | ✅ Done | Biên dịch Room annotation processor xanh |
 | **`core/sync/`** | `OfflineSyncPolicy` (FIFO barrier sau `CHECK_IN`, `MAX_RETRIES = 5`), `SyncWorker` (Dead-Letter notification) & `NetworkChangeReceiver` | **Port & nâng cấp từ v1** | ✅ Done | `Slice2MobileTest` + `assembleDebug` |
-| **`core/monitoring/`** | `AttendanceMonitoringService` (Heartbeat bật/tắt theo `shift.heartbeatEnabled`, tạm dừng khi `OnBreak`, dừng khi `404/409`, `PARTIAL_WAKE_LOCK` 10s) | **Port & nâng cấp từ v1** | ✅ Done | `assembleDebug` xanh |
-| **`features/auth/`** | `AuthRepository` (gọi `Slice1Api`, sạch không hardcode token) & `LoginActivity` (`activity_login.xml`) | Viết mới (theo v2 contract) | ✅ Done | `Slice1MobileTest` + `assembleDebug` |
-| **`features/shifts/`** | `ShiftStateResolver` (ca gãy 2+ ca/ngày, ca đêm qua 00:00, `ON_BREAK`, `TEMP_OUT`, cảnh báo Dead-Letter) & `HomeActivity` (`activity_home.xml`) | Nâng cấp từ v1 | ✅ Done | `Slice2MobileTest` + `assembleDebug` |
-| **`features/attendance/`** | `AttendanceRepository`, `FaceVerificationActivity` (CameraX + MLKit + GPS + Wi-Fi) & `AttendanceCorrectionActivity` (Giải trình công) | Nâng cấp + Viết mới | ✅ Done | `Slice3MobileTest` + `assembleDebug` |
-| **`features/requests/`** | `RequestApprovalRepository` & `RequestMenuActivity` (gửi `LEAVE`/`OVERTIME`/`SHIFT_SWAP`, duyệt/từ chối có RBAC & `expectedVersion` chống race) | Nâng cấp từ v1 (+ Đổi ca, bỏ `LeaveActivity` trùng) | ✅ Done | `assembleDebug` xanh |
-| **`features/payroll/`** | `PayrollRepository`, `PayrollDisplayFormatter` & `PayslipActivity` (hiển thị linh hoạt `MONTHLY_FIXED` Công ty vs `HOURLY_SHIFT` Quán Cafe) | Nâng cấp từ v1 | ✅ Done | `Slice3MobileTest` + `assembleDebug` |
-| **`features/manager/`** | `BranchLocationRepository`, `BranchLocationSetupActivity` (Ghim GPS + Wi-Fi BSSID) & `ApprovalListActivity` (RBAC `OWNER`/`MANAGER`) | Viết mới + Nâng cấp | ✅ Done | `Slice1MobileTest` + `assembleDebug` |
+| **`core/monitoring/`** | `AttendanceMonitoringService` (Heartbeat bật/tắt theo `shift.heartbeatEnabled`, tạm dừng khi `OnBreak`, dừng khi `404/409`, `PARTIAL_WAKE_LOCK` 10s, **mã hóa offline bằng `QueueCipher.seal` + `queueOwner`**) | **Port & nâng cấp từ v1** | ✅ Done | `assembleDebug` + `lintDebug` xanh |
+| **`features/auth/`** | `AuthRepository` (gọi `Slice1Api`, trích đúng `error.code` & `error.message` qua `AdminApiErrorParser`) & `LoginActivity` (hộp thoại hướng dẫn khi `403 DEVICE_MISMATCH`) | Viết mới (theo v2 contract) | ✅ Done | `Slice1MobileTest` + `Member1LiveIntegrationTest` |
+| **`features/shifts/`** | `ShiftStateResolver`, `HomeActivity`, `WeeklyShiftScheduleActivity` (`WeeklyCalendarHelper` lịch tuần động không hardcode tháng 12) & `ShiftSwapActivity` (vị trí ca động, bỏ fallback `"w-4"`) | Nâng cấp từ v1 | ✅ Done | `Slice2MobileTest` + `Member1LiveIntegrationTest` |
+| **`features/attendance/`** | `AttendanceRepository`, `FaceVerificationActivity` (SFace ONNX + EC P-256 + `CheckInWindow` 15p) & `AttendanceCorrectionActivity` (**đăng ký ảnh `/evidence`, `additionalEvidenceIds`, `lateSubmissionReason` 48h, xem & `supplement`**) | Nâng cấp + Viết mới | ✅ Done | `Slice3MobileTest` + `Member1LiveIntegrationTest` |
+| **`features/requests/`** | `RequestApprovalRepository`, `RequestMenuActivity` (`RequestDateRangeParser` + `DatePickerDialog` + quỹ phép thật từ `GET /users/me`) & `RequestHistoryActivity` | Nâng cấp từ v1 | ✅ Done | `Member1LiveIntegrationTest` + `assembleDebug` |
+| **`features/payroll/`** | `PayrollRepository`, `PayrollDisplayFormatter`, `MonthlyTimesheetActivity` & `PayslipActivity` (2 chế độ Công ty/Cafe + **xuất file PDF thật bằng `PdfDocument`**) | Nâng cấp từ v1 | ✅ Done | `Slice3MobileTest` + `assembleDebug` |
+| **`features/manager/`** | `BranchLocationRepository`, `BranchLocationSetupActivity` (chọn chi nhánh thật từ `GET /branches`, bỏ fallback stub), `ApprovalListActivity` & `ApprovalDetailActivity` | Viết mới + Nâng cấp | ✅ Done | `Slice1MobileTest` + `assembleDebug` |
+| **`features/profile/`** | `ProfileActivity`, `PersonalProfileDetailActivity` & `SettingsSecurityActivity` (đổi mật khẩu + **gửi yêu cầu mở khóa/đổi thiết bị `POST /devices/reset-request`**) | Viết mới | ✅ Done | `assembleDebug` + `lintDebug` xanh |
 
 ---
 
 ## 3. Checklist Tích Hợp Member 1 ↔ Member 2 & Member 3
-* [ ] **M1 ↔ M2 (`Slice 1`):** Chốt JSON `POST /api/v1/auth/login` trả kèm `assignedBranches[]` (GPS + BSSID) và `POST /api/v1/auth/refresh`.
-* [ ] **M1 ↔ M2 (`Slice 1`):** Test nút Quản lý **"Ghim GPS + Lấy Wi-Fi BSSID"** gọi `PUT /api/v1/branches/{branchId}/location-wifi`.
-* [ ] **M1 ↔ M3 (`Slice 1`):** Test `POST /api/v1/biometrics/enroll` gửi ảnh/vector đăng ký khuôn mặt gốc.
-* [ ] **M1 ↔ M3 (`Slice 2`):** Test `POST /api/v1/attendance/check-in` có `clientSessionId` + `eventId` (idempotent khi gửi đúp 2 lần).
-* [ ] **M1 ↔ M3 (`Slice 2`):** Test `POST /api/v1/attendance/break/start-end` & `temp-out`/`temp-in` đảm bảo Heartbeat không phạt `OUT_OF_BOUNDS` oan.
-* [ ] **M1 ↔ M2/M3 (`Slice 3`):** Test `POST /api/v1/attendance/corrections` (Giải trình công) và `GET /api/v1/payroll/my-payslips` cho cả nhân viên Công ty và Quán Cafe.
+* [x] **M1 ↔ M2 (`Slice 1`):** Chốt JSON `POST /api/v1/auth/login` trả kèm `assignedBranches[]` (GPS + BSSID), `POST /api/v1/auth/refresh` và luồng `POST /api/v1/devices/reset-request` + bắt mã `403 DEVICE_MISMATCH`.
+* [x] **M1 ↔ M2 (`Slice 1`):** Nối nút Quản lý **"Ghim GPS + Lấy Wi-Fi BSSID"** chọn chi nhánh thật từ `GET /api/v1/branches` gọi `PUT /api/v1/branches/{branchId}/location-wifi` (bỏ toàn bộ fallback stub).
+* [x] **M1 ↔ M3 (`Slice 1`):** Nối `GET /api/v1/biometrics/status` & `POST /api/v1/biometrics/enroll` (SFace ONNX 128-d + EC P-256).
+* [x] **M1 ↔ M3 (`Slice 2`):** Nối `POST /api/v1/attendance/check-in` có `clientSessionId` + `eventId` + `CheckInWindow` 15 phút & `QueueCipher` mã hóa cả `HEARTBEAT` offline.
+* [x] **M1 ↔ M3 (`Slice 2`):** Nối `POST /api/v1/attendance/break/start-end` & `temp-out`/`temp-in` đảm bảo Heartbeat không phạt `OUT_OF_BOUNDS` oan.
+* [x] **M1 ↔ M2/M3 (`Slice 3`):** Nối đầy đủ `POST /api/v1/evidence`, `POST /api/v1/attendance/corrections` (`CorrectionSubmissionDto`, `additionalEvidenceIds`, `lateSubmissionReason` 48h), `GET/POST .../corrections/{id}/supplement`, `GET /api/v1/attendance/violations` (nullable), `POST /api/v1/requests` (ngày thật) và `GET /api/v1/payroll/my-payslip-details` (+ xuất PDF thật). *(Đã xóa hẳn gói backend giả lập `com.smartattendance.stub`.)*
 
 ---
 
@@ -54,3 +55,4 @@ Member 1 sở hữu toàn bộ thư mục `mobile/` (Android Studio, Java 17, Cl
 | **03/12/2026** | **v2.3.0-slice3** | Code hoàn chỉnh **Slice 3** cho Member 1 (`Slice3Api`, `AttendanceCorrectionRepository`, `RequestApprovalRepository` hỗ trợ RBAC + Optimistic Lock `409`, `PayrollRepository` & `PayrollDisplayFormatter` 2 chế độ Công ty/Cafe) + **Backend mẫu Slice 3 (`Slice3StubController`)** *(lưu ý thay bằng code thật của M2/M3 khi ghép)*. | `mvn test` (5/5) & `gradlew testDebugUnitTest` (13/13) |
 | **03/12/2026** | **v2.4.0-m1-complete** | Hoàn thiện toàn bộ tầng Services phần cứng (`LocationAntiSpoofService` 4 tầng, `WifiBssidService`, `FaceBiometricService` MLKit, `AttendanceRepository`, `SyncWorker` + `NetworkChangeReceiver`, `AttendanceMonitoringService`) và **8 màn hình XML + Activity** hoàn chỉnh cho Member 1 (`mobile/`), đồng thời thêm `web-admin/Dockerfile` vào Docker Compose. | `gradlew assembleDebug testDebugUnitTest` & `docker compose config -q` |
 | **03/12/2026** | **v2.5.0-figma-ux** | Đồng bộ giao diện `mobile/` khớp với Figma **01–07 + 09** (Zinc + Teal drawables, ShiftSelectorStrip, FaceGuideOval, BottomSheet Vé điện tử & Diagnostic Zero-Trash, Break & Temp-Out, In-Out History & Sync), áp chuẩn **`REQ-UX-COPY`** xóa sạch enum/HTTP khỏi UI, và nâng cấp `project-bootstrapper/SKILL.md` thêm Bước 5 (UI & Figma). | `gradlew assembleDebug testDebugUnitTest` |
+| **17/12/2026** | **v2.6.0-live-integration** | Chuẩn hóa toàn bộ Retrofit contracts (`Slice1Api`, `Slice3Api`, `MobileExtendedApi`) khớp 1:1 Backend thật M2 & M3; xóa hẳn gói backend giả lập `com.smartattendance.stub` + `application-dev-stub.yml`; thay toàn bộ dữ liệu stub/hardcode trong Java & XML (`RequestMenuActivity`, `AttendanceCorrectionActivity`, `WeeklyShiftScheduleActivity`, `ShiftSwapActivity`, `BranchLocationSetupActivity`, `ApprovalDetailActivity`, `PayslipActivity` xuất PDF thật); mã hóa `HEARTBEAT` offline qua `QueueCipher.seal` + `queueOwner`; thêm luồng `POST /devices/reset-request` & hộp thoại `DEVICE_MISMATCH`. | `mvn clean test` (153 tests, 0 fail, 52 skipped không chạy Docker, ArchUnit 15/15 xanh) & `gradlew testDebugUnitTest assembleDebug lintDebug` (65/65 pass, BUILD SUCCESSFUL) |

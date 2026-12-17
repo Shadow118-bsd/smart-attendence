@@ -10,13 +10,17 @@ import com.smartattendance.mobile.features.admin.AdminAccessPolicy;
 import com.smartattendance.mobile.features.admin.AdminApiErrorParser;
 import com.smartattendance.mobile.features.admin.AdminUxFormatter;
 import com.smartattendance.mobile.features.admin.RevenueChartAggregator;
+import com.smartattendance.mobile.features.admin.RosterConflictValidator;
+import com.smartattendance.mobile.features.admin.WeeklyRosterMatrixBuilder;
 import com.smartattendance.mobile.features.admin.WorkHoursChartAggregator;
 
 import org.junit.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -70,17 +74,30 @@ public class AdminModule2MobileTest {
         assertFalse(AdminAccessPolicy.canRunPayroll("HR"));
         assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("HR"));
 
-        // MANAGER can approve device reset, manage branch invites, roster, preview payroll & submit OPEN Cafe revenue
+        // MANAGER can approve device reset, manage branch invites, roster, preview branch EMPLOYEE payroll & view own branch revenue read-only (NO revenue input!)
         assertTrue(AdminAccessPolicy.canApproveDeviceReset("MANAGER"));
         assertTrue(AdminAccessPolicy.canManageBranchInvites("MANAGER"));
         assertTrue(AdminAccessPolicy.canManageRoster("MANAGER"));
         assertTrue(AdminAccessPolicy.canPreviewPayroll("MANAGER"));
         assertFalse(AdminAccessPolicy.canRunPayroll("MANAGER"));
-        assertTrue(AdminAccessPolicy.canSubmitOpenRevenue("MANAGER"));
+        assertTrue(AdminAccessPolicy.canViewRevenue("MANAGER"));
+        assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("MANAGER"));
+        assertFalse(AdminAccessPolicy.canInputRevenue("MANAGER"));
+        assertFalse(AdminAccessPolicy.canViewLaborCost("MANAGER"));
         assertFalse(AdminAccessPolicy.canManageRevenue("MANAGER"));
         assertFalse(AdminAccessPolicy.canCreateOrEditUsers("MANAGER"));
         assertFalse(AdminAccessPolicy.canManagePayPolicies("MANAGER"));
         assertFalse(AdminAccessPolicy.canSwitchAllBranches("MANAGER"));
+
+        // Shift assignee RBAC: nobody assigns shifts to OWNER; MANAGER only assigns to EMPLOYEE or themselves
+        assertFalse(AdminAccessPolicy.canAssignShiftTo("MANAGER", "mgr@cafe.vn", "OWNER", "owner@demo.vn"));
+        assertFalse(AdminAccessPolicy.canAssignShiftTo("MANAGER", "mgr@cafe.vn", "ACCOUNTANT", "acc@cafe.vn"));
+        assertFalse(AdminAccessPolicy.canAssignShiftTo("MANAGER", "mgr@cafe.vn", "HR", "hr@cafe.vn"));
+        assertFalse(AdminAccessPolicy.canAssignShiftTo("MANAGER", "mgr@cafe.vn", "MANAGER", "other_mgr@cafe.vn"));
+        assertTrue(AdminAccessPolicy.canAssignShiftTo("MANAGER", "mgr@cafe.vn", "MANAGER", "mgr@cafe.vn"));
+        assertTrue(AdminAccessPolicy.canAssignShiftTo("MANAGER", "mgr@cafe.vn", "EMPLOYEE", "barista@cafe.vn"));
+        assertFalse(AdminAccessPolicy.canAssignShiftTo("OWNER", "owner@demo.vn", "OWNER", "owner@demo.vn"));
+        assertTrue(AdminAccessPolicy.canAssignShiftTo("OWNER", "owner@demo.vn", "MANAGER", "mgr@cafe.vn"));
 
         // ADMIN (IT/Ops) does not manage revenue, payroll, or approve HR requests
         assertFalse(AdminAccessPolicy.canViewRevenue("ADMIN"));
@@ -101,7 +118,7 @@ public class AdminModule2MobileTest {
         assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("OWNER"));
         assertTrue(AdminAccessPolicy.canInputRevenue("ACCOUNTANT"));
         assertTrue(AdminAccessPolicy.canSubmitOpenRevenue("ACCOUNTANT"));
-        assertTrue(AdminAccessPolicy.canSubmitOpenRevenue("MANAGER"));
+        assertFalse(AdminAccessPolicy.canSubmitOpenRevenue("MANAGER"));
         assertTrue(AdminAccessPolicy.canViewLaborCost("OWNER"));
         assertFalse(AdminAccessPolicy.canViewLaborCost("ADMIN"));
         assertFalse(AdminAccessPolicy.canViewLaborCost("ACCOUNTANT"));
@@ -282,6 +299,265 @@ public class AdminModule2MobileTest {
         assertEquals("8h", WorkHoursChartAggregator.formatHoursCompact(480));
         assertEquals("4.5h", WorkHoursChartAggregator.formatHoursCompact(270));
         assertEquals("0h", WorkHoursChartAggregator.formatHoursCompact(0));
+    }
+
+    @Test
+    public void weeklyRosterMatrixBuilderBuildsExactXepCaTuanGridFromLiveShifts() {
+        AdminPlatformApi.BranchWorkShiftDto morningShift = new AdminPlatformApi.BranchWorkShiftDto();
+        morningShift.id = "s-1";
+        morningShift.employeeFullName = "Phạm Thu Ngân";
+        morningShift.assignedPosition = "Thu ngân";
+        morningShift.title = "Ca Sáng";
+        morningShift.shiftPattern = "FIXED";
+        morningShift.scheduledStartAt = "2026-12-14T07:00:00+07:00";
+        morningShift.scheduledEndAt = "2026-12-14T12:00:00+07:00";
+        morningShift.status = "SCHEDULED";
+
+        // Split shift (2 segments sharing splitGroupId) on Wednesday 2026-12-16
+        AdminPlatformApi.BranchWorkShiftDto split1 = new AdminPlatformApi.BranchWorkShiftDto();
+        split1.id = "s-2a";
+        split1.splitGroupId = "grp-1";
+        split1.employeeFullName = "Lê Minh Barista";
+        split1.assignedPosition = "Barista";
+        split1.title = "Ca Gãy";
+        split1.shiftPattern = "SPLIT_SHIFT";
+        split1.scheduledStartAt = "2026-12-16T07:00:00+07:00";
+        split1.scheduledEndAt = "2026-12-16T11:00:00+07:00";
+        split1.status = "SCHEDULED";
+
+        AdminPlatformApi.BranchWorkShiftDto split2 = new AdminPlatformApi.BranchWorkShiftDto();
+        split2.id = "s-2b";
+        split2.splitGroupId = "grp-1";
+        split2.employeeFullName = "Lê Minh Barista";
+        split2.assignedPosition = "Barista";
+        split2.title = "Ca Gãy";
+        split2.shiftPattern = "SPLIT_SHIFT";
+        split2.scheduledStartAt = "2026-12-16T17:00:00+07:00";
+        split2.scheduledEndAt = "2026-12-16T21:00:00+07:00";
+        split2.status = "SCHEDULED";
+
+        // Manager covering a shift (jobTitle "Quản lý cửa hàng") MUST NOT create a "Quản lý cửa hàng" row!
+        AdminPlatformApi.BranchWorkShiftDto mgrCoverShift = new AdminPlatformApi.BranchWorkShiftDto();
+        mgrCoverShift.id = "s-3";
+        mgrCoverShift.employeeFullName = "Trần Quản Lý";
+        mgrCoverShift.assignedPosition = "Quản lý cửa hàng";
+        mgrCoverShift.title = "Ca Sáng";
+        mgrCoverShift.shiftPattern = "FIXED";
+        mgrCoverShift.scheduledStartAt = "2026-12-14T07:00:00+07:00";
+        mgrCoverShift.scheduledEndAt = "2026-12-14T12:00:00+07:00";
+        mgrCoverShift.status = "SCHEDULED";
+
+        java.util.Map<String, Double> customSplit = new java.util.HashMap<>();
+        customSplit.put("barista", 6.5);
+
+        WeeklyRosterMatrixBuilder.Matrix matrix =
+                WeeklyRosterMatrixBuilder.build(
+                        LocalDate.of(2026, 12, 16),
+                        null,
+                        Arrays.asList(morningShift, split1, split2, mgrCoverShift),
+                        customSplit);
+
+        assertEquals(LocalDate.of(2026, 12, 14), matrix.weekMonday);
+        assertEquals(5, matrix.blocks.size());
+        assertEquals(2, matrix.dailyShiftCounts[0]); // Mon (morningShift + mgrCoverShift)
+        assertEquals(10.0, matrix.dailyHours[0], 0.01);
+        assertEquals(1, matrix.dailyShiftCounts[2]); // Wed (merged 1 split shift)
+        assertEquals(8.0, matrix.dailyHours[2], 0.01);
+        assertEquals(3, matrix.weeklyTotalShifts);
+        assertEquals(18.0, matrix.weeklyTotalHours, 0.01);
+
+        // Verify ONLY 3 standard station rows exist (NO "Quản lý cửa hàng" row!)
+        assertEquals(3, matrix.blocks.get(0).rows.size());
+        assertTrue(WeeklyRosterMatrixBuilder.isManagementTitle("Quản lý cửa hàng"));
+        assertFalse(WeeklyRosterMatrixBuilder.isManagementTitle("Barista"));
+
+        // Verify CA GÃY subtitle is "Tùy chọn" & custom per-position hours (6.5h for Barista, default 4.0h for Phục vụ)
+        WeeklyRosterMatrixBuilder.ShiftBlock splitBlock = matrix.blocks.get(4);
+        assertEquals("CA GÃY", splitBlock.title);
+        assertEquals("Tùy chọn", splitBlock.timeSubtitle);
+        assertEquals(6.5, splitBlock.rows.get(0).hoursPerShift, 0.01);
+        assertEquals(4.0, splitBlock.rows.get(1).hoursPerShift, 0.01);
+        WeeklyRosterMatrixBuilder.CellEntry cell = splitBlock.rows.get(0).dayCells.get(2).get(0);
+        assertEquals("Lê Minh Barista", cell.employeeName);
+        assertEquals("Barista", cell.position);
+        assertEquals("07:00-11:00 & 17:00-21:00", cell.timeRange);
+    }
+
+    @Test
+    public void rosterConflictValidatorEnforcesSettingsAndStrictOverlapGuard() {
+        LocalDate day = LocalDate.of(2026, 12, 16);
+
+        // Nhân viên 1 đang làm Ca 1 từ 06:30 -> 14:30 (vị trí Barista)
+        AdminPlatformApi.BranchWorkShiftDto shift1 = new AdminPlatformApi.BranchWorkShiftDto();
+        shift1.id = "sh-1";
+        shift1.userId = "emp-1";
+        shift1.employeeFullName = "Nguyễn Văn Một";
+        shift1.assignedPosition = "Barista";
+        shift1.title = "Ca 1";
+        shift1.scheduledStartAt = "2026-12-16T06:30:00+07:00";
+        shift1.scheduledEndAt = "2026-12-16T14:30:00+07:00";
+        shift1.status = "SCHEDULED";
+
+        RosterConflictValidator.RosterSettings allEnabled =
+                new RosterConflictValidator.RosterSettings(true, 2, true);
+        RosterConflictValidator.RosterSettings allDisabled =
+                RosterConflictValidator.RosterSettings.defaults();
+
+        // 1. Ca gãy 09:00 -> 15:00 xung đột với Ca 1 (06:30 -> 14:30) -> LUÔN BÁO LỖI dù bật tất cả checkbox!
+        RosterConflictValidator.ValidationResult overlap =
+                RosterConflictValidator.validate(
+                        "emp-1",
+                        "Nguyễn Văn Một",
+                        day,
+                        LocalTime.of(9, 0),
+                        LocalTime.of(15, 0),
+                        false,
+                        "Phục vụ",
+                        Collections.singletonList(shift1),
+                        allEnabled);
+        assertFalse(overlap.valid);
+        assertEquals(RosterConflictValidator.ERR_TIME_OVERLAP, overlap.errorCode);
+        assertTrue(overlap.message.contains("06:30 - 14:30"));
+
+        // 2. Cùng ca (06:30 -> 14:30), vị trí thứ 2 (Thu ngân):
+        //    - Tắt checkbox A -> CHẶN
+        RosterConflictValidator.ValidationResult multiPosBlocked =
+                RosterConflictValidator.validate(
+                        "emp-1",
+                        "Nguyễn Văn Một",
+                        day,
+                        LocalTime.of(6, 30),
+                        LocalTime.of(14, 30),
+                        false,
+                        "Thu ngân",
+                        Collections.singletonList(shift1),
+                        allDisabled);
+        assertFalse(multiPosBlocked.valid);
+        assertEquals(RosterConflictValidator.ERR_MULTI_POSITION_DISABLED, multiPosBlocked.errorCode);
+
+        //    - Bật checkbox A (tối đa 2 vị trí) -> CHO PHÉP
+        RosterConflictValidator.ValidationResult multiPosOk =
+                RosterConflictValidator.validate(
+                        "emp-1",
+                        "Nguyễn Văn Một",
+                        day,
+                        LocalTime.of(6, 30),
+                        LocalTime.of(14, 30),
+                        false,
+                        "Thu ngân",
+                        Collections.singletonList(shift1),
+                        allEnabled);
+        assertTrue(multiPosOk.valid);
+
+        //    - Đã đủ 2 vị trí -> vị trí thứ 3 (Phục vụ) -> CHẶN
+        AdminPlatformApi.BranchWorkShiftDto shift1Pos2 = new AdminPlatformApi.BranchWorkShiftDto();
+        shift1Pos2.id = "sh-2";
+        shift1Pos2.userId = "emp-1";
+        shift1Pos2.employeeFullName = "Nguyễn Văn Một";
+        shift1Pos2.assignedPosition = "Thu ngân";
+        shift1Pos2.title = "Ca 1";
+        shift1Pos2.scheduledStartAt = "2026-12-16T06:30:00+07:00";
+        shift1Pos2.scheduledEndAt = "2026-12-16T14:30:00+07:00";
+        shift1Pos2.status = "SCHEDULED";
+
+        RosterConflictValidator.ValidationResult thirdPosBlocked =
+                RosterConflictValidator.validate(
+                        "emp-1",
+                        "Nguyễn Văn Một",
+                        day,
+                        LocalTime.of(6, 30),
+                        LocalTime.of(14, 30),
+                        false,
+                        "Phục vụ",
+                        Arrays.asList(shift1, shift1Pos2),
+                        allEnabled);
+        assertFalse(thirdPosBlocked.valid);
+        assertEquals(RosterConflictValidator.ERR_MAX_POSITIONS_EXCEEDED, thirdPosBlocked.errorCode);
+
+        // 3. Khác ca, không trùng giờ trong cùng ngày (17:00 -> 22:00):
+        //    - Tắt checkbox B -> CHẶN
+        RosterConflictValidator.ValidationResult secondShiftBlocked =
+                RosterConflictValidator.validate(
+                        "emp-1",
+                        "Nguyễn Văn Một",
+                        day,
+                        LocalTime.of(17, 0),
+                        LocalTime.of(22, 0),
+                        false,
+                        "Phục vụ",
+                        Collections.singletonList(shift1),
+                        allDisabled);
+        assertFalse(secondShiftBlocked.valid);
+        assertEquals(RosterConflictValidator.ERR_MULTI_SHIFT_DAY_DISABLED, secondShiftBlocked.errorCode);
+
+        //    - Bật checkbox B -> CHO PHÉP
+        RosterConflictValidator.ValidationResult secondShiftOk =
+                RosterConflictValidator.validate(
+                        "emp-1",
+                        "Nguyễn Văn Một",
+                        day,
+                        LocalTime.of(17, 0),
+                        LocalTime.of(22, 0),
+                        false,
+                        "Phục vụ",
+                        Collections.singletonList(shift1),
+                        allEnabled);
+        assertTrue(secondShiftOk.valid);
+
+        // 4. Nhiều nhân viên 1 vị trí (Checkbox C):
+        //    - Tắt checkbox C -> Nhân viên 2 vào cùng vị trí Barista 06:30-14:30 -> CHẶN
+        RosterConflictValidator.ValidationResult multiEmpBlocked =
+                RosterConflictValidator.validate(
+                        "emp-2",
+                        "Trần Văn Hai",
+                        day,
+                        LocalTime.of(6, 30),
+                        LocalTime.of(14, 30),
+                        false,
+                        "Barista",
+                        Collections.singletonList(shift1),
+                        allDisabled);
+        assertFalse(multiEmpBlocked.valid);
+        assertEquals(
+                RosterConflictValidator.ERR_MULTI_EMPLOYEE_POSITION_DISABLED,
+                multiEmpBlocked.errorCode);
+
+        //    - Bật checkbox C -> Nhân viên 2 vào cùng vị trí Barista 06:30-14:30 -> CHO PHÉP
+        RosterConflictValidator.RosterSettings allowMultiEmp =
+                new RosterConflictValidator.RosterSettings(false, 2, false, true);
+        RosterConflictValidator.ValidationResult multiEmpOk =
+                RosterConflictValidator.validate(
+                        "emp-2",
+                        "Trần Văn Hai",
+                        day,
+                        LocalTime.of(6, 30),
+                        LocalTime.of(14, 30),
+                        false,
+                        "Barista",
+                        Collections.singletonList(shift1),
+                        allowMultiEmp);
+        assertTrue(multiEmpOk.valid);
+
+        // 5. Pre-check khóa thao tác khi nhấn 2 lần vào ô đã có nhân viên:
+        WeeklyRosterMatrixBuilder.CellEntry occupied =
+                new WeeklyRosterMatrixBuilder.CellEntry(
+                        "sh-1", "Nguyễn Văn Một", "Barista", "Ca Sáng", "06:00 - 11:30", 5.5, false, "SCHEDULED");
+        //    - Chưa bật Nhiều nhân viên 1 vị trí -> KHÓA ngay trước khi mở hộp thoại thêm
+        RosterConflictValidator.ValidationResult cellLocked =
+                RosterConflictValidator.checkCellCanAcceptNewAssignment(
+                        "CA SÁNG", "Barista", Collections.singletonList(occupied), allDisabled);
+        assertFalse(cellLocked.valid);
+        assertEquals(RosterConflictValidator.ERR_MULTI_EMPLOYEE_POSITION_DISABLED, cellLocked.errorCode);
+        //    - Sau khi xóa nhân viên (ô trống) -> MỞ KHÓA cho thêm mới
+        RosterConflictValidator.ValidationResult cellEmptyUnlocked =
+                RosterConflictValidator.checkCellCanAcceptNewAssignment(
+                        "CA SÁNG", "Barista", Collections.emptyList(), allDisabled);
+        assertTrue(cellEmptyUnlocked.valid);
+        //    - Bật Nhiều nhân viên 1 vị trí -> MỞ KHÓA dù ô đã có nhân viên
+        RosterConflictValidator.ValidationResult cellMultiEnabled =
+                RosterConflictValidator.checkCellCanAcceptNewAssignment(
+                        "CA SÁNG", "Barista", Collections.singletonList(occupied), allowMultiEmp);
+        assertTrue(cellMultiEnabled.valid);
     }
 
     private static AdminPlatformApi.DailySeriesPointDto point(

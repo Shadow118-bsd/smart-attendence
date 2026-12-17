@@ -69,7 +69,10 @@ public class RequestApprovalRepository {
                         } else if (response.code() == 409) {
                             callback.onError("OPTIMISTIC_LOCK_CONFLICT", "Đơn vừa được người khác xử lý. Vui lòng tải lại danh sách.");
                         } else {
-                            callback.onError("REQUEST_FAILED", "Không thể xử lý yêu cầu lúc này. Vui lòng thử lại.");
+                            com.smartattendance.mobile.features.admin.AdminApiErrorParser.ParsedError err =
+                                    com.smartattendance.mobile.features.admin.AdminApiErrorParser.parse(
+                                            response, "REQUEST_FAILED", "Không thể xử lý yêu cầu lúc này. Vui lòng thử lại.");
+                            callback.onError(err.code, err.message);
                         }
                     }
 
@@ -88,7 +91,10 @@ public class RequestApprovalRepository {
                 if (response.isSuccessful() && response.body() != null && response.body().success && response.body().data != null) {
                     callback.onSuccess(response.body().data);
                 } else {
-                    callback.onError("REQUEST_FAILED", "Gửi đơn thất bại. Vui lòng thử lại.");
+                    com.smartattendance.mobile.features.admin.AdminApiErrorParser.ParsedError err =
+                            com.smartattendance.mobile.features.admin.AdminApiErrorParser.parse(
+                                    response, "REQUEST_FAILED", "Gửi đơn thất bại. Vui lòng thử lại.");
+                    callback.onError(err.code, err.message);
                 }
             }
 
@@ -107,7 +113,10 @@ public class RequestApprovalRepository {
                 if (response.isSuccessful() && response.body() != null && response.body().success && response.body().data != null) {
                     callback.onSuccess(response.body().data);
                 } else {
-                    callback.onError("LOAD_FAILED", "Không tải được danh sách lúc này. Vui lòng thử lại.");
+                    com.smartattendance.mobile.features.admin.AdminApiErrorParser.ParsedError err =
+                            com.smartattendance.mobile.features.admin.AdminApiErrorParser.parse(
+                                    response, "LOAD_FAILED", "Không tải được danh sách lúc này. Vui lòng thử lại.");
+                    callback.onError(err.code, err.message);
                 }
             }
 

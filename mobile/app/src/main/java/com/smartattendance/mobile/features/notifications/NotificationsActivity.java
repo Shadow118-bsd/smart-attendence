@@ -115,6 +115,14 @@ public class NotificationsActivity extends AppCompatActivity {
             card.setOnClickListener(v -> {
                 if ("VIOLATION_ALERT".equals(item.type)) {
                     startActivity(new Intent(this, AttendanceCorrectionActivity.class));
+                } else if ("CORRECTION_SUPPLEMENT".equals(item.type)
+                        && item.referenceId != null
+                        && !item.referenceId.trim().isEmpty()) {
+                    startActivity(
+                            new Intent(this, AttendanceCorrectionActivity.class)
+                                    .putExtra(
+                                            AttendanceCorrectionActivity.EXTRA_CORRECTION_ID,
+                                            item.referenceId.trim()));
                 } else if ("SHIFT_UPDATED".equals(item.type)) {
                     startActivity(new Intent(this, WeeklyShiftScheduleActivity.class));
                 } else if ("PAYSLIP_READY".equals(item.type)) {
