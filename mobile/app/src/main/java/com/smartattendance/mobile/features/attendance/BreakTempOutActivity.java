@@ -20,7 +20,10 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
-import java.util.Locale;
+import android.view.View;
+import java.time.Instant;
+import com.smartattendance.mobile.core.monitoring.ShiftClock;
+import com.smartattendance.mobile.core.monitoring.ShiftReminder;
 
 /**
  * Màn hình 06 / Break & Temp-Out (Figma): - Đồng hồ đếm thời gian nghỉ trực tiếp (00:00:00) - Khôi
@@ -34,24 +37,14 @@ public class BreakTempOutActivity extends AppCompatActivity {
     private AttendanceRepository attendanceRepository;
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private int stateGeneration;
-    private long breakStartMs = 0L;
-    private boolean breakRunning = false;
-
-    private final Runnable timerTick =
-            new Runnable() {
-                @Override
-                public void run() {
-                    if (!breakRunning) return;
-                    long elapsedSec =
-                            Math.max(0L, (System.currentTimeMillis() - breakStartMs) / 1000L);
-                    long h = elapsedSec / 3600;
-                    long m = (elapsedSec % 3600) / 60;
-                    long s = elapsedSec % 60;
-                    binding.tvBreakTimer.setText(
-                            String.format(Locale.US, "%02d:%02d:%02d", h, m, s));
-                    timerHandler.postDelayed(this, 1000L);
-                }
-            };
+    private String pendingAction;
+    private boolean waiting = true;
+    private final Runnable timerTick = new Runnable() {
+        @Override public void run() {
+            render();
+            timerHandler.postDelayed(this, 1000);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -96,6 +89,7 @@ public class BreakTempOutActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        timerHandler.post(timerTick);
         refreshActions();
         refreshActiveSessionFromServer();
     }
@@ -107,36 +101,9 @@ public class BreakTempOutActivity extends AppCompatActivity {
         binding.btnTempIn.setEnabled(false);
         attendanceRepository.checkTemporary(pending -> {
             if (generation != stateGeneration || isFinishing() || isDestroyed()) return;
-            String status = sessionManager.getActiveSessionStatus();
-            applySessionStatus(status);
-            var branch = sessionManager.resolveBranch(sessionManager.getActiveBranchId());
-            boolean disabledByBranch =
-                    branch != null && branch.maxTempOutCount != null && branch.maxTempOutCount == 0;
-            boolean out = !disabledByBranch && AttendanceScanMode.TEMP_OUT.allows(status, pending);
-            boolean in = AttendanceScanMode.TEMP_IN.allows(status, pending);
-            binding.btnTempOut.setEnabled(out);
-            binding.btnTempOut.setAlpha(out ? 1f : 0.45f);
-            binding.btnTempIn.setEnabled(in);
-            binding.btnTempIn.setAlpha(in ? 1f : 0.45f);
-            if (pending != null) {
-                binding.tvBreakStatus.setText(switch (pending) {
-                    case "TEMP_OUT" -> R.string.temp_out_pending;
-                    case "TEMP_IN" -> R.string.temp_in_pending;
-                    case "CHECK_OUT" -> R.string.co_waiting;
-                    default -> R.string.temp_unavailable;
-                });
-            } else if (branch != null
-                    && !"ON_BREAK".equals(status)
-                    && (branch.maxTempOutCount != null || branch.maxTempOutMinutes != null)) {
-                String c = branch.maxTempOutCount == null
-                        ? "Không giới hạn lần"
-                        : (branch.maxTempOutCount == 0 ? "Chi nhánh không cho ra ngoài" : "Tối đa " + branch.maxTempOutCount + " lần/ca");
-                String m = branch.maxTempOutMinutes == null ? "" : (" • " + branch.maxTempOutMinutes + " phút/lượt");
-                String base = "TEMPORARILY_AWAY".equals(status)
-                        ? "Trạng thái: Đang ra ngoài tạm thời • Bấm 'Báo đã quay lại' khi về"
-                        : "Trạng thái: Đang trong ca làm việc";
-                binding.tvBreakStatus.setText(base + "\n(" + c + m + ")");
-            }
+            waiting = false;
+            pendingAction = pending;
+            render();
         });
     }
 
@@ -166,6 +133,7 @@ public class BreakTempOutActivity extends AppCompatActivity {
                                             || !selected.matches(new CheckOutSession(
                                                     data.sessionId, data.clientSessionId, data.branchId))
                                             || !previous.equals(sessionManager.getActiveSessionStatus())) return;
+                                    ShiftReminder.accept(getApplicationContext(), sessionManager, data);
                                     String serverStatus = data.status;
                                     sessionManager.updateActiveSessionStatus(serverStatus);
                                     if ("ON_BREAK".equals(serverStatus)
@@ -186,43 +154,111 @@ public class BreakTempOutActivity extends AppCompatActivity {
                         });
     }
 
-    private void applySessionStatus(String status) {
-        String normalized = status == null ? "PRESENT" : status;
-        boolean onBreak = "ON_BREAK".equals(normalized);
-        boolean tempAway = "TEMPORARILY_AWAY".equals(normalized);
-        boolean inWork = !onBreak && !tempAway;
-
-        binding.btnBreakStart.setEnabled(inWork);
-        binding.btnBreakStart.setAlpha(inWork ? 1f : 0.45f);
-        binding.btnBreakEnd.setEnabled(onBreak);
-        binding.btnBreakEnd.setAlpha(onBreak ? 1f : 0.45f);
-
-
-        if (onBreak) {
-            long savedStart = sessionManager.getBreakStartedAtMs();
-            breakStartMs = savedStart > 0L ? savedStart : System.currentTimeMillis();
-            if (savedStart <= 0L) {
-                sessionManager.setBreakStartedAtMs(breakStartMs);
-            }
-            breakRunning = true;
-            binding.tvBreakStatus.setText(
-                    "Trạng thái: Đang nghỉ giữa ca • Tạm dừng nhắc nhở vị trí");
-            timerHandler.removeCallbacks(timerTick);
-            timerHandler.post(timerTick);
-        } else {
-            breakRunning = false;
-            timerHandler.removeCallbacks(timerTick);
-            binding.tvBreakTimer.setText("00:00:00");
-            if (tempAway) {
-                binding.tvBreakStatus.setText(
-                        "Trạng thái: Đang ra ngoài tạm thời • Bấm 'Báo đã quay lại' khi về");
+    private void render() {
+        Slice2Api.ActiveSession active = sessionManager.shiftDetails();
+        ShiftClock t = active == null ? null : active.timing;
+        String state = sessionManager.getActiveSessionStatus();
+        long now = Instant.now().getEpochSecond();
+        String policy = active == null ? "" : active.breakPolicy;
+        if (t != null && "FLEXIBLE_DURATION".equals(policy) && "ON_BREAK".equals(state)
+                && t.breakStartedAt == null && sessionManager.getBreakStartedAtMs() > 0)
+            t.breakStartedAt = Instant.ofEpochMilli(sessionManager.getBreakStartedAtMs()).toString();
+        boolean fixed = "FIXED_WINDOW".equals(policy);
+        boolean flexible = "FLEXIBLE_DURATION".equals(policy);
+        boolean away = "TEMPORARILY_AWAY".equals(state);
+        if (fixed && t != null && !away && t.fixedAt(now)) state = "ON_BREAK";
+        if (fixed && t != null && "ON_BREAK".equals(state) && !t.fixedAt(now)) state = "PRESENT";
+        boolean resting = "ON_BREAK".equals(state);
+        boolean ready = !waiting && pendingAction == null;
+        boolean start = ready && t != null && t.canRest(policy, state, now);
+        binding.btnBreakStart.setEnabled(start);
+        binding.btnBreakStart.setAlpha(start ? 1f : 0.5f);
+        binding.btnBreakEnd.setEnabled(ready && flexible && resting);
+        binding.btnBreakStart.setVisibility(resting || fixed ? View.GONE : View.VISIBLE);
+        binding.btnBreakEnd.setVisibility(flexible && resting ? View.VISIBLE : View.GONE);
+        binding.tvBreakTimer.setVisibility(View.GONE);
+        String note = "Đang chờ đồng bộ quy định nghỉ của ca.";
+        String label = "Chờ đồng bộ";
+        if (t != null) {
+            if (fixed) {
+                label = "Theo lịch";
+                long from = ShiftClock.at(t.fixedBreakStartAt);
+                long to = ShiftClock.at(t.fixedBreakEndAt);
+                note = ShiftClock.time(from) + " – " + ShiftClock.time(to) + " · " + (to-from)/60
+                        + " phút\nHệ thống tự áp dụng khung nghỉ.";
+                if (t.fixedAt(now)) countdown(to-now);
+            } else if (flexible) {
+                label = "Linh hoạt";
+                long used = t.used(now);
+                long left = t.breakLeft(now);
+                note = "Đã nghỉ " + ShiftClock.duration(used) + (t.maxBreakMinutes == null
+                        ? " · Không giới hạn" : " / " + t.maxBreakMinutes + " phút");
+                if (t.maxBreakMinutes != null) {
+                    countdown(left);
+                    if (left <= 0) note += "\nĐã hết thời gian nghỉ trong ca.";
+                } else if (resting) countdown(used);
             } else {
-                binding.tvBreakStatus.setText("Trạng thái: Đang trong ca làm việc");
+                label = "Không áp dụng";
+                note = "Ca làm việc này không áp dụng nghỉ giữa ca.";
             }
+            String reminder = t.reminder(policy, state, now);
+            if (!away && reminder != null) note += "\n" + reminder;
+        }
+        binding.tvPolicy.setText(label);
+        binding.tvBreakLimitNote.setText(note);
+        boolean available = t != null && t.canLeave(active.maxTempOutCount);
+        boolean out = ready && available && AttendanceScanMode.TEMP_OUT.allows(state, pendingAction);
+        boolean back = !waiting && AttendanceScanMode.TEMP_IN.allows(state, pendingAction);
+        binding.btnTempOut.setEnabled(out);
+        binding.btnTempOut.setAlpha(out ? 1f : 0.45f);
+        binding.btnTempIn.setEnabled(back);
+        binding.btnTempOut.setVisibility(away || back ? View.GONE : View.VISIBLE);
+        binding.edtTempOutReason.setVisibility(out ? View.VISIBLE : View.GONE);
+        binding.btnTempIn.setVisibility(back || away ? View.VISIBLE : View.GONE);
+        binding.tvTripBadge.setText(away ? "Đang ra ngoài" : t == null ? "Chờ đồng bộ" :
+                available ? "Còn lượt" : "Hết lượt");
+        String trips = t == null ? "Đang chờ đồng bộ hạn mức." : t.trips(active.maxTempOutCount);
+        if (t != null && t.maxTempOutMinutes == null) {
+            var branch = sessionManager.resolveBranch(sessionManager.getActiveBranchId());
+            if (branch != null && branch.maxTempOutMinutes != null && available)
+                trips += "\nQuy định chi nhánh cho ca mới • " + branch.maxTempOutMinutes + " phút/lượt";
+        }
+        if (away && t != null && t.tempOutStartedAt != null) {
+            long from = ShiftClock.at(t.tempOutStartedAt);
+            long due = t.deadline(policy, state);
+            trips += "\nRa ngoài lúc " + ShiftClock.time(from);
+            if (due == 0) trips += " · Đã đi " + ShiftClock.duration(now - from);
+            else trips += " · Hạn " + ShiftClock.time(due)
+                    + (now >= due ? "\nQuá hạn " : "\nCòn ") + ShiftClock.duration(due - now);
+            String reminder = t.reminder(policy, state, now);
+            if (reminder != null) trips += "\n" + reminder;
+        }
+        binding.tvTrips.setText(trips);
+        if (pendingAction != null) {
+            binding.tvBreakStatus.setText(switch (pendingAction) {
+                case "TEMP_OUT" -> R.string.temp_out_pending;
+                case "TEMP_IN" -> R.string.temp_in_pending;
+                case "CHECK_OUT" -> R.string.co_waiting;
+                default -> R.string.temp_unavailable;
+            });
+        } else {
+            String notice = sessionManager.presenceNotice();
+            binding.tvBreakStatus.setText(away ? "Báo đã quay lại khi về chi nhánh." :
+                    resting ? "Đang nghỉ giữa ca" : notice != null ? notice :
+                    "OUT_OF_BOUNDS".equals(state) ? "Đang ngoài phạm vi chi nhánh" : "Đang trong ca làm việc");
         }
     }
 
+    private void countdown(long seconds) {
+        binding.tvBreakTimer.setVisibility(View.VISIBLE);
+        binding.tvBreakTimer.setText((seconds < 0 ? "Quá " : "Còn ") + ShiftClock.duration(seconds));
+        binding.tvBreakTimer.setTextSize(24);
+        binding.tvBreakTimer.setTextColor(getColor(seconds <= 0 ? R.color.danger_dark : R.color.primary));
+    }
+
     private void trigger(String action, String reason) {
+        waiting = true;
+        render();
         attendanceRepository.performSessionAction(
                 action,
                 reason,
@@ -246,6 +282,7 @@ public class BreakTempOutActivity extends AppCompatActivity {
                                                     message,
                                                     Toast.LENGTH_LONG)
                                             .show();
+                                    refreshActions();
                                     refreshActiveSessionFromServer();
                                 });
                     }
@@ -254,12 +291,24 @@ public class BreakTempOutActivity extends AppCompatActivity {
 
     private void handleStateAfterAction(String action, String message) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        var data = sessionManager.shiftDetails();
+        long now = System.currentTimeMillis();
         if ("BREAK_START".equals(action)) {
-            long now = System.currentTimeMillis();
+            if (data != null && data.timing != null && data.timing.breakStartedAt == null) {
+                data.timing.breakStartedAt = Instant.ofEpochMilli(now).toString();
+                data.status = "ON_BREAK";
+                ShiftReminder.accept(this, sessionManager, data);
+            }
             sessionManager.setBreakStartedAtMs(now);
             sessionManager.updateActiveSessionStatus("ON_BREAK");
             refreshActions();
         } else if ("BREAK_END".equals(action)) {
+            if (data != null && data.timing != null && data.timing.breakStartedAt != null) {
+                data.timing.completedBreakSeconds = data.timing.used(now / 1000);
+                data.timing.breakStartedAt = null;
+                data.status = "PRESENT";
+                ShiftReminder.accept(this, sessionManager, data);
+            }
             sessionManager.setBreakStartedAtMs(0L);
             sessionManager.updateActiveSessionStatus("PRESENT");
             refreshActions();
@@ -267,6 +316,7 @@ public class BreakTempOutActivity extends AppCompatActivity {
         } else {
             finish();
         }
+        refreshActiveSessionFromServer();
     }
 
     @Override
@@ -275,14 +325,12 @@ public class BreakTempOutActivity extends AppCompatActivity {
         stateGeneration++;
         binding.btnTempOut.setEnabled(false);
         binding.btnTempIn.setEnabled(false);
-        breakRunning = false;
         timerHandler.removeCallbacks(timerTick);
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        breakRunning = false;
         timerHandler.removeCallbacks(timerTick);
     }
 }

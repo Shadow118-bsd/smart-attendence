@@ -83,7 +83,8 @@
                         android:background="@drawable/bg_pill_teal"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="• Nghỉ linh hoạt"
+                        android:id="@+id/tvPolicy"
+                        android:text="Đang tải"
                         android:textColor="@color/primary"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -104,7 +105,7 @@
                         android:id="@+id/tvBreakTimer"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="00:00:00"
+                        android:visibility="gone"
                         android:textColor="@color/primary"
                         android:textSize="32sp"
                         android:textStyle="bold" />
@@ -115,7 +116,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:gravity="center"
-                        android:text="Tạm dừng nhắc nhở vị trí trong lúc nghỉ giữa ca"
+                        android:text="Đang tải quy định nghỉ của ca…"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -132,6 +133,7 @@
                         android:layout_height="46dp"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
+                        android:enabled="false"
                         android:text="Bắt đầu nghỉ"
                         android:textAllCaps="false"
                         android:textColor="@color/text_body"
@@ -145,6 +147,7 @@
                         android:layout_height="46dp"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
+                        android:enabled="false"
                         android:text="Kết thúc nghỉ"
                         android:textAllCaps="false"
                         android:textColor="@color/white"
@@ -193,14 +196,29 @@
                         android:background="@drawable/bg_pill_warning"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="• Được ghi nhận hợp lệ"
+                        android:id="@+id/tvTripBadge"
+                        android:text="Đang tải"
                         android:textColor="@color/warning_dark"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
+                <TextView
+                    android:id="@+id/tvTrips"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_segmented_container"
+                    android:padding="14dp"
+                    android:lineSpacingExtra="3dp"
+                    android:textSize="14sp"
+                    android:textColor="@color/text_primary" />
+
                 <EditText
                     android:id="@+id/edtTempOutReason"
+                    android:inputType="textCapSentences|textMultiLine"
+                    android:importantForAutofill="no"
+                    android:maxLength="500"
                     android:layout_width="match_parent"
                     android:layout_height="88dp"
                     android:layout_marginTop="12dp"
@@ -216,7 +234,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:layout_marginTop="14dp"
-                    android:text="Xác thực FaceID &amp; Báo ra ngoài"
+                    android:enabled="false"
+                        android:text="Xác thực khuôn mặt &amp; báo ra ngoài"
                     android:textAllCaps="false"
                     android:textColor="@color/white"
                     android:textStyle="bold"
@@ -229,7 +248,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:layout_marginTop="8dp"
-                    android:text="Báo đã quay lại nơi làm việc"
+                    android:enabled="false"
+                        android:text="Báo đã quay lại nơi làm việc"
                     android:textAllCaps="false"
                     android:textColor="@color/primary"
                     android:textStyle="bold"

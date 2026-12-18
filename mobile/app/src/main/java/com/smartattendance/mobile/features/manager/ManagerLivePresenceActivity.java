@@ -56,14 +56,33 @@ public class ManagerLivePresenceActivity extends AppCompatActivity {
         }
 
         api = ApiClient.createExtendedApi(this, sm, ApiClient.DEFAULT_BASE_URL);
-        loadPresence();
+    }
+
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable refresh = this::loadPresence;
+    private int generation;
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (api != null) loadPresence();
+    }
+
+    @Override protected void onPause() {
+        generation++;
+        handler.removeCallbacks(refresh);
+        super.onPause();
     }
 
     private void loadPresence() {
+        if (!getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return;
+        int request = ++generation;
+        handler.removeCallbacks(refresh);
         api.getLivePresence().enqueue(new Callback<ApiEnvelope<MobileExtendedApi.LivePresenceSummaryDto>>() {
             @Override
             public void onResponse(@NonNull Call<ApiEnvelope<MobileExtendedApi.LivePresenceSummaryDto>> call,
                                    @NonNull Response<ApiEnvelope<MobileExtendedApi.LivePresenceSummaryDto>> response) {
+                if (request != generation) return;
+                handler.postDelayed(refresh, 15000);
                 if (response.isSuccessful() && response.body() != null && response.body().data != null) {
                     runOnUiThread(() -> render(response.body().data));
                 }
@@ -71,7 +90,9 @@ public class ManagerLivePresenceActivity extends AppCompatActivity {
 
             @Override
             public void onFailure(@NonNull Call<ApiEnvelope<MobileExtendedApi.LivePresenceSummaryDto>> call, @NonNull Throwable t) {
-                runOnUiThread(() -> Toast.makeText(ManagerLivePresenceActivity.this, "Không tải được dữ liệu hiện diện.", Toast.LENGTH_SHORT).show());
+                if (request != generation) return;
+                handler.postDelayed(refresh, 30000);
+                android.util.Log.w("LivePresence", "Failed to refresh presence", t);
             }
         });
     }

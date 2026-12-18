@@ -62,7 +62,10 @@ public class AttendanceService implements AttendanceQueryPort {
     @Transactional(readOnly = true)
     public Optional<SessionSummary> activeSession(UUID tenant, UUID user) {
         return ledger.active(tenant, user).map(session -> new SessionSummary(session.id(), session.clientSession(),
-                session.shift(), session.branch(), session.statusAt(clock.instant()).name(), session.breakPolicy(), session.checkIn()));
+                session.shift(), session.branch(), session.statusAt(clock.instant()).name(), session.breakPolicy(),
+                session.checkIn(), session.heartbeatEnabled(),
+                context().branch(tenant, session.branch()).map(AttendanceContextPort.Branch::maxTempOutCount).orElse(null),
+                ledger.timing(tenant, user, session.id())));
     }
 
     @Transactional(readOnly = true)

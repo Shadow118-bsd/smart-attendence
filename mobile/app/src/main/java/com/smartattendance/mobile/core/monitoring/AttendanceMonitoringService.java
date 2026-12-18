@@ -53,7 +53,11 @@ public class AttendanceMonitoringService extends Service {
     private static final String CHANNEL_WARNING = "sa_v2_warning_channel";
     private static final int NOTIFICATION_ID = 1001;
     private static final int WARNING_NOTIFICATION_ID = 2002;
-    private static final long HEARTBEAT_INTERVAL_MS = 3 * 60 * 1000L;
+    private long nextBeat;
+    private volatile long lastContact;
+    private int intervalMinutes;
+    private String monitoredClient;
+    private volatile boolean lost;
 
     private ScheduledExecutorService scheduler;
     private LocationAntiSpoofService locationService;
@@ -63,10 +67,23 @@ public class AttendanceMonitoringService extends Service {
     private final Gson gson = new Gson();
 
     public static void startIfEnabled(Context context, boolean heartbeatEnabled) {
-        if (!heartbeatEnabled) return;
+        if (!heartbeatEnabled) {
+            stopService(context);
+            return;
+        }
+        if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            new SecureSessionManager(context).reportPresence("Hãy cấp quyền vị trí chính xác để tiếp tục giám sát.");
+            return;
+        }
         Intent intent = new Intent(context, AttendanceMonitoringService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(intent);
+            try {
+                context.startForegroundService(intent);
+            } catch (SecurityException | IllegalStateException restricted) {
+                Log.w(TAG, "Unable to resume monitoring", restricted);
+                new SecureSessionManager(context).reportPresence("Hãy mở lại Trang chủ để tiếp tục theo dõi vị trí.");
+            }
         } else {
             context.startService(intent);
         }
@@ -92,7 +109,45 @@ public class AttendanceMonitoringService extends Service {
         startForeground(NOTIFICATION_ID, buildMonitorNotification());
 
         scheduler = Executors.newSingleThreadScheduledExecutor();
-        scheduler.scheduleAtFixedRate(this::sendHeartbeat, 0, HEARTBEAT_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        scheduler.scheduleWithFixedDelay(this::tick, 0, 5, TimeUnit.SECONDS);
+    }
+
+    private void tick() {
+        String client = sessionManager.getActiveClientSessionId();
+        if (!sessionManager.isHeartbeatEnabled() || client == null && sessionManager.getActiveSessionId() == null) {
+            stopSelf();
+            return;
+        }
+        long now = Instant.now().getEpochSecond();
+        var active = sessionManager.shiftDetails();
+        ShiftClock clock = active == null ? null : active.timing;
+        int interval = clock == null || clock.heartbeatIntervalMinutes <= 0 ? 3 : clock.heartbeatIntervalMinutes;
+        if (interval != intervalMinutes && lastContact > 0) nextBeat = lastContact + interval * 60L;
+        intervalMinutes = interval;
+        if (lastContact == 0 || !java.util.Objects.equals(client, monitoredClient)) {
+            monitoredClient = client;
+            lost = false;
+            lastContact = clock != null && clock.lastHeartbeatAt != null ? ShiftClock.at(clock.lastHeartbeatAt) : now;
+            nextBeat = ShiftClock.nextBeat(now, clock == null ? null : clock.lastHeartbeatAt, intervalMinutes);
+        }
+        String status = sessionManager.getActiveSessionStatus();
+        if ("TEMPORARILY_AWAY".equals(status) || "ON_BREAK".equals(status) || clock != null && clock.fixedAt(now)) {
+            lastContact = now;
+        } else if (now - lastContact >= intervalMinutes * 120L) {
+            signalLost();
+        }
+        if (now >= nextBeat) {
+            nextBeat = now + intervalMinutes * 60L;
+            sendHeartbeat();
+        }
+    }
+
+    private void signalLost() {
+        if (lost) return;
+        lost = true;
+        String message = "Mất tín hiệu giám sát. Kiểm tra vị trí và kết nối mạng.";
+        sessionManager.reportPresence(message);
+        showWarningNotification("Giám sát hiện diện", message);
     }
 
     private void sendHeartbeat() {
@@ -116,13 +171,15 @@ public class AttendanceMonitoringService extends Service {
                 return;
             }
             Slice1Api.BranchDto branch = sessionManager.resolveBranch(sessionManager.getActiveBranchId());
-            boolean insideBranch = false;
-            if (branch != null && !loc.isMock && (loc.latitude != 0.0 || loc.longitude != 0.0)) {
-                double dist = MultiBranchAttendanceVerifier.calculateHaversineMeters(
-                        loc.latitude, loc.longitude, branch.latitude, branch.longitude);
-                insideBranch = dist <= branch.geofenceRadiusMeters;
+            if (branch == null || loc.isMock || loc.latitude == 0.0 && loc.longitude == 0.0) {
+                // Missing or untrusted coordinates cannot prove an outside signal.
+                releaseWakeLock();
+                return;
             }
-
+            double distance = MultiBranchAttendanceVerifier.calculateHaversineMeters(
+                    loc.latitude, loc.longitude, branch.latitude, branch.longitude);
+            boolean insideBranch = distance <= branch.geofenceRadiusMeters;
+            String previous = sessionManager.getActiveSessionStatus();
             String eventId = UUID.randomUUID().toString();
             String ts = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString();
             Slice2Api.HeartbeatRequest req = new Slice2Api.HeartbeatRequest(
@@ -142,12 +199,30 @@ public class AttendanceMonitoringService extends Service {
                     if (!stillMonitoring(sessionId, clientSessionId)) return;
                     if (response.isSuccessful() && response.body() != null && response.body().data != null) {
                         String st = response.body().data.status;
-                        if ("OUT_OF_BOUNDS".equals(st)) {
-                            showWarningNotification("Cảnh báo rời vùng làm việc!", "Bạn đang ở ngoài phạm vi chi nhánh.");
+                        if (st == null || !previous.equals(sessionManager.getActiveSessionStatus())) return;
+                        lastContact = Instant.now().getEpochSecond();
+                        var active = sessionManager.shiftDetails();
+                        if (active != null && active.timing != null) {
+                            active.timing.lastHeartbeatAt = ts;
+                            active.status = st;
+                            sessionManager.saveShiftDetails(active);
                         }
+                        sessionManager.updateActiveSessionStatus(st);
+                        if ("OUT_OF_BOUNDS".equals(st)) {
+                            String message = "Bạn đang ngoài phạm vi làm việc. Khoảng cách " + Math.round(distance)
+                                    + " m · Bán kính " + branch.geofenceRadiusMeters + " m. Vui lòng quay lại chi nhánh.";
+                            sessionManager.reportPresence(message);
+                            if (!st.equals(previous) || lost) showWarningNotification("Cảnh báo rời vùng làm việc", message);
+                        } else {
+                            sessionManager.reportPresence(null);
+                            if ("PRESENT".equals(st) && "OUT_OF_BOUNDS".equals(previous))
+                                showWarningNotification("Đã trở về", "Bạn đã quay lại phạm vi làm việc.");
+                            else if (lost) showWarningNotification("Giám sát hiện diện", "Đã khôi phục tín hiệu.");
+                        }
+                        lost = false;
                     } else if (response.code() == 404 || response.code() == 409) {
-                        sessionManager.clearActiveShiftSession();
-                        stopSelf();
+                        // A conflict can also be a stale heartbeat. Only a confirmed closure ends monitoring.
+                        verifyClosure(sessionId, clientSessionId);
                     } else if (OfflineSyncPolicy.isRetryableHttpCode(response.code())) {
                         queueHeartbeatOffline(eventId, clientSessionId, ts, req);
                     }
@@ -160,6 +235,22 @@ public class AttendanceMonitoringService extends Service {
                     queueHeartbeatOffline(eventId, clientSessionId, ts, req);
                 }
             });
+        });
+    }
+
+    private void verifyClosure(String session, String client) {
+        slice2Api.activeSession().enqueue(new Callback<ApiEnvelope<Slice2Api.ActiveSession>>() {
+            @Override public void onResponse(Call<ApiEnvelope<Slice2Api.ActiveSession>> call,
+                    Response<ApiEnvelope<Slice2Api.ActiveSession>> response) {
+                if (stillMonitoring(session, client) && response.isSuccessful() && response.body() != null
+                        && response.body().success && response.body().data == null && session != null) {
+                    sessionManager.clearActiveShiftSession();
+                    stopSelf();
+                }
+            }
+            @Override public void onFailure(Call<ApiEnvelope<Slice2Api.ActiveSession>> call, Throwable failure) {
+                Log.w(TAG, "Could not confirm session closure", failure);
+            }
         });
     }
 
@@ -203,7 +294,9 @@ public class AttendanceMonitoringService extends Service {
 
     private void showWarningNotification(String title, String text) {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null) return;
+        if (nm == null || !nm.areNotificationsEnabled()) return;
+        NotificationChannel channel = nm.getNotificationChannel(CHANNEL_WARNING);
+        if (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return;
         PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, HomeActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new NotificationCompat.Builder(this, CHANNEL_WARNING)

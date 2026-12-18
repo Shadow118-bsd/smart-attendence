@@ -40,6 +40,11 @@ Phạm vi backend theo docs/TEAM_MODULE_SPLIT.md §Member 3, Slice 2–3. Các �
 - [ ] 2.25. Khi chấm công bị từ chối, ứng dụng hiển thị lý do và hướng xử lý theo lỗi, cho thử lại theo đúng điều kiện xác minh. Nếu giờ công vẫn thiếu, nhân viên có thể mở luồng giải trình. Lượt bị từ chối không tạo giờ công. (Nguồn: Quyết định của Huy trong trao đổi attendance ngày 13/12/2026 về chấm công bị từ chối)
 - [ ] 2.26. Cảnh báo vượt vùng, mất tín hiệu hoặc chấm công bị từ chối không tự kết thúc ca, kết luận vắng mặt hoặc trừ công. (Nguồn: Quyết định của Huy trong trao đổi attendance ngày 13/12/2026 về xử lý cảnh báo)
 
+- [ ] 2.27. Nhân viên thấy chính sách nghỉ của ca, khung giờ cố định hoặc thời lượng nghỉ linh hoạt đã dùng và còn lại. Các nút nghỉ chỉ khả dụng khi phiên cho phép. (Nguồn: duyệt giao diện M3 ngày 18/12/2026 và 2.4, 2.17–2.18)
+- [ ] 2.28. Nhân viên thấy số lượt ra ngoài đã dùng, còn lại, giới hạn mỗi lượt, giờ đi và hạn trở về nếu có. Hết lượt chặn lượt ra ngoài tiếp theo và vẫn cho phép trở về. (Nguồn: duyệt giao diện M3 ngày 18/12/2026 và 2.19)
+- [ ] 2.29. Ứng dụng hiển thị và gửi nhắc nhở trước khi hết giờ nghỉ 5 phút, trước hạn trở về 2 phút, khi đến hạn và khi quá giờ theo chính sách của phiên. (Nguồn: duyệt giao diện và mốc thông báo M3 ngày 18/12/2026 và 2.17–2.19)
+- [ ] 2.30. Khi mở lại ứng dụng trong ca, nhân viên tiếp tục thấy thời gian và trạng thái giám sát. Nhân viên được thông báo khi ra khỏi vùng, quay lại hoặc mất tín hiệu theo cấu hình giám sát. (Nguồn: duyệt giao diện và API phiên đang mở M3 ngày 18/12/2026 và 2.21–2.24)
+
 ### 3. Đồng bộ và chống ghi trùng
 
 - [ ] 3.1. Mỗi sự kiện có eventId UUID. Nếu gửi Idempotency-Key cho sự kiện thì phải khớp eventId. Gửi lại cùng sự kiện chỉ ghi một lần. (Nguồn: API_CONTRACTS.md §D, BUSINESS_MODULES.md §BR-005)

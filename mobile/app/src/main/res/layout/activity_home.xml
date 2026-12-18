@@ -322,6 +322,17 @@
                             android:textStyle="bold" />
                     </LinearLayout>
 
+                    <TextView
+                        android:id="@+id/tvPresenceNotice"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_banner_danger"
+                        android:padding="12dp"
+                        android:textColor="@color/danger_dark"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+
                     <!-- Primary Action CTA: Check-in / Check-out -->
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnMainAttendanceAction"

@@ -656,6 +656,17 @@ class M3PostgresTest {
         var outside = action("TEMP_OUT",client,branch,now.minusSeconds(1200),1f,0f);
         outside.put("reason","Delivery");
         send("/attendance/temp-out",null,outside,200);
+        api.perform(get("/api/v1/attendance/active-session").principal(() -> "employee")
+                        .header("X-Device-Id", device))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.timing.completedBreakSeconds").value(720))
+                .andExpect(jsonPath("$.data.timing.maxBreakMinutes").value(10))
+                .andExpect(jsonPath("$.data.timing.maxTempOutMinutes").value(10))
+                .andExpect(jsonPath("$.data.timing.tempOutCount").value(1))
+                .andExpect(jsonPath("$.data.timing.tempOutStartedAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.timing.breakStartedAt").doesNotExist());
+        api.perform(get("/api/v1/attendance/active-session").principal(() -> "other-tenant")
+                        .header("X-Device-Id", device)).andExpect(status().isForbidden());
         var pair = new com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.RosterPair(user,shift);
         assertThat(attendance.presence(tenant,branch,List.of(pair),now.minusSeconds(600)).get(0).returnOverdue()).isTrue();
         send("/attendance/temp-in",null,action("TEMP_IN",client,branch,now.minusSeconds(300),1f,0f),200);

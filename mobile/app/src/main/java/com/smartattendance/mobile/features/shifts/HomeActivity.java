@@ -3,6 +3,8 @@ package com.smartattendance.mobile.features.shifts;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
+import com.smartattendance.mobile.core.monitoring.AttendanceMonitoringService;
+import com.smartattendance.mobile.core.monitoring.ShiftReminder;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -82,6 +84,65 @@ public class HomeActivity extends AppCompatActivity {
         refreshAssignedBranches();
         refreshShifts();
         restoreOpenSession();
+        binding.tvPresenceNotice.post(showPresence);
+        // Let the authenticated server clock win before falling back to an offline session.
+        if (isCurrentlyCheckedIn()) binding.tvPresenceNotice.postDelayed(resumeCached, 5000);
+    }
+
+    private final Runnable resumeCached = () -> {
+        if (isCurrentlyCheckedIn()) resumeMonitoring();
+    };
+
+    private void resumeMonitoring() {
+        binding.tvPresenceNotice.removeCallbacks(resumeCached);
+        if (!getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return;
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                        android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                !getPreferences(MODE_PRIVATE).getBoolean("asked_notifications", false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("asked_notifications", true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 204);
+        }
+        AttendanceMonitoringService.startIfEnabled(this, sessionManager.isHeartbeatEnabled());
+    }
+
+    private final Runnable showPresence = new Runnable() {
+        @Override public void run() {
+            if (binding == null || isFinishing() || isDestroyed()) return;
+            String text = null;
+            if (isCurrentlyCheckedIn()) {
+                String state = sessionManager.getActiveSessionStatus();
+                var active = sessionManager.shiftDetails();
+                long now = Instant.now().getEpochSecond();
+                boolean fixed = active != null && active.timing != null &&
+                        "FIXED_WINDOW".equals(active.breakPolicy) && !"TEMPORARILY_AWAY".equals(state);
+                if (fixed && active.timing.fixedAt(now)) state = "ON_BREAK";
+                else if (fixed && "ON_BREAK".equals(state)) state = "PRESENT";
+                boolean outside = "OUT_OF_BOUNDS".equals(state);
+                if (!binding.tvShiftStatusPill.getText().toString().equals(getString(R.string.ci_pending))) {
+                    binding.tvShiftStatusPill.setText(activeShiftLabel(state));
+                    binding.tvShiftStatusPill.setBackgroundResource(outside ? R.drawable.bg_banner_danger : R.drawable.bg_pill_success);
+                    binding.tvShiftStatusPill.setTextColor(getColor(outside ? R.color.danger_dark : R.color.success_dark));
+                }
+                if (active != null && active.timing != null) text = active.timing.reminder(active.breakPolicy, state, now);
+                if (text == null && !"ON_BREAK".equals(state) && !"TEMPORARILY_AWAY".equals(state))
+                    text = sessionManager.presenceNotice();
+                if (text == null && outside) text = "Bạn đang ngoài phạm vi làm việc. Vui lòng quay lại chi nhánh.";
+                if (text == null && !getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())
+                    text = "Thông báo đang tắt. Bật thông báo trong cài đặt để nhận nhắc nhở trong ca.";
+            }
+            binding.tvPresenceNotice.setText(text);
+            binding.tvPresenceNotice.setVisibility(text == null ? View.GONE : View.VISIBLE);
+            binding.tvPresenceNotice.postDelayed(this, 2000);
+        }
+    };
+
+    @Override protected void onPause() {
+        if (binding != null) {
+            binding.tvPresenceNotice.removeCallbacks(showPresence);
+            binding.tvPresenceNotice.removeCallbacks(resumeCached);
+        }
+        super.onPause();
     }
 
     private void refreshAssignedBranches() {
@@ -130,8 +191,7 @@ public class HomeActivity extends AppCompatActivity {
     }
 
     private void restoreOpenSession() {
-        if (isCurrentlyCheckedIn() && CheckInWindow.parse(sessionManager.getActiveCheckInAt()) != null)
-            return;
+        // FR-004. Restore timing and monitoring even if the local session survived process death.
         String previousClient = sessionManager.getActiveClientSessionId();
         String previousSession = sessionManager.getActiveSessionId();
         String previousStatus = sessionManager.getActiveSessionStatus();
@@ -173,9 +233,13 @@ public class HomeActivity extends AppCompatActivity {
                                             active.sessionId,
                                             active.clientSessionId,
                                             active.branchId,
-                                            isCurrentlyCheckedIn() && sessionManager.isHeartbeatEnabled(),
+                                            active.heartbeatEnabled,
                                             active.checkInAt);
+                                    if (!"OUT_OF_BOUNDS".equals(active.status)
+                                            && "OUT_OF_BOUNDS".equals(previousStatus)) sessionManager.reportPresence(null);
                                     sessionManager.updateActiveSessionStatus(active.status);
+                                    ShiftReminder.accept(getApplicationContext(), sessionManager, active);
+                                    resumeMonitoring();
                                     updateAttendanceCtaState();
                                 }
                             }
@@ -326,6 +390,7 @@ public class HomeActivity extends AppCompatActivity {
 
     // FR-004, BR-004: show the current session state, not the selected roster entry.
     static String activeShiftLabel(String status) {
+        if ("OUT_OF_BOUNDS".equals(status)) return "• Ngoài phạm vi";
         if ("ON_BREAK".equals(status)) return "• Đang giải lao";
         if ("TEMPORARILY_AWAY".equals(status)) return "• Đang ra ngoài tạm";
         return "• Đang trong ca";

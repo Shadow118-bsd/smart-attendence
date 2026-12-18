@@ -152,7 +152,7 @@
     {
       "name": "attendance",
       "title": "Chấm Công, Hiện Diện & Giải Trình 48h",
-      "role": "Check-in/out/Temp-In 3 yếu tố (idempotent eventId + clientSessionId, hạn bù 24h), tự đóng ca & check-out muộn trong hạn (TC-010), cảnh báo vượt vùng 2-heartbeat liên tiếp, xác minh vắng mặt có duyệt và giải trình 48h/quá hạn kèm nhiều bằng chứng",
+      "role": "Check-in/out/Temp-In 3 yếu tố (idempotent eventId + clientSessionId, hạn bù 24h), tự đóng ca & check-out muộn trong hạn (TC-010), phiên đang mở cung cấp khung nghỉ, thời lượng, lượt ra ngoài và chu kỳ giám sát cho nhắc nhở trên Android, cảnh báo vượt vùng 2-heartbeat liên tiếp, xác minh vắng mặt có duyệt và giải trình 48h/quá hạn kèm nhiều bằng chứng",
       "storageLabel": "DB Phiên, Cảnh Báo & Giải Trình",
       "ownerDb": "attendance_sessions, attendance_events, attendance_corrections, attendance_correction_evidence, attendance_geofence_alerts, attendance_verified_intervals, attendance_absence_confirmations, attendance_correction_notices",
       "publicContract": "modules/attendance/contracts/AttendanceQueryPort.java",

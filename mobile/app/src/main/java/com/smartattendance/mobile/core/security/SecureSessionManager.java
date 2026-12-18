@@ -7,6 +7,7 @@ import androidx.security.crypto.EncryptedSharedPreferences;
 import androidx.security.crypto.MasterKey;
 
 import com.google.gson.Gson;
+import com.smartattendance.mobile.core.network.Slice2Api;
 import com.google.gson.reflect.TypeToken;
 import com.smartattendance.mobile.core.network.Slice1Api;
 
@@ -251,8 +252,36 @@ public class SecureSessionManager {
         return prefs.getLong(KEY_BREAK_STARTED_AT_MS, 0L);
     }
 
+    public void saveShiftDetails(Slice2Api.ActiveSession active) {
+        if (active.sessionId == null || !active.sessionId.equals(getActiveSessionId())
+                || !java.util.Objects.equals(active.clientSessionId, getActiveClientSessionId())
+                || !java.util.Objects.equals(active.branchId, getActiveBranchId())) return;
+        prefs.edit().putString("shift_details", gson.toJson(active))
+                .putBoolean(KEY_HEARTBEAT_ENABLED, active.heartbeatEnabled).apply();
+    }
+
+    public Slice2Api.ActiveSession shiftDetails() {
+        Slice2Api.ActiveSession data = gson.fromJson(prefs.getString("shift_details", null),
+                Slice2Api.ActiveSession.class);
+        return data != null && data.sessionId != null && data.sessionId.equals(getActiveSessionId())
+                && java.util.Objects.equals(data.clientSessionId, getActiveClientSessionId())
+                && java.util.Objects.equals(data.branchId, getActiveBranchId()) ? data : null;
+    }
+
+    public void reportPresence(String message) {
+        prefs.edit().putString("presence_notice", message)
+                .putString("notice_session", getActiveClientSessionId()).apply();
+    }
+
+    public String presenceNotice() {
+        String client = getActiveClientSessionId();
+        return client != null && client.equals(prefs.getString("notice_session", null))
+                ? prefs.getString("presence_notice", null) : null;
+    }
+
     public void clearActiveShiftSession() {
         prefs.edit()
+                .remove("shift_details").remove("presence_notice").remove("notice_session")
                 .remove(KEY_ACTIVE_CHECK_IN)
                 .remove(KEY_ACTIVE_SESSION_ID)
                 .remove(KEY_ACTIVE_CLIENT_SESSION_ID)

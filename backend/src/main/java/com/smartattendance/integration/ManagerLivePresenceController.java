@@ -174,10 +174,15 @@ public class ManagerLivePresenceController {
 
                 if (p != null && p.sessionStatus() != null) {
                     status = p.sessionStatus();
-                    if (p.signalLost() || p.confirmedGeofenceAlert() != null || p.returnOverdue() || "OUT_OF_BOUNDS".equals(status)) {
+                    // BR-004. The first outside signal is private to the employee. Keep historical
+                    // alert IDs for verification without labelling a returned employee as outside.
+                    boolean outside = "OUT_OF_BOUNDS".equals(status) && p.confirmedGeofenceAlert() != null
+                            && p.alertEndedAt() == null;
+                    if ("OUT_OF_BOUNDS".equals(status) && !outside) status = "PRESENT";
+                    if (p.signalLost() || outside || p.returnOverdue()) {
                         warnings++;
                         isWarn = true;
-                        statusLabel = p.confirmedGeofenceAlert() != null ? "Ngoài phạm vi" : (p.returnOverdue() ? "Quá giờ quay lại" : "Mất tín hiệu");
+                        statusLabel = outside ? "Ngoài phạm vi" : (p.returnOverdue() ? "Quá giờ quay lại" : "Mất tín hiệu");
                     } else if ("ON_BREAK".equals(status)) {
                         onBreak++;
                         statusLabel = "Đang nghỉ giữa ca";

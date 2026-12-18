@@ -27,5 +27,11 @@ public interface AttendanceQueryPort {
     }
 
     record SessionSummary(UUID sessionId, UUID clientSessionId, UUID workShiftId, UUID branchId,
-                          String status, String breakPolicy, Instant checkInAt) {}
+                          String status, String breakPolicy, Instant checkInAt,
+                          boolean heartbeatEnabled, Integer maxTempOutCount, SessionTiming timing) {}
+
+    record SessionTiming(Instant fixedBreakStartAt, Instant fixedBreakEndAt, Integer maxBreakMinutes,
+                         long completedBreakSeconds, Instant breakStartedAt, Integer maxTempOutMinutes,
+                         int tempOutCount, Instant tempOutStartedAt, int heartbeatIntervalMinutes,
+                         Instant lastHeartbeatAt) {}
 }

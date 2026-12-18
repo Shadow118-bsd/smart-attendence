@@ -168,6 +168,37 @@ final class JdbcAttendanceLedger implements AttendanceLedger {
                 """, Boolean.class, tenant, user, shift));
     }
 
+    // Implements: FR-004. Heartbeats must not split a break into multiple intervals.
+    @Override
+    public SessionTiming timing(UUID tenant, UUID user, UUID sessionId) {
+        return jdbc.queryForObject("""
+                SELECT s.fixed_break_start_at, s.fixed_break_end_at, s.max_break_minutes,
+                       s.max_temp_out_minutes, s.heartbeat_interval_minutes,
+                       (SELECT max(client_timestamp) FROM attendance_events
+                        WHERE tenant_id=s.tenant_id AND session_id=s.id AND event_type='HEARTBEAT') AS last_beat,
+                       t.*
+                FROM attendance_sessions s
+                CROSS JOIN LATERAL (
+                    SELECT coalesce(floor(sum(extract(epoch FROM next_at-client_timestamp))
+                               FILTER (WHERE event_type='BREAK_START' AND next_type='BREAK_END')),0) AS elapsed,
+                           max(client_timestamp) FILTER (WHERE event_type='BREAK_START' AND next_at IS NULL) AS resting,
+                           count(*) FILTER (WHERE event_type='TEMP_OUT') AS trips,
+                           max(client_timestamp) FILTER (WHERE event_type='TEMP_OUT' AND next_at IS NULL) AS away
+                    FROM (
+                        SELECT event_type,client_timestamp,lead(client_timestamp) OVER w AS next_at,
+                               lead(event_type) OVER w AS next_type
+                        FROM attendance_events WHERE tenant_id=s.tenant_id AND session_id=s.id
+                        AND event_type IN ('BREAK_START','BREAK_END','TEMP_OUT','TEMP_IN')
+                        WINDOW w AS (ORDER BY client_timestamp,id)
+                    ) actions
+                ) t WHERE s.tenant_id=? AND s.user_id=? AND s.id=?
+                """, (rs, row) -> new SessionTiming(instant(rs,"fixed_break_start_at"),
+                instant(rs,"fixed_break_end_at"), rs.getObject("max_break_minutes", Integer.class),
+                rs.getLong("elapsed"), instant(rs,"resting"), rs.getObject("max_temp_out_minutes", Integer.class),
+                rs.getInt("trips"), instant(rs,"away"), rs.getInt("heartbeat_interval_minutes"),
+                instant(rs,"last_beat")), tenant, user, sessionId);
+    }
+
     @Override
     public int countTempOutEvents(UUID tenant, UUID sessionId) {
         Integer count = jdbc.queryForObject("""

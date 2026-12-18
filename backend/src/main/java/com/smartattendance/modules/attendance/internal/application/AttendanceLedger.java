@@ -2,6 +2,7 @@ package com.smartattendance.modules.attendance.internal.application;
 
 import com.smartattendance.modules.attendance.contracts.AttendanceContextPort.Policy;
 import com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.Presence;
+import com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.SessionTiming;
 import com.smartattendance.modules.attendance.contracts.AttendanceQueryPort.RosterPair;
 import com.smartattendance.modules.attendance.internal.domain.AttendanceSession;
 import com.smartattendance.modules.attendance.internal.domain.AttendanceSession.Event;
@@ -21,6 +22,7 @@ public interface AttendanceLedger {
     Optional<AttendanceSession> session(UUID tenant, UUID user, UUID sessionId, UUID clientSessionId);
     boolean shiftHasSession(UUID tenant, UUID user, UUID shift);
     int countTempOutEvents(UUID tenant, UUID sessionId);
+    SessionTiming timing(UUID tenant, UUID user, UUID sessionId);
     Optional<Receipt> receipt(UUID tenant, UUID user, UUID eventId);
     boolean tryAutoCloseLock(UUID tenant);
     List<DueSession> dueSessions(UUID tenant, Instant cutoff);

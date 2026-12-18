@@ -3,6 +3,8 @@ package com.smartattendance.mobile.core.sync;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
+import com.smartattendance.mobile.core.monitoring.ShiftReminder;
+import com.smartattendance.mobile.core.monitoring.ShiftClock;
 import android.os.Build;
 import android.util.Log;
 
@@ -279,6 +281,11 @@ public class SyncWorker extends Worker {
                             .stopService(context);
                 }
                 dao.updatePendingEvent(event);
+                if (ok && checkout == null && !"HEARTBEAT".equals(event.eventType)
+                        && owner.equals(sessionManager.queueOwner()) && event.clientSessionId != null
+                        && event.clientSessionId.equals(sessionManager.getActiveClientSessionId())) {
+                    refreshDetails(context, sessionManager, api, owner, event);
+                }
 
                 if ("PENDING".equals(nextStatus)) {
                     hasRetryableFailure = true;
@@ -342,5 +349,33 @@ public class SyncWorker extends Worker {
                         .setContentText(message)
                         .setAutoCancel(true);
         nm.notify(message.hashCode(), builder.build());
+    }
+
+    // Refresh only after the receipt is persisted. A failed read must not replay the action.
+    private void refreshDetails(Context context, SecureSessionManager session, Slice2Api api,
+                                String owner, PendingEventEntity event) {
+        try {
+            var response = api.activeSession().execute();
+            if (!response.isSuccessful() || response.body() == null || !response.body().success) return;
+            var active = response.body().data;
+            if (active == null || active.timing == null || !owner.equals(session.queueOwner())
+                    || !event.clientSessionId.equals(active.clientSessionId)
+                    || !event.clientSessionId.equals(session.getActiveClientSessionId())
+                    || !active.sessionId.equals(session.getActiveSessionId())) return;
+            ShiftReminder.accept(context, session, active);
+            String message = null;
+            if ("TEMP_OUT".equals(event.eventType) && "TEMPORARILY_AWAY".equals(active.status)) {
+                long due = active.timing.deadline(active.breakPolicy, active.status);
+                message = due == 0 ? "Đã ghi nhận ra ngoài." : "Hãy quay lại trước " + ShiftClock.time(due) + ".";
+                if (active.maxTempOutCount != null && !active.timing.canLeave(active.maxTempOutCount))
+                    message += " Bạn đã hết lượt ra ngoài trong ca.";
+            } else if ("BREAK_START".equals(event.eventType) && "ON_BREAK".equals(active.status)) {
+                long due = active.timing.deadline(active.breakPolicy, active.status);
+                message = due == 0 ? "Đã bắt đầu nghỉ." : "Bạn được nghỉ đến " + ShiftClock.time(due) + ".";
+            }
+            if (message != null) ShiftReminder.post(context, session, event.eventId, message);
+        } catch (java.io.IOException | RuntimeException failure) {
+            android.util.Log.w("SyncWorker", "Cannot refresh shift timing after sync", failure);
+        }
     }
 }

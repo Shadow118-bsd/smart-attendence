@@ -115,6 +115,9 @@ public interface Slice2Api {
 
     class ActiveSession {
         public String sessionId, clientSessionId, branchId, status, breakPolicy, checkInAt;
+        public boolean heartbeatEnabled;
+        public Integer maxTempOutCount;
+        public com.smartattendance.mobile.core.monitoring.ShiftClock timing;
     }
 
     @GET("attendance/active-session")
